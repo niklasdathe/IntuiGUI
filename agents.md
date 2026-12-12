@@ -5,7 +5,7 @@ IntuiGUI is a custom touchscreen interface designed specifically for lathe machi
 
 ## Repository Information
 - **GitHub URL**: https://github.com/chickenmcniggels/IntuiGUI.git
-- **License**: GPL-3.0
+- **License**: proprietary, all rights reserved (`LICENSE`); QtVCP-based files stay GPL (`THIRD_PARTY_NOTICES.md`)
 - **Workflow**: Use feature branches for development. Create a branch for each feature or bugfix, then submit a pull request to the main branch when complete.
 
 ## Development Environment

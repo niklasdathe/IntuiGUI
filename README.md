@@ -27,5 +27,11 @@ We welcome contributions! To contribute:
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for more details.
+Proprietary, all rights reserved: see [`LICENSE`](LICENSE). No permission is given to use, copy,
+modify or distribute IntuiGUI without the copyright holder's written permission.
+
+Exceptions: the QtVCP-based files listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
+are, or are built on, GPL-licensed LinuxCNC code and stay under the GPL
+([`LICENSE-GPL-3.0`](LICENSE-GPL-3.0)). Versions published before 12 December 2026 under
+GPL-3.0 stay available under that licence.
 
