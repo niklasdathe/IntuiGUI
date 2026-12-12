@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "intuigui-backend-sim"
+name = "intuigui-backend-mock"
 version = "0.0.0"
 dependencies = [
  "intuigui-controller",

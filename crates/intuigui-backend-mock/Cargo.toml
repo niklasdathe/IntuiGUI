@@ -1,6 +1,6 @@
 [package]
-name = "intuigui-backend-sim"
-description = "A deterministic controller in Rust for tests and demos without LinuxCNC"
+name = "intuigui-backend-mock"
+description = "A lightweight stand-in controller in Rust for UI tests and demos (not a machine simulator)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

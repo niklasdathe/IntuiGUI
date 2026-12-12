@@ -4,7 +4,7 @@
 //! The expected results are not written by hand: they are recorded from LinuxCNC on the
 //! simulator (`tests/reference/conformance/`), after the LinuxCNC backend itself was
 //! checked field by field against `linuxcnc.stat`. So LinuxCNC is the reference every
-//! other backend (the sim backend now, a future Rust controller later) is held to.
+//! other backend (the mock backend now, a future Rust controller later) is held to.
 
 use std::thread::sleep;
 use std::time::{Duration, Instant};

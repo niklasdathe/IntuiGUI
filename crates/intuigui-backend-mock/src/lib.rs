@@ -1,11 +1,14 @@
-//! A simulated lathe in Rust, for UI tests and demos without LinuxCNC (roadmap phase 1.5).
+//! A lightweight stand-in controller in Rust, for fast UI tests and demos without LinuxCNC
+//! (roadmap phase 1.5). It is a test double, not a machine simulator: the machine
+//! simulation is `linuxcnc-lathe-sim` (real LinuxCNC on virtual lathes), which stays the
+//! reference.
 //!
 //! It implements [`intuigui_controller::Controller`] and is held to the same conformance
 //! suite as the LinuxCNC backend, against expected states recorded from LinuxCNC on the
 //! ModuLathe v2 (`intuigui-controller/tests/reference/conformance/`). It models what the
 //! operator sees (machine state, modes, homing, soft limits, program run/hold/abort,
 //! linear motion over time), not a motion planner: there is no acceleration and feed
-//! moves run at [`SimConfig::feed_velocity`] unless the block gives `G94 F`.
+//! moves run at [`MockConfig::feed_velocity`] unless the block gives `G94 F`.
 //!
 //! The G-code it reads is a small subset of ISO 6983-1: `G0`, `G1`, `G7`/`G8` (lathe
 //! diameter/radius mode, as LinuxCNC documents them), `G94 F`, axis words for the
@@ -36,9 +39,9 @@ pub struct AxisConfig {
     pub max_velocity: f64,
 }
 
-/// The simulated machine.
+/// The machine the stand-in pretends to be.
 #[derive(Debug, Clone, PartialEq)]
-pub struct SimConfig {
+pub struct MockConfig {
     /// Axes in ISO 841 order.
     pub axes: Vec<AxisConfig>,
     /// Velocity of feed moves without `G94 F`, mm/s.
@@ -47,10 +50,10 @@ pub struct SimConfig {
     pub homing_time: Duration,
 }
 
-impl SimConfig {
+impl MockConfig {
     /// The ModuLathe v2 of `linuxcnc-lathe-sim` (`configs/modulathe_v2/machine.inc` at the
     /// pinned commit: X −5…67, Z −120…280, home 0, 50 mm/s).
-    pub fn modulathe_v2() -> SimConfig {
+    pub fn modulathe_v2() -> MockConfig {
         let axis = |axis, min, max| AxisConfig {
             axis,
             min,
@@ -58,7 +61,7 @@ impl SimConfig {
             home: 0.0,
             max_velocity: 50.0,
         };
-        SimConfig {
+        MockConfig {
             axes: vec![axis(Axis::X, -5.0, 67.0), axis(Axis::Z, -120.0, 280.0)],
             feed_velocity: 5.0,
             homing_time: Duration::from_millis(300),
@@ -81,10 +84,10 @@ struct Move {
     line: u32,
 }
 
-/// The simulated lathe.
+/// The stand-in lathe.
 #[derive(Debug)]
-pub struct SimLathe {
-    cfg: SimConfig,
+pub struct MockLathe {
+    cfg: MockConfig,
     caps: Capabilities,
     clock: Clock,
     last: Duration,
@@ -106,20 +109,20 @@ pub struct SimLathe {
     events: Vec<Event>,
 }
 
-impl SimLathe {
+impl MockLathe {
     /// A lathe that follows the wall clock.
-    pub fn new(cfg: SimConfig) -> SimLathe {
-        SimLathe::with_clock(cfg, Clock::Real(Instant::now()))
+    pub fn new(cfg: MockConfig) -> MockLathe {
+        MockLathe::with_clock(cfg, Clock::Real(Instant::now()))
     }
 
-    /// A lathe whose time only moves with [`SimLathe::advance`], for deterministic tests.
-    pub fn with_manual_clock(cfg: SimConfig) -> SimLathe {
-        SimLathe::with_clock(cfg, Clock::Manual(Duration::ZERO))
+    /// A lathe whose time only moves with [`MockLathe::advance`], for deterministic tests.
+    pub fn with_manual_clock(cfg: MockConfig) -> MockLathe {
+        MockLathe::with_clock(cfg, Clock::Manual(Duration::ZERO))
     }
 
-    fn with_clock(cfg: SimConfig, clock: Clock) -> SimLathe {
+    fn with_clock(cfg: MockConfig, clock: Clock) -> MockLathe {
         let caps = Capabilities {
-            controller: format!("intuigui-backend-sim {}", env!("CARGO_PKG_VERSION")),
+            controller: format!("intuigui-backend-mock {}", env!("CARGO_PKG_VERSION")),
             axes: cfg.axes.iter().map(|a| a.axis).collect(),
             spindles: 1,
             rapid_override: false,
@@ -127,7 +130,7 @@ impl SimLathe {
             tool_changer: ToolChanger::Manual,
             run_from_line: false,
         };
-        SimLathe {
+        MockLathe {
             position: vec![0.0; cfg.axes.len()],
             cfg,
             caps,
@@ -402,7 +405,7 @@ fn strip_comments(line: &str) -> String {
     out
 }
 
-impl Controller for SimLathe {
+impl Controller for MockLathe {
     fn capabilities(&self) -> &Capabilities {
         &self.caps
     }
@@ -582,7 +585,7 @@ mod tests {
     // the tool moves to half of it. Regression of the interpreter otherwise.
     #[test]
     fn diameter_mode_halves_x() {
-        let mut s = SimLathe::with_manual_clock(SimConfig::modulathe_v2());
+        let mut s = MockLathe::with_manual_clock(MockConfig::modulathe_v2());
         let m = s
             .interpret("G7\nG0 X20 Z-1\nG8\nG0 X20")
             .unwrap_or_default();
@@ -593,7 +596,7 @@ mod tests {
     // No outside reference: timing of the model itself. Regression test.
     #[test]
     fn a_rapid_move_takes_distance_over_velocity() {
-        let mut s = SimLathe::with_manual_clock(SimConfig::modulathe_v2());
+        let mut s = MockLathe::with_manual_clock(MockConfig::modulathe_v2());
         for c in [
             Command::ResetEmergencyStop,
             Command::PowerOn,
