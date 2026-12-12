@@ -1,0 +1,16 @@
+[package]
+name = "intuigui-backend-sim"
+description = "A deterministic controller in Rust for tests and demos without LinuxCNC"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+intuigui-controller.workspace = true
+intuigui-protocol.workspace = true

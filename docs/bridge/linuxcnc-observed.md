@@ -1,0 +1,45 @@
+# LinuxCNC interfaces as observed (clean-room record)
+
+How LinuxCNC's documented interfaces actually behave, recorded by running them, as the
+roadmap's clean-room rules ask: the LinuxCNC backend is written from the documentation
+and from this record, not from LinuxCNC's source. LinuxCNC 2.10 `uspace` built at commit
+`f6d2c4e` (the commit the sim pins), `linuxcnc-lathe-sim` `modulathe_v2_headless.ini`
+staged with `DISPLAY = linuxcncrsh`, observed 2026-12-12 over a local socket and a pipe.
+
+## `linuxcncrsh` (port 5007, `linuxcncrsh(1)`)
+
+- `hello EMC <client> 1.1` → `HELLO ACK EMCNETSVR 1.1`.
+- **Echo is on by default**: every request line is sent back before its reply. `set echo
+  off` stops it; the echo of that request itself still arrives. The backend switches echo
+  off first and discards that one line.
+- A `get` reply is one line: the subcommand in upper case, then values separated by
+  spaces. Examples: `ESTOP ON`, `MACHINE OFF`, `MODE MANUAL`, `PROGRAM_STATUS IDLE`,
+  `JOINT_HOMED NO NO` (one word per joint), `ABS_ACT_POS 10.000000 0.000000 -5.000000 …`
+  (nine values, axis order `X Y Z A B C U V W`), `FEED_OVERRIDE 100.000000`,
+  `SPINDLE_OVERRIDE 0 100` (spindle, percent), `SPINDLE 0 OFF`, `TOOL 0`,
+  `TOOL_OFFSET 0.000000`, `PROGRAM NONE` or the path, `PROGRAM_LINE 43`,
+  `PROGRAM_CODES G80 G18 G40 G21 G90 G94 G54 G49 G99 G64 G97 G91.1 G8 F0 S0`,
+  `PROGRAM_UNITS MM`, `JOINT_LIMIT OK OK`, `ERROR OK` (no error pending),
+  `OPERATOR_DISPLAY OK`, `OPERATOR_TEXT OK`, `FLOOD OFF`.
+- With `set verbose on`, a successful `set` replies `SET <SUBCOMMAND> ACK`.
+- A failure is two lines: `error: <reason>` then `<GET|SET> [<SUBCOMMAND>] NAK`, e.g.
+  `error: Subcommand not found: GET bogus` / `GET NAK`, and
+  `error: Connection must be enabled for SET MACHINE` / `SET MACHINE NAK`.
+- `set` commands need `set enable EMCTOO` (default enable password) first.
+- With `set wait_mode done`, `set run` blocks until the program ends (32.9 s for
+  `01_facing_and_od_turn.ngc`), and `set pause` is refused: `error: Sending 'SET PAUSE'
+  while not in 'WAIT_MODE RECEIVED' will stall forever`. The backend therefore uses
+  `wait_mode received` and follows completion through status.
+- Times on this container (one request, round trip): `get` 0.01–0.2 ms; `set estop off`
+  33 ms, `set mode` 29–31 ms, `set joint_home -1` 104 ms in `wait_mode done`.
+
+## `halcmd` (`halcmd(1)`, `-s -k -f` reading standard input)
+
+- `getp <pin>` prints the value alone on one line (`18`, `926.7029`, `0`); a missing pin
+  prints `<stdin>:<line>: parameter or pin '<name>': not found`.
+- On a pipe its output is block-buffered: a reader waiting for a line blocks. Run under
+  `stdbuf -oL -eL` (or a pseudo-terminal), it answers line by line.
+- Eight `getp` requests written at once, eight lines read back: 0.10–0.13 ms after the
+  first batch (5.6 ms for the first, process start-up).
+- Pins read: `joint.N.pos-fb`, `axis.L.pos-cmd`, `spindle.0.speed-in`, `spindle.0.revs`,
+  `motion.program-line`, `motion.current-vel` (names from the `motion(9)` man page).
