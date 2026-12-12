@@ -7,17 +7,37 @@ use std::process::{Child, Command as Proc, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use intuigui_backend_linuxcnc::LinuxCnc;
+use intuigui_controller::Controller;
+use intuigui_protocol::{Axis, MachineStatus};
+
 /// A running LinuxCNC, stopped on drop.
 pub struct Sim {
     child: Child,
     lcnc: PathBuf,
+    ini: PathBuf,
 }
 
 impl Drop for Sim {
     fn drop(&mut self) {
+        // SIGTERM lets the `linuxcnc` script shut its servers and HAL down itself; a
+        // SIGKILL leaves `linuxcncsvr` and the port behind for the next test.
+        let _ = Proc::new("kill")
+            .args(["-TERM", &self.child.id().to_string()])
+            .status();
+        let t0 = Instant::now();
+        while matches!(self.child.try_wait(), Ok(None)) && t0.elapsed() < Duration::from_secs(5) {
+            sleep(Duration::from_millis(100));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
-        // `linuxcnc` leaves realtime and HAL behind when killed; its own script cleans up.
+        // The script does not stop `linuxcncsvr` and the display (`linuxcncrsh`) when it
+        // is signalled; they are ours by the staged ini path on their command line.
+        let _ = Proc::new("pkill")
+            .args(["-f", &self.ini.display().to_string()])
+            .status();
+        sleep(Duration::from_millis(500));
+        // Whatever is left of realtime and HAL.
         let _ = Proc::new(self.lcnc.join("scripts/realtime"))
             .arg("stop")
             .env("LD_LIBRARY_PATH", self.lcnc.join("lib"))
@@ -64,6 +84,10 @@ pub fn start_sim(lcnc: &Path, sim: &Path, work: &Path) -> Sim {
         "staging the sim ini failed"
     );
 
+    assert!(
+        TcpStream::connect("127.0.0.1:5007").is_err(),
+        "a LinuxCNC is already listening on 5007; stop it first"
+    );
     let mut cmd = Proc::new(lcnc.join("scripts/linuxcnc"));
     cmd.arg(work.join("m.ini"))
         .current_dir(work)
@@ -89,6 +113,7 @@ pub fn start_sim(lcnc: &Path, sim: &Path, work: &Path) -> Sim {
     let sim = Sim {
         child,
         lcnc: lcnc.to_path_buf(),
+        ini: work.join("m.ini"),
     };
     let t0 = Instant::now();
     while TcpStream::connect("127.0.0.1:5007").is_err() {
@@ -99,4 +124,99 @@ pub fn start_sim(lcnc: &Path, sim: &Path, work: &Path) -> Sim {
         sleep(Duration::from_millis(200));
     }
     sim
+}
+
+fn axis_list(v: &[(Axis, f64)]) -> Vec<f64> {
+    v.iter().map(|(_, x)| *x).collect()
+}
+
+fn close(a: &[f64], b: &serde_json::Value, what: &str) {
+    let b: Vec<f64> = b
+        .as_array()
+        .map(|v| v.iter().filter_map(|x| x.as_f64()).collect())
+        .unwrap_or_default();
+    assert_eq!(a.len(), b.len(), "{what}: {a:?} vs {b:?}");
+    for (x, y) in a.iter().zip(&b) {
+        assert!((x - y).abs() < 1e-6, "{what}: backend {a:?}, oracle {b:?}");
+    }
+}
+
+/// Compare a backend snapshot with an oracle snapshot (`stat.py`/`grpc_oracle.py` keys), field by field.
+pub fn compare(step: &str, s: &MachineStatus, o: &serde_json::Value) {
+    let name = |v: &dyn core::fmt::Debug| format!("{v:?}");
+    assert_eq!(
+        name(&s.state),
+        o["state"].as_str().unwrap_or(""),
+        "{step}: state"
+    );
+    assert_eq!(
+        name(&s.mode),
+        o["mode"].as_str().unwrap_or(""),
+        "{step}: mode"
+    );
+    assert_eq!(
+        name(&s.program_state),
+        o["program_state"].as_str().unwrap_or(""),
+        "{step}: program state"
+    );
+    let homed: Vec<bool> = s.homed.iter().map(|(_, h)| *h).collect();
+    let o_homed: Vec<bool> = o["homed"]
+        .as_array()
+        .map(|v| v.iter().filter_map(|x| x.as_bool()).collect())
+        .unwrap_or_default();
+    assert_eq!(homed, o_homed, "{step}: homed");
+    close(
+        &axis_list(&s.machine_position),
+        &o["machine_position"],
+        step,
+    );
+    close(&axis_list(&s.work_position), &o["work_position"], step);
+    close(&axis_list(&s.work_offset), &o["work_offset"], step);
+    assert!(
+        (s.feed_override_percent - o["feed_override_percent"].as_f64().unwrap_or(-1.0)).abs()
+            < 1e-6,
+        "{step}: feed override"
+    );
+    assert_eq!(
+        name(&s.spindles[0].direction),
+        o["spindle_direction"].as_str().unwrap_or(""),
+        "{step}: spindle direction"
+    );
+    assert_eq!(
+        s.flood,
+        o["flood"].as_bool().unwrap_or(!s.flood),
+        "{step}: flood"
+    );
+    assert_eq!(
+        s.tool.unwrap_or(0) as i64,
+        o["tool"].as_i64().unwrap_or(-1),
+        "{step}: tool"
+    );
+    assert_eq!(
+        s.program.as_deref(),
+        o["program"].as_str(),
+        "{step}: program file"
+    );
+}
+
+/// Wait until the machine stands still, then long enough for an oracle's status cache
+/// (linuxcnc-grpc) to refresh, and read again. Comparing while the axes still decelerate (after a
+/// pause) compares two different moments.
+pub fn settled(c: &mut LinuxCnc) -> MachineStatus {
+    let mut last = c.status().unwrap_or_else(|e| panic!("{e}"));
+    let t0 = Instant::now();
+    loop {
+        sleep(Duration::from_millis(100));
+        let s = c.status().unwrap_or_else(|e| panic!("{e}"));
+        if s.machine_position == last.machine_position && s.velocity.unwrap_or(0.0) == 0.0 {
+            break;
+        }
+        assert!(
+            t0.elapsed() < Duration::from_secs(10),
+            "machine does not settle"
+        );
+        last = s;
+    }
+    sleep(Duration::from_millis(300));
+    c.status().unwrap_or_else(|e| panic!("{e}"))
 }

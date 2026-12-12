@@ -16,7 +16,7 @@ use std::process::Command as Proc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use common::{env_dirs, python_env, start_sim};
+use common::{compare, env_dirs, python_env, settled, start_sim};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
 use intuigui_controller::Controller;
 use intuigui_protocol::{Axis, Command, MachineStatus, OperatingMode, ProgramState};
@@ -34,82 +34,6 @@ fn oracle(lcnc: &Path) -> serde_json::Value {
         String::from_utf8_lossy(&out.stderr)
     );
     serde_json::from_slice(&out.stdout).unwrap_or(serde_json::Value::Null)
-}
-
-fn axis_list(v: &[(Axis, f64)]) -> Vec<f64> {
-    v.iter().map(|(_, x)| *x).collect()
-}
-
-fn close(a: &[f64], b: &serde_json::Value, what: &str) {
-    let b: Vec<f64> = b
-        .as_array()
-        .map(|v| v.iter().filter_map(|x| x.as_f64()).collect())
-        .unwrap_or_default();
-    assert_eq!(a.len(), b.len(), "{what}: {a:?} vs {b:?}");
-    for (x, y) in a.iter().zip(&b) {
-        assert!(
-            (x - y).abs() < 1e-6,
-            "{what}: backend {a:?}, linuxcnc.stat {b:?}"
-        );
-    }
-}
-
-/// Compare a backend snapshot with the oracle, field by field.
-fn compare(step: &str, s: &MachineStatus, o: &serde_json::Value) {
-    let name = |v: &dyn core::fmt::Debug| format!("{v:?}");
-    assert_eq!(
-        name(&s.state),
-        o["state"].as_str().unwrap_or(""),
-        "{step}: state"
-    );
-    assert_eq!(
-        name(&s.mode),
-        o["mode"].as_str().unwrap_or(""),
-        "{step}: mode"
-    );
-    assert_eq!(
-        name(&s.program_state),
-        o["program_state"].as_str().unwrap_or(""),
-        "{step}: program state"
-    );
-    let homed: Vec<bool> = s.homed.iter().map(|(_, h)| *h).collect();
-    let o_homed: Vec<bool> = o["homed"]
-        .as_array()
-        .map(|v| v.iter().filter_map(|x| x.as_bool()).collect())
-        .unwrap_or_default();
-    assert_eq!(homed, o_homed, "{step}: homed");
-    close(
-        &axis_list(&s.machine_position),
-        &o["machine_position"],
-        step,
-    );
-    close(&axis_list(&s.work_position), &o["work_position"], step);
-    close(&axis_list(&s.work_offset), &o["work_offset"], step);
-    assert!(
-        (s.feed_override_percent - o["feed_override_percent"].as_f64().unwrap_or(-1.0)).abs()
-            < 1e-6,
-        "{step}: feed override"
-    );
-    assert_eq!(
-        name(&s.spindles[0].direction),
-        o["spindle_direction"].as_str().unwrap_or(""),
-        "{step}: spindle direction"
-    );
-    assert_eq!(
-        s.flood,
-        o["flood"].as_bool().unwrap_or(!s.flood),
-        "{step}: flood"
-    );
-    assert_eq!(
-        s.tool.unwrap_or(0) as i64,
-        o["tool"].as_i64().unwrap_or(-1),
-        "{step}: tool"
-    );
-    assert_eq!(
-        s.program.as_deref(),
-        o["program"].as_str(),
-        "{step}: program file"
-    );
 }
 
 fn wait_for(c: &mut LinuxCnc, what: &str, pred: impl Fn(&MachineStatus) -> bool) -> MachineStatus {
@@ -191,9 +115,10 @@ fn backend_matches_linuxcnc_stat_over_a_session() {
         s.program_state == ProgramState::Running
     });
     step(&mut c, Command::Pause);
-    let s = wait_for(&mut c, "paused", |s| {
+    wait_for(&mut c, "paused", |s| {
         s.program_state == ProgramState::Paused
     });
+    let s = settled(&mut c);
     compare("paused", &s, &oracle(&lcnc));
     step(&mut c, Command::Abort);
     let s = wait_for(&mut c, "aborted", |s| s.program_state == ProgramState::Idle);
