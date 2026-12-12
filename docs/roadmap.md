@@ -12,8 +12,9 @@ data). A step without one is not done.
 
 - **Start fresh.** The rewrite is designed from the operator's tasks, not from the 2025
   Python/QtVCP screen. Its code, page layout, widgets and style are **not** a model or a
-  starting point for the new implementation (owner, 2026-12-12). They are kept only as a
-  tag (`qtvcp-2025`) and as the record below of what was tried; the code leaves `main`.
+  starting point for the new implementation (owner, 2026-12-12). They are kept only in
+  the git history (last commit `3a306d2`) and as the record below of what was tried; the
+  code has left `main`.
 - **Intuitive to use** is a requirement with its own tests, not a hope (see
   "Intuitive by design" below).
 - **Share IntuiCAM's crates, not copy them.** The 3D viewport, the 2D lathe view, the
@@ -172,7 +173,7 @@ egui 0.38: reusing SolidCraft's egui crates needs the versions aligned first.
 
 | # | Decision | State |
 | --- | --- | --- |
-| D1 | Licence. | **Decided 2026-12-12: proprietary, all rights reserved, for now**, as all Intui repositories (supersedes the earlier `MIT OR Apache-2.0` choice). The 2025 QtVCP code stays under GPL-3.0 in its history and the `qtvcp-2025` tag. |
+| D1 | Licence. | **Decided 2026-12-12: proprietary, all rights reserved, for now**, as all Intui repositories (supersedes the earlier `MIT OR Apache-2.0` choice). The 2025 QtVCP code stays under GPL-3.0 in its history (up to commit `3a306d2`). |
 | D2 | How IntuiGUI reaches LinuxCNC. | **Own Rust bridge** (owner: own implementations where possible): `linuxcncrsh` protocol + own HAL component, tested field by field against linuxcnc-grpc and LinuxCNC's Python module on the sim. If phase 1.1's coverage table shows status that neither path gives, the fallback is a clean-room reader of NML's TCP wire format (studied by observation, for interoperability), decided then. Linking LinuxCNC's GPL libraries is excluded by D1. |
 | D3 | Where the bridge lives. | In IntuiGUI, as `intuigui-bridge`; IntuiCAM phase 5 depends on `intuigui-protocol`. |
 | D4 | UI toolkit: our own, or egui as the base with our own widgets. | **Open, asked 2026-12-12.** Recommendation: egui/wgpu (MIT OR Apache-2.0, notices shipped) for drawing, text and input; every screen, widget and the design system ours. Slint is excluded either way (its royalty-free licence excludes embedded systems; GPL-3.0 otherwise). |
@@ -271,7 +272,7 @@ principles. Results and the task list live in `docs/usability/`.
 
 | # | Step | Verified against |
 |---|------|------------------|
-| 0.1 | Tag the 2025 code `qtvcp-2025`, remove it from `main`; remove `agents.md` and the self-hosted deploy workflow; proprietary `LICENSE` per D1 (same wording as IntuiCAM) and `THIRD_PARTY_NOTICES.md`; README and `CLAUDE.md` with IntuiCAM's rules 1 and 2, the clean-room rules, "start fresh", "own implementations, tested against proven ones" and the usability rules. | n/a (housekeeping). |
+| 0.1 | Remove the 2025 code from `main` (kept in history at `3a306d2`); remove `agents.md` and the self-hosted deploy workflow; proprietary `LICENSE` per D1 (same wording as IntuiCAM) and `THIRD_PARTY_NOTICES.md`; README and `CLAUDE.md` with IntuiCAM's rules 1 and 2, the clean-room rules, "start fresh", "own implementations, tested against proven ones" and the usability rules. | n/a (housekeeping). |
 | 0.2 | Cargo workspace (`intuigui-protocol`, `-core`, `-bridge`, `-hal`, `-app`), all `license = "LicenseRef-Proprietary"`, `publish = false`; CI fast job: fmt, clippy `-D warnings`, tests, wasm build of `intuigui-protocol`, `cargo-deny` licence check. | CI green; `cargo deny check licenses` passes with the allowlist above; `cargo tree` shows no LinuxCNC library. |
 | 0.3 | IntuiCAM: split `intuicam-view` out of `intuicam-app` (IntuiCAM issue + PR). | IntuiCAM's own screenshots and tests unchanged before and after the split. |
 
@@ -357,7 +358,7 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
 | Step | Status |
 |------|--------|
 | Inventory and roadmap | this file (#1) |
-| Phase 0 | not started; waits for the owner's approval of this roadmap (D1 decided: proprietary) |
+| Phase 0 | 0.1 in progress (owner approved the roadmap 2026-12-12) |
 | Phases U, 1–9 | not started |
 
 ## Backlog (outside the phases, in rough order)
