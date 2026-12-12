@@ -6,10 +6,28 @@ being rewritten from scratch in Rust, on the same 3D viewport, machine twin and 
 reader as [IntuiCAM](https://github.com/niklasdathe/IntuiCAM), and tested against the
 virtual lathes of [linuxcnc-lathe-sim](https://github.com/niklasdathe/linuxcnc-lathe-sim).
 
-> **Status:** no usable code yet. The plan and its order are in
-> [`docs/roadmap.md`](docs/roadmap.md); the framework assessment is in
-> [`docs/frameworks.md`](docs/frameworks.md). The 2025 Python/QtVCP screen was removed
-> and is kept only in the git history.
+![IntuiGUI machine page, running a program](docs/images/machine-page-running.png)
+
+*The machine page, first prototype: the machine state on top in its IEC 60073 colour,
+the tool position with X as a diameter, and the one obvious next step as the blue button.
+Rendered by the test suite on the mock controller; the same page runs on LinuxCNC with
+`intuigui --linuxcnc`.*
+
+> **Status:** early. The controller interface is done and tested: our own LinuxCNC
+> backend is checked live against LinuxCNC (`linuxcnc.stat`) and linuxcnc-grpc on the
+> virtual lathes. The first screen is a prototype for the usability tests. The plan and its
+> order are in [`docs/roadmap.md`](docs/roadmap.md), the design rules in
+> [`docs/design-system.md`](docs/design-system.md). The 2025 Python/QtVCP screen was
+> removed and is kept only in the git history.
+
+## Try it
+
+```sh
+cargo run -p intuigui-app              # on the mock controller
+cargo run -p intuigui-app -- --linuxcnc   # on a running LinuxCNC (linuxcncrsh on port 5007)
+```
+
+Screenshots are regenerated with `INTUIGUI_SCREENSHOTS=1 cargo test -p intuigui-app`.
 
 ## Principles
 
