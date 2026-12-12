@@ -33,3 +33,4 @@ is in its repository, linked below.
 | --- | --- | --- |
 | LinuxCNC (incl. `linuxcncrsh`, `halcmd`) | GPL-2.0 | Separate programs; IntuiGUI's LinuxCNC backend talks to `linuxcncrsh` over a local socket and to `halcmd` over a pipe, and never links them. |
 | GNU coreutils `stdbuf` | GPL-3.0 | Separate program, may wrap `halcmd` to line-buffer its output; not shipped with IntuiGUI. |
+| linuxcnc-grpc 1.1.0 (Python, with grpcio and protobuf) | MIT (grpcio Apache-2.0, protobuf BSD-3-Clause) | Test oracle only: installed in CI next to the simulator and queried by `tests/oracle/grpc_oracle.py`; never shipped. |
