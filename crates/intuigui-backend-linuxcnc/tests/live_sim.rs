@@ -16,7 +16,7 @@ use std::process::Command as Proc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use common::{compare, env_dirs, python_env, start_sim};
+use common::{compare, env_dirs, python_env, settled, start_sim};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
 use intuigui_controller::Controller;
 use intuigui_protocol::{Axis, Command, MachineStatus, OperatingMode, ProgramState};
@@ -115,9 +115,10 @@ fn backend_matches_linuxcnc_stat_over_a_session() {
         s.program_state == ProgramState::Running
     });
     step(&mut c, Command::Pause);
-    let s = wait_for(&mut c, "paused", |s| {
+    wait_for(&mut c, "paused", |s| {
         s.program_state == ProgramState::Paused
     });
+    let s = settled(&mut c);
     compare("paused", &s, &oracle(&lcnc));
     step(&mut c, Command::Abort);
     let s = wait_for(&mut c, "aborted", |s| s.program_state == ProgramState::Idle);

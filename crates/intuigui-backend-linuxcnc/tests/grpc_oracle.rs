@@ -22,7 +22,7 @@ use std::process::{Child, Command as Proc, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use common::{compare, env_dirs, python_env, start_sim};
+use common::{compare, env_dirs, python_env, settled, start_sim};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
 use intuigui_controller::Controller;
 use intuigui_controller::conformance::{self, Checkpoint};
@@ -131,24 +131,27 @@ fn backend_agrees_with_linuxcnc_grpc() {
             ..LinuxCncConfig::default()
         })
         .unwrap_or_else(|e| panic!("connect: {e}"));
-        let s = c.status().unwrap_or_else(|e| panic!("{e}"));
+        let s = settled(&mut c);
         compare("start", &s, &snapshot(&lcnc));
         step(&mut c, Command::ResetEmergencyStop);
         step(&mut c, Command::PowerOn);
-        let s = wait_for(&mut c, "on", |s| s.state == MachineState::On);
+        wait_for(&mut c, "on", |s| s.state == MachineState::On);
+        let s = settled(&mut c);
         compare("power on", &s, &snapshot(&lcnc));
         step(&mut c, Command::SetMode(OperatingMode::Manual));
         step(&mut c, Command::HomeAll);
-        let s = wait_for(&mut c, "homed", |s| s.homed.iter().all(|(_, h)| *h));
+        wait_for(&mut c, "homed", |s| s.homed.iter().all(|(_, h)| *h));
+        let s = settled(&mut c);
         compare("homed", &s, &snapshot(&lcnc));
         step(&mut c, Command::SetMode(OperatingMode::ManualDataInput));
         step(&mut c, Command::ManualDataInput("G0 X10 Z-5".into()));
-        let s = wait_for(&mut c, "mdi", |s| {
+        wait_for(&mut c, "mdi", |s| {
             s.program_state == ProgramState::Idle
                 && s.machine_position
                     .iter()
                     .any(|(a, z)| *a == Axis::Z && (z + 5.0).abs() < 1e-3)
         });
+        let s = settled(&mut c);
         compare("after MDI", &s, &snapshot(&lcnc));
         step(&mut c, Command::SetMode(OperatingMode::Automatic));
         step(&mut c, Command::OpenProgram(program.clone()));
@@ -157,12 +160,14 @@ fn backend_agrees_with_linuxcnc_grpc() {
             s.program_state == ProgramState::Running
         });
         step(&mut c, Command::Pause);
-        let s = wait_for(&mut c, "paused", |s| {
+        wait_for(&mut c, "paused", |s| {
             s.program_state == ProgramState::Paused
         });
+        let s = settled(&mut c);
         compare("paused", &s, &snapshot(&lcnc));
         step(&mut c, Command::Abort);
-        let s = wait_for(&mut c, "aborted", |s| s.program_state == ProgramState::Idle);
+        wait_for(&mut c, "aborted", |s| s.program_state == ProgramState::Idle);
+        let s = settled(&mut c);
         compare("aborted", &s, &snapshot(&lcnc));
         let _ = c.shutdown();
     }

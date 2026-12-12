@@ -7,6 +7,8 @@ use std::process::{Child, Command as Proc, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use intuigui_backend_linuxcnc::LinuxCnc;
+use intuigui_controller::Controller;
 use intuigui_protocol::{Axis, MachineStatus};
 
 /// A running LinuxCNC, stopped on drop.
@@ -135,10 +137,7 @@ fn close(a: &[f64], b: &serde_json::Value, what: &str) {
         .unwrap_or_default();
     assert_eq!(a.len(), b.len(), "{what}: {a:?} vs {b:?}");
     for (x, y) in a.iter().zip(&b) {
-        assert!(
-            (x - y).abs() < 1e-6,
-            "{what}: backend {a:?}, linuxcnc.stat {b:?}"
-        );
+        assert!((x - y).abs() < 1e-6, "{what}: backend {a:?}, oracle {b:?}");
     }
 }
 
@@ -198,4 +197,26 @@ pub fn compare(step: &str, s: &MachineStatus, o: &serde_json::Value) {
         o["program"].as_str(),
         "{step}: program file"
     );
+}
+
+/// Wait until the machine stands still, then long enough for an oracle's status cache
+/// (linuxcnc-grpc) to refresh, and read again. Comparing while the axes still decelerate (after a
+/// pause) compares two different moments.
+pub fn settled(c: &mut LinuxCnc) -> MachineStatus {
+    let mut last = c.status().unwrap_or_else(|e| panic!("{e}"));
+    let t0 = Instant::now();
+    loop {
+        sleep(Duration::from_millis(100));
+        let s = c.status().unwrap_or_else(|e| panic!("{e}"));
+        if s.machine_position == last.machine_position && s.velocity.unwrap_or(0.0) == 0.0 {
+            break;
+        }
+        assert!(
+            t0.elapsed() < Duration::from_secs(10),
+            "machine does not settle"
+        );
+        last = s;
+    }
+    sleep(Duration::from_millis(300));
+    c.status().unwrap_or_else(|e| panic!("{e}"))
 }
