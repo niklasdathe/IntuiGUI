@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "LicenseRef-Proprietary"
+publish = false
+repository = "https://github.com/niklasdathe/IntuiGUI"
+
+[workspace.dependencies]
+intuigui-protocol = { path = "crates/intuigui-protocol" }
+intuigui-core = { path = "crates/intuigui-core" }
+intuigui-hal = { path = "crates/intuigui-hal" }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
