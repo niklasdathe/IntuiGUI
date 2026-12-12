@@ -88,4 +88,4 @@ jobs:
           LINUXCNC_DIR: /tmp/lcnc
         run: |
           export LINUXCNC_LATHE_SIM_DIR="$GITHUB_WORKSPACE/lathe-sim"
-          cargo test -p intuigui-backend-linuxcnc --test live_sim --test conformance_reference -- --nocapture
+          cargo test -p intuigui-backend-linuxcnc --test live_sim --test conformance_reference --test latency -- --nocapture

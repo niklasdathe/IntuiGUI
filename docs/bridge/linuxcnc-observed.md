@@ -59,3 +59,17 @@ staged with `DISPLAY = linuxcncrsh`, observed 2026-12-12 over a local socket and
   The queue is LinuxCNC's one error channel, shared with any other user interface that
   reads it; a second reader takes errors away from the first.
 - `(MSG,hello operator)` in MDI → `get operator_display` → `OPERATOR_DISPLAY hello operator`.
+
+## Status latency (phase 1.6, `tests/latency.rs`)
+
+Measured on the ModuLathe v2 headless sim (servo period 1 ms, `[TASK]CYCLE_TIME 0.001`)
+in a cloud container, during `G94 G1 Z-100 F1200`: the Z in a status snapshot against
+HAL's `joint.1.pos-fb` read right after it, divided by the programmed 20 mm/s.
+
+- Snapshot age when the caller gets it: p50 1 ms, p95 2 ms, max 2 ms over 338 samples
+  (the values are whole servo periods).
+- One `status()` (18 `linuxcncrsh` gets plus one `halcmd` batch of 4 pins): p50 0.9 ms,
+  p95 1.1 ms.
+- Far inside the roadmap's 20–50 ms target, so no native HAL binding is needed. What the
+  operator sees adds the screen's poll interval and frame time; that is measured again
+  on the Raspberry Pi in phase 7.1.
