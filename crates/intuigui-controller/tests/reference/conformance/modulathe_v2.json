@@ -1,0 +1,110 @@
+[
+  {
+    "step": "start",
+    "state": "EmergencyStop",
+    "mode": "Manual",
+    "program_state": "Idle",
+    "all_homed": false,
+    "machine_position": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "error_reported": false
+  },
+  {
+    "step": "power on",
+    "state": "On",
+    "mode": "Manual",
+    "program_state": "Idle",
+    "all_homed": false,
+    "machine_position": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "error_reported": false
+  },
+  {
+    "step": "homed",
+    "state": "On",
+    "mode": "Manual",
+    "program_state": "Idle",
+    "all_homed": true,
+    "machine_position": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "error_reported": false
+  },
+  {
+    "step": "mdi move",
+    "state": "On",
+    "mode": "ManualDataInput",
+    "program_state": "Idle",
+    "all_homed": true,
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "error_reported": false
+  },
+  {
+    "step": "refused move",
+    "state": "On",
+    "mode": "ManualDataInput",
+    "program_state": "Idle",
+    "all_homed": true,
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "error_reported": true
+  },
+  {
+    "step": "paused",
+    "state": "On",
+    "mode": "Automatic",
+    "program_state": "Paused",
+    "all_homed": true,
+    "machine_position": [],
+    "error_reported": false
+  },
+  {
+    "step": "aborted",
+    "state": "On",
+    "mode": "Automatic",
+    "program_state": "Idle",
+    "all_homed": true,
+    "machine_position": [],
+    "error_reported": false
+  }
+]

@@ -25,6 +25,7 @@ version = "0.0.0"
 dependencies = [
  "intuigui-controller",
  "intuigui-protocol",
+ "serde_json",
 ]
 
 [[package]]
@@ -40,6 +41,7 @@ name = "intuigui-controller"
 version = "0.0.0"
 dependencies = [
  "intuigui-protocol",
+ "serde",
 ]
 
 [[package]]
