@@ -10,8 +10,12 @@ data). A step without one is not done.
 
 ## Direction
 
-- **Rewrite in Rust, replace the QtVCP screen.** The 2025 Python/QtVCP code is kept as a
-  tag (`qtvcp-2025`) and its ideas are collected below; the code itself leaves `main`.
+- **Start fresh.** The rewrite is designed from the operator's tasks, not from the 2025
+  Python/QtVCP screen. Its code, page layout, widgets and style are **not** a model or a
+  starting point for the new implementation (owner, 2026-12-12). They are kept only as a
+  tag (`qtvcp-2025`) and as the record below of what was tried; the code leaves `main`.
+- **Intuitive to use** is a requirement with its own tests, not a hope (see
+  "Intuitive by design" below).
 - **Share IntuiCAM's crates, not copy them.** The 3D viewport, the 2D lathe view, the
   machine twin (`intuicam-io::machine_model`), the program reader (`intuicam-nc`) and
   the job pipeline (`intuicam-cam`, `-post`) come from IntuiCAM as git dependencies at
@@ -31,7 +35,7 @@ data). A step without one is not done.
 - **Pure Rust in every shipped build, `MIT OR Apache-2.0`** like IntuiCAM and the sim
   (decision D1 below, decided).
 
-## What exists today (inventory of the 2025 repository)
+## What exists today (record of the 2025 repository, not a design input)
 
 Last commit 2025-05-18. QtVCP screen for LinuxCNC 2.9 on a Raspberry Pi 5 with a
 Waveshare 10.1" 1280 × 800 DSI touchscreen in portrait, Mesa 7c81 FPGA card over SPI.
@@ -46,38 +50,39 @@ because QtVCP is not installed in the render; the stylesheet's CSS variables wer
 since Qt style sheets do not support them. Left to right: Home, Control, CAM Wizard steps
 1–5, Tools, Makros, Settings, Status.*
 
-| Part | What it does | Keep? |
+| Part | What it did | Fate |
 | --- | --- | --- |
-| Home page | App-like tiles: Control, CAM Wizard, Status, Tools, Makros, Settings; top bar with machine state ("OPERATIONAL"), user ("User1") and Home | **Idea kept**: tile home screen, inspired by Datron Next |
-| Control page | X/Z DRO, spindle speed slider, jog increment (0.1/0.5/1.0), MPG mode, Select Axis, Jog X±/Z±, Rotate Toolchanger, laser micrometer "Measure Diameter" | **Ideas kept**; all handlers were placeholders (`pass`) |
-| CAM Wizard | 5 steps with a side menu: 1 file manager, 2 tool offsets, 3 origin offsets (zero point), 4 settings, 5 simulation; green progress colours | **Idea kept**, rebuilt on the IntuiCAM job (phase 5) |
-| Tools, Makros, Settings | Empty pages ("Tools Interface", ...) | Ideas kept: tool table, predefined lathe cycles without CAM, machine settings |
-| Status page | G-code display, camera view, touch backplot, machine log | **Idea kept**: job metrics and live camera |
+| Home page | App-like tiles: Control, CAM Wizard, Status, Tools, Makros, Settings; top bar with machine state ("OPERATIONAL"), user ("User1") and Home | Replaced |
+| Control page | X/Z DRO, spindle speed slider, jog increment (0.1/0.5/1.0), MPG mode, Select Axis, Jog X±/Z±, Rotate Toolchanger, laser micrometer "Measure Diameter" | Replaced; all handlers were placeholders (`pass`) |
+| CAM Wizard | 5 steps with a side menu: 1 file manager, 2 tool offsets, 3 origin offsets (zero point), 4 settings, 5 simulation; green progress colours | Replaced; job setup is redesigned in phase 5 |
+| Tools, Makros, Settings | Empty pages ("Tools Interface", ...) | Replaced |
+| Status page | G-code display, camera view, touch backplot, machine log | Replaced |
 | Handler | Page switching, keyboard jog/E-stop/power/home bindings (QtVCP `ACTION`), Vismach lathe model from primitives, **random numbers as DRO values** | Replaced (#6): real status from the bridge; twin from IntuiCAM |
-| `touch_gcode_graphics.py` | Pinch zoom, two-finger rotate, double-tap reset on LinuxCNC's `qt5_graphics` backplot | **Gestures kept as requirements**; code is derived from GPL LinuxCNC and is not carried over |
-| `touch_file_manager.py` | Touch file browser with back button | Idea kept |
+| `touch_gcode_graphics.py` | Pinch zoom, two-finger rotate, double-tap reset on LinuxCNC's `qt5_graphics` backplot | Dropped; derived from GPL LinuxCNC code |
+| `touch_file_manager.py` | Touch file browser with back button | Dropped |
 | `plugins/*.py` | QtVCP Designer plug-in boilerplate | Dropped |
-| `IntuiGUI.qss` | Dark theme: bg `#121820`, text `#E4E9F2`, primary `#3B82F6`, accent `#F97316`, success/warning/error `#10B981`/`#FBBF24`/`#EF4444`, 8 px radius, 24 px Roboto | **Palette kept as a starting point**, checked against IEC 60073 colour meanings (phase 3); its CSS variables never parsed in Qt (#5) |
+| `IntuiGUI.qss` | Dark theme: bg `#121820`, text `#E4E9F2`, primary `#3B82F6`, accent `#F97316`, success/warning/error `#10B981`/`#FBBF24`/`#EF4444`, 8 px radius, 24 px Roboto | Dropped; its CSS variables never parsed in Qt (#5) |
 | `IntuiGUI_Config/IntuiGUI.ini` | A 3-axis XYZ mill sim (`trivkins`, end mills in `sim.tbl`), not a lathe | Replaced by the sim repo's lathe configs (#6) |
-| `7c81.ini/.hal`, `setup_mesa_7c81.sh` | 2-axis XZ lathe on a Mesa 7c81 (`hm2_rpspi`), stepgens, PWM spindle | **Kept as reference** for phase 7 (target hardware) |
+| `7c81.ini/.hal`, `setup_mesa_7c81.sh` | 2-axis XZ lathe on a Mesa 7c81 (`hm2_rpspi`), stepgens, PWM spindle | Hardware facts only (board, SPI driver); the config is rewritten in phase 7 |
 | `deploy-to-pi.yml` | Self-hosted runner on the Pi pulls `main` and runs a deploy script on every push | Replaced by release packages (phase 7; #4) |
-| `agents.md` | Hardware, goals, page list; also the Pi's SSH password in clear text | Goals kept below; the file goes (#3) |
+| `agents.md` | Hardware, goals, page list; also the Pi's SSH password in clear text | Removed (#3) |
 
-Goals stated in the 2025 files, all kept: a minimal but complete workflow first; simplify
+Goals stated in the 2025 files, which still hold as goals (not as designs): a minimal but complete workflow first; simplify
 lathe job setup; remove sources of human error; deterministic, stable, reliable software
 for production lathes; later a custom board around the Raspberry Pi Compute Module 5.
 
-## Ideas collected (from the old repo, IntuiCAM and the sim)
+## Capabilities wanted (from the old repo, IntuiCAM and the sim)
 
-Grouped by area; each is placed in a phase below or in the backlog.
+What the operator must be able to do, grouped by area; each is placed in a phase below or
+in the backlog. This is a list of capabilities, not of screens: how they are laid out
+comes from the task analysis and usability tests in phase U.
 
 - **Machine control**: DRO (X as diameter, ISO 841 axes, work and machine frames), homing,
   jog (continuous and incremental, touch buttons, hardware MPG, USB pendant, 3D mouse),
   spindle on/off/speed/CSS (`G96`), feed/spindle/rapid overrides, MDI with history,
   coolant, E-stop and machine-on state, soft-limit display.
 - **Program**: load G-code (touch file browser, USB stick, network share), run, pause,
-  step, resume from line, abort; line highlight; backplot with pinch/rotate/double-tap
-  gestures; the posted program read back by `intuicam-nc` before it runs (critical
+  step, resume from line, abort; line highlight; backplot with touch navigation; the posted program read back by `intuicam-nc` before it runs (critical
   findings block cycle start, as IntuiCAM's release gate does).
 - **Machine twin**: the full ModuLathe v2 B-rep from IntuiCAM, driven live by LinuxCNC's
   positions and spindle angle, replacing Vismach; chuck, jaws, stock, tool; the material
@@ -86,10 +91,10 @@ Grouped by area; each is placed in a phase below or in the backlog.
   1–9; IntuiCAM's tool library (ISO 1832 inserts, ISO 5608 holders, drills with their
   chucks); touch-off and wear offsets; tool setter and workpiece probing (`G38.x`,
   IntuiCAM's `intuicam-nc::probe`); QCTP manual change prompts and the 6-station turret
-  ("Rotate Toolchanger").
+ .
 - **CAM at the machine**: STEP or IntuiCAM project in, plan, simulate, post, run, all on
-  the screen (the IntuiDATHE vision: CAD to chips without leaving the GUI); the 5-step
-  wizard (part, tools, zero point, settings, simulation).
+  the screen (the IntuiDATHE vision: CAD to chips without leaving the GUI): part, tools,
+  zero point, settings, simulation.
 - **Makros / conversational cycles**: facing, turning, grooving, chamfers, threading
   (`G76`), drilling (`G83`), parting, without a CAM job; each generated program read
   back and simulated before it runs.
@@ -112,8 +117,8 @@ Grouped by area; each is placed in a phase below or in the backlog.
 ```
  IntuiGUI (Rust, egui/eframe, MIT OR Apache-2.0)          linuxcnc-lathe-sim / real machine
  ┌──────────────────────────────────────────┐            ┌──────────────────────────────┐
- │ screens: home, machine, program, tools,  │            │ LinuxCNC 2.10 (task, motion, │
- │ job wizard, makros, status, settings     │            │ HAL, iocontrol)              │
+ │ screens (designed in phase U): machine,  │            │ LinuxCNC 2.10 (task, motion, │
+ │ program, tools, job, cycles, status      │            │ HAL, iocontrol)              │
  │ intuicam-view: 3D viewport, lathe view,  │  local     │      ▲ NML        ▲ HAL      │
  │   twin  (shared with IntuiCAM)           │  socket    │      │            │          │
  │ intuicam-cam/-post/-nc (job, readback)   │◄─────────► │ intuigui-bridge (own process)│
@@ -154,13 +159,55 @@ egui 0.38: reusing SolidCraft's egui crates needs the versions aligned first.
 | D3 | Where the bridge lives. | In IntuiGUI as its own crate and binary, because IntuiCAM phase 5 can depend on `intuigui-protocol`. If D2 picks a GPL-licensed adapter, that adapter goes into its own directory with its own licence. |
 | D4 | Toolkit. | egui/eframe, as IntuiCAM: shares the viewport code, runs on Wayland kiosk and in the browser. |
 
+## Intuitive by design
+
+"Intuitive" is defined the way ISO 9241-11:2018 defines usability: the specified users
+reach their goals with effectiveness, efficiency and satisfaction in the context of use.
+Here the users are a hobby or shop operator who has never seen IntuiGUI, standing at the
+lathe, possibly with gloves or oily fingers, attention on the machine. Rules:
+
+- **Task first.** Screens follow the operator's real sequence (switch on and home, set up
+  tools, set the zero, load or make the job, prove it, run it, measure), worked out as a
+  task analysis before any layout. One obvious next step on every screen.
+- **Machine state always visible**: what the machine is doing, whether it may move, and
+  what the next press will do. Nothing that moves the machine happens without the
+  operator seeing what and where (preview on the twin) first.
+- **Words and symbols the operator already knows**: ISO 7000 / IEC 60417 graphical
+  symbols for machine functions where one exists, ISO 841 axis names, colours with their
+  IEC 60073 meanings only, plain language instead of LinuxCNC jargon (no "MDI mode",
+  "interp idle" on the main screens). Clauses **unverified** until checked against the texts.
+- **Hard to make mistakes, easy to recover**: refuse or warn before, not after
+  (ISO 9241-110:2020 error tolerance); undo for every setup edit; confirmations only where
+  an action cannot be undone, so they keep their meaning.
+- **Consistent**: one place and one gesture for the same thing on every screen; the
+  same viewport behaviour as IntuiCAM.
+- **Touch first, also mouse and keyboard**: targets sized for gloved fingers (at least
+  Material's 48 dp / Apple's 44 pt, published platform guidance; larger to be measured
+  in tests), no hover-only information, no precision drags for anything that moves the
+  machine.
+
+Verified against (rule 1): moderated usability tests with first-time users on the sim
+(tasks timed, errors and assists counted, ISO 9241-11 measures), the System Usability
+Scale (Brooke 1996, a widely used published questionnaire) with a target score set before
+the first test, and heuristic review against ISO 9241-110:2020's seven interaction
+principles. Results and the task list live in `docs/usability/`.
+
+### Phase U: design (before and alongside phases 2–6)
+
+| # | Step | Verified against |
+|---|------|------------------|
+| U.1 | Task analysis: the operator's goals and steps from switch-on to finished part, both with and without a CAM job; the frequent and the dangerous steps marked. | Reviewed with the owner; ISO 9241-210:2019 (human-centred design) activities. |
+| U.2 | Low-fidelity prototypes of the main flows (clickable, on the target screen size), tested with at least three people who have not seen IntuiGUI. | ISO 9241-11 measures; SUS. |
+| U.3 | Design system: type scale, spacing, touch target size, colour roles, symbol set, states (enabled, active, alarm). Written down, used by every screen. | IEC 60073 colour meanings; ISO 7000 / IEC 60417 symbols; WCAG 2.2 contrast (4.5:1 text) for legibility on a bright shop floor. |
+| U.4 | Each later phase with a visible screen ends with a usability test of its tasks on the sim; the score must not fall below the target. | The same SUS and task measures, kept per release in `docs/usability/`. |
+
 ## Order of work, each with its reference
 
 ### Phase 0: clean slate and CI
 
 | # | Step | Verified against |
 |---|------|------------------|
-| 0.1 | Tag the 2025 code `qtvcp-2025`, remove it from `main`; remove `agents.md` and the self-hosted deploy workflow; licence per D1; README and `CLAUDE.md` with IntuiCAM's rules 1 and 2. | n/a (housekeeping); the inventory above keeps the ideas. |
+| 0.1 | Tag the 2025 code `qtvcp-2025`, remove it from `main`; remove `agents.md` and the self-hosted deploy workflow; licence per D1; README and `CLAUDE.md` with IntuiCAM's rules 1 and 2, plus "start fresh: the 2025 code is not context for new work" and the usability rules below. | n/a (housekeeping). |
 | 0.2 | Cargo workspace (`intuigui-protocol`, `-core`, `-app`, `-bridge`), IntuiCAM as a git dependency at a pinned commit; CI fast job: fmt, clippy `-D warnings`, tests, wasm build of `intuigui-protocol`. | CI green; `cargo tree` shows no C++ and no LinuxCNC library in `intuigui-app`. |
 | 0.3 | IntuiCAM: split `intuicam-view` out of `intuicam-app` (IntuiCAM issue + PR). | IntuiCAM's own screenshots and tests unchanged before and after the split. |
 
@@ -178,7 +225,7 @@ egui 0.38: reusing SolidCraft's egui crates needs the versions aligned first.
 
 | # | Step | Verified against |
 |---|------|------------------|
-| 2.1 | `intuicam-view` in IntuiGUI: lathe view (2D, `(z, r)`), 3D view; touch: one-finger orbit, pinch zoom, two-finger pan, double-tap reset (the 2025 gestures). | Rendered images compared with IntuiCAM's app on the same part and camera. |
+| 2.1 | `intuicam-view` in IntuiGUI: lathe view (2D, `(z, r)`), 3D view; touch navigation as chosen in phase U. | Rendered images compared with IntuiCAM's app on the same part and camera. |
 | 2.2 | Machine twin driven by the bridge's positions and spindle revolutions. | IntuiCAM's C1 gate: twin poses equal LinuxCNC's own `vismach.py` scene within 10 µm (`runner/vismach_poses.py`) at the same machine positions. |
 | 2.3 | Toolpath preview and backplot from `intuicam-nc`'s readback; live tool trace from the bridge. | Every canonical move equal to LinuxCNC's `rs274` within 1 µm (IntuiCAM step 2); the live trace within the sim's `trace_check.py` tolerance of the canon. |
 
@@ -186,7 +233,7 @@ egui 0.38: reusing SolidCraft's egui crates needs the versions aligned first.
 
 | # | Step | Verified against |
 |---|------|------------------|
-| 3.1 | Home screen with tiles; top bar with machine state, mode, active tool, messages. Portrait 800 × 1280 and landscape layouts. | Layout snapshot tests; colour meanings per IEC 60073 (red danger/emergency, yellow abnormal, green normal, blue mandatory action); interaction principles per ISO 9241-110. Clauses **unverified** until checked against the texts. Touch targets at least Material's 48 dp / Apple's 44 pt (published platform guidance, no ISO value found). |
+| 3.1 | Main navigation and the always-visible machine state, as designed in phase U. Portrait 800 × 1280 and landscape layouts. | Layout snapshot tests; the design system of U.3; usability test U.4. |
 | 3.2 | Machine page: DRO (X diameter, `G7`), homing, jog (continuous and increments 0.001–1 mm), spindle, overrides, MDI with history, coolant. | LinuxCNC on the sim: after each action the bridge state equals `linuxcnc.stat`; DRO equal to the HAL pins `joint.N.pos-fb`/`axis.x.pos-cmd` (ISO 841 signs). |
 | 3.3 | Program page: open (touch file browser), run, pause, step, abort, line highlight, backplot, cycle start blocked on critical readback findings. | The program run from IntuiGUI on the sim ends in the same state and observed X/Z bounds as `runner/run_sim.py` on the same program (differential); critical findings as in IntuiCAM's release gate (ISO 12100). |
 | 3.4 | Messages and log: LinuxCNC errors, operator messages (`MSG`, `M0`), history. | Every error the sim's runner reports for the sabotage programs appears in the GUI log. |
@@ -201,15 +248,15 @@ egui 0.38: reusing SolidCraft's egui crates needs the versions aligned first.
 | 4.3 | Tool changes: QCTP prompt (`manual_toolchange.hal`), 6-station turret (`turret_6station.hal`). | The sim's tool-change handshake: `iocontrol.0.tool-changed` and `stat.tool_in_spindle` after each `M6`. |
 | 4.4 | Probing: workpiece Z, OD, tool setter (`G38.2`–`G38.5`). | IntuiCAM `intuicam-nc::probe` predictions equal the sim with `probe_sim.hal` (`#5061`/`#5063`/`#5070`); ISO 230-10 repeatability. |
 
-### Phase 5: CAM at the machine (the job wizard)
+### Phase 5: CAM at the machine (job setup)
 
 | # | Step | Verified against |
 |---|------|------------------|
-| 5.1 | Wizard step 1, part: STEP or IntuiCAM project or plain G-code. | IntuiCAM's STEP and project tests on the same files. |
-| 5.2 | Step 2, tools: program tools matched to the tool table / turret; missing tools named. | IntuiCAM's tool library and the tool table of 4.1. |
-| 5.3 | Step 3, workholding and zero: stock, grip length, chuck, `G54` (or probe). | IntuiCAM workholding checks (DIN EN 1550 / VDI 3106) on the same setup. |
-| 5.4 | Step 4, settings and overrides (vc, fn, ap, allowance, strategy). | IntuiCAM's overrides: every edit re-plans, re-posts and reads back. |
-| 5.5 | Step 5, simulation and release: the twin plays the program; findings and the release gate decide; then run. | The posted program byte-identical to IntuiCAM's CLI on the same input; IntuiCAM's verification verdict shown as it is (that work happens in IntuiCAM, not here). |
+| 5.1 | Job setup (flow from phase U), part: STEP or IntuiCAM project or plain G-code. | IntuiCAM's STEP and project tests on the same files. |
+| 5.2 | Tools: program tools matched to the tool table / turret; missing tools named. | IntuiCAM's tool library and the tool table of 4.1. |
+| 5.3 | Workholding and zero: stock, grip length, chuck, `G54` (or probe). | IntuiCAM workholding checks (DIN EN 1550 / VDI 3106) on the same setup. |
+| 5.4 | Settings and overrides (vc, fn, ap, allowance, strategy). | IntuiCAM's overrides: every edit re-plans, re-posts and reads back. |
+| 5.5 | Simulation and release: the twin plays the program; findings and the release gate decide; then run. | The posted program byte-identical to IntuiCAM's CLI on the same input; IntuiCAM's verification verdict shown as it is (that work happens in IntuiCAM, not here). |
 
 ### Phase 6: Makros (conversational cycles)
 
@@ -223,7 +270,7 @@ egui 0.38: reusing SolidCraft's egui crates needs the versions aligned first.
 |---|------|------------------|
 | 7.1 | aarch64 build, kiosk start on the Pi 5 (Wayland compositor, fullscreen, portrait), Waveshare 10.1" touch. | Runs on the Pi with LinuxCNC's sim configs; frame time and input latency within the budgets of IntuiCAM backlog 8 (measured, not guessed). |
 | 7.2 | Packages (`.deb` arm64/amd64) from CI releases instead of the self-hosted deploy. | Install on a clean Raspberry Pi OS / Debian 12 image. |
-| 7.3 | Inputs: MPG on the Mesa 7c81 encoder (the 2025 `7c81.hal` as a start), USB pendant, SpaceMouse via `solidcraft-space-mouse` (hidraw). | HID Usage Tables (USB-IF, Generic Desktop page, Multi-axis Controller) for the 3D mouse; HAL `joint.N.jog-counts` on the sim for the MPG. |
+| 7.3 | Inputs: MPG on the Mesa 7c81 encoder (new config, written from Mesa's documentation), USB pendant, SpaceMouse via `solidcraft-space-mouse` (hidraw). | HID Usage Tables (USB-IF, Generic Desktop page, Multi-axis Controller) for the 3D mouse; HAL `joint.N.jog-counts` on the sim for the MPG. |
 | 7.4 | Mesa 7c81 lathe config in `linuxcnc-lathe-sim` (text only), checked with `inivar`. | LinuxCNC's `inivar` and `halcmd` dry run; Mesa's `hm2_rpspi` documentation. Live test waits for the board. |
 
 ### Phase 8: remote viewer (phone and browser)
@@ -245,7 +292,7 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
 |------|--------|
 | Inventory and roadmap | this file (#1) |
 | Phase 0 | not started; waits for the owner's approval of this roadmap (D1 decided: `MIT OR Apache-2.0`) |
-| Phases 1–9 | not started |
+| Phases U, 1–9 | not started |
 
 ## Backlog (outside the phases, in rough order)
 
