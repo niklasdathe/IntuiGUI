@@ -371,7 +371,7 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
 |------|--------|
 | Inventory and roadmap | this file (#1) |
 | Phase 0 | 0.1 and 0.2 done (PR 10, PR 12); 0.3 (IntuiCAM view split) when phase 2 starts |
-| Phase 1 | 1.1 coverage table done ([`bridge/coverage.md`](bridge/coverage.md)) |
+| Phase 1 | 1.1 coverage table done ([`bridge/coverage.md`](bridge/coverage.md)); 1.2 interface types and trait done; 1.3–1.4 LinuxCNC backend matches `linuxcnc.stat` over a scripted session on the sim (`live_sim` test, CI job `linuxcnc-live`) |
 | Phases U, 2–9 | not started |
 
 ## Backlog (outside the phases, in rough order)
