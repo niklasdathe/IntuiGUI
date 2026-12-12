@@ -35,11 +35,27 @@ staged with `DISPLAY = linuxcncrsh`, observed 2026-12-12 over a local socket and
 
 ## `halcmd` (`halcmd(1)`, `-s -k -f` reading standard input)
 
-- `getp <pin>` prints the value alone on one line (`18`, `926.7029`, `0`); a missing pin
-  prints `<stdin>:<line>: parameter or pin '<name>': not found`.
+- `getp <pin>` prints the value alone on one line (`18`, `926.7029`, `0`) on standard
+  output; a missing pin prints `<stdin>:<line>: parameter or pin '<name>': not found` on
+  **standard error** (as does `setp` on a missing pin; a successful `setp` prints nothing).
 - On a pipe its output is block-buffered: a reader waiting for a line blocks. Run under
   `stdbuf -oL -eL` (or a pseudo-terminal), it answers line by line.
 - Eight `getp` requests written at once, eight lines read back: 0.10–0.13 ms after the
   first batch (5.6 ms for the first, process start-up).
 - Pins read: `joint.N.pos-fb`, `axis.L.pos-cmd`, `spindle.0.speed-in`, `spindle.0.revs`,
   `motion.program-line`, `motion.current-vel` (names from the `motion(9)` man page).
+
+## `linuxcncrsh`, second session (same day)
+
+- `get ini COORDINATES TRAJ` → `INI [TRAJ]COORDINATES=X Z`; a missing entry →
+  `error: INI file entry '[TRAJ]SPINDLES' not found` / `GET INI NAK`.
+- `get joint_pos` → `JOINT_POS 18.000000 10.000000` (one value per joint).
+- `get spindle 0` → `SPINDLE 0 FORWARD` after `M3`.
+- With verbose off, a successful `set` prints nothing and a failed one prints only
+  `SET MDI NAK`.
+- **Errors are queued**: one MDI move past the soft limit gave two errors, and each
+  `get error` returned the next one (`ERROR Linear move on line 47 would exceed X's
+  positive limit`, then `… joint 0's positive limit max:[67.000000]`), then `ERROR OK`.
+  The queue is LinuxCNC's one error channel, shared with any other user interface that
+  reads it; a second reader takes errors away from the first.
+- `(MSG,hello operator)` in MDI → `get operator_display` → `OPERATOR_DISPLAY hello operator`.
