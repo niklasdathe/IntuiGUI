@@ -29,7 +29,7 @@ data). A step without one is not done.
   feature is verified on [`linuxcnc-lathe-sim`](https://github.com/niklasdathe/linuxcnc-lathe-sim)
   (ModuLathe v2 by default, the 6-station turret lathe for tool changes), in CI.
 - **Pure Rust in every shipped build, `MIT OR Apache-2.0`** like IntuiCAM and the sim
-  (decision D1 below).
+  (decision D1 below, decided).
 
 ## What exists today (inventory of the 2025 repository)
 
@@ -149,7 +149,7 @@ egui 0.38: reusing SolidCraft's egui crates needs the versions aligned first.
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| D1 | Licence. `LICENSE` is GPL-3.0 but the README says MIT (#2). | `MIT OR Apache-2.0`, as IntuiCAM and the sim. Possible because the rewrite carries no code from LinuxCNC, and all 2025 commits come from one account (`chickenmcniggels`, the repository's earlier home); the owner confirms they hold the rights. |
+| D1 | Licence. `LICENSE` is GPL-3.0 but the README says MIT (#2). | **Decided 2026-12-12: `MIT OR Apache-2.0`**, as IntuiCAM and the sim. Possible because the rewrite carries no code from LinuxCNC, and all 2025 commits come from one account (`chickenmcniggels`, the repository's earlier home); the owner confirms they hold the rights. |
 | D2 | How the bridge reaches LinuxCNC's task (status and commands). | A spike in phase 1 compares (a) `linuxcncrsh`, LinuxCNC's own text interface over TCP, (b) a small Python adapter on LinuxCNC's `linuxcnc` module (`stat`, `command`, `error_channel`), (c) NML from Rust. Pick by coverage of the status fields and commands phase 3 needs, and latency. GPL code stays in its own process either way. HAL pins: a Rust userspace HAL component through `linuxcnc-hal-sys` (`MIT OR Apache-2.0`), which links LinuxCNC's `hal_lib` (LGPL-2) dynamically. |
 | D3 | Where the bridge lives. | In IntuiGUI as its own crate and binary, because IntuiCAM phase 5 can depend on `intuigui-protocol`. If D2 picks a GPL-licensed adapter, that adapter goes into its own directory with its own licence. |
 | D4 | Toolkit. | egui/eframe, as IntuiCAM: shares the viewport code, runs on Wayland kiosk and in the browser. |
@@ -244,7 +244,7 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
 | Step | Status |
 |------|--------|
 | Inventory and roadmap | this file (#1) |
-| Phase 0 | not started; waits for the owner's approval of this roadmap and D1 |
+| Phase 0 | not started; waits for the owner's approval of this roadmap (D1 decided: `MIT OR Apache-2.0`) |
 | Phases 1–9 | not started |
 
 ## Backlog (outside the phases, in rough order)
