@@ -53,15 +53,15 @@ since Qt style sheets do not support them. Left to right: Home, Control, CAM Wiz
 | CAM Wizard | 5 steps with a side menu: 1 file manager, 2 tool offsets, 3 origin offsets (zero point), 4 settings, 5 simulation; green progress colours | **Idea kept**, rebuilt on the IntuiCAM job (phase 5) |
 | Tools, Makros, Settings | Empty pages ("Tools Interface", ...) | Ideas kept: tool table, predefined lathe cycles without CAM, machine settings |
 | Status page | G-code display, camera view, touch backplot, machine log | **Idea kept**: job metrics and live camera |
-| Handler | Page switching, keyboard jog/E-stop/power/home bindings (QtVCP `ACTION`), Vismach lathe model from primitives, **random numbers as DRO values** | Replaced: real status from the bridge; twin from IntuiCAM |
+| Handler | Page switching, keyboard jog/E-stop/power/home bindings (QtVCP `ACTION`), Vismach lathe model from primitives, **random numbers as DRO values** | Replaced (#6): real status from the bridge; twin from IntuiCAM |
 | `touch_gcode_graphics.py` | Pinch zoom, two-finger rotate, double-tap reset on LinuxCNC's `qt5_graphics` backplot | **Gestures kept as requirements**; code is derived from GPL LinuxCNC and is not carried over |
 | `touch_file_manager.py` | Touch file browser with back button | Idea kept |
 | `plugins/*.py` | QtVCP Designer plug-in boilerplate | Dropped |
-| `IntuiGUI.qss` | Dark theme: bg `#121820`, text `#E4E9F2`, primary `#3B82F6`, accent `#F97316`, success/warning/error `#10B981`/`#FBBF24`/`#EF4444`, 8 px radius, 24 px Roboto | **Palette kept as a starting point**, checked against IEC 60073 colour meanings (phase 3) |
-| `IntuiGUI_Config/IntuiGUI.ini` | A 3-axis XYZ mill sim (`trivkins`, end mills in `sim.tbl`), not a lathe | Replaced by the sim repo's lathe configs |
+| `IntuiGUI.qss` | Dark theme: bg `#121820`, text `#E4E9F2`, primary `#3B82F6`, accent `#F97316`, success/warning/error `#10B981`/`#FBBF24`/`#EF4444`, 8 px radius, 24 px Roboto | **Palette kept as a starting point**, checked against IEC 60073 colour meanings (phase 3); its CSS variables never parsed in Qt (#5) |
+| `IntuiGUI_Config/IntuiGUI.ini` | A 3-axis XYZ mill sim (`trivkins`, end mills in `sim.tbl`), not a lathe | Replaced by the sim repo's lathe configs (#6) |
 | `7c81.ini/.hal`, `setup_mesa_7c81.sh` | 2-axis XZ lathe on a Mesa 7c81 (`hm2_rpspi`), stepgens, PWM spindle | **Kept as reference** for phase 7 (target hardware) |
-| `deploy-to-pi.yml` | Self-hosted runner on the Pi pulls `main` and runs a deploy script on every push | Replaced by release packages (phase 7) |
-| `agents.md` | Hardware, goals, page list; also the Pi's SSH password in clear text | Goals kept below; the file goes (see issues) |
+| `deploy-to-pi.yml` | Self-hosted runner on the Pi pulls `main` and runs a deploy script on every push | Replaced by release packages (phase 7; #4) |
+| `agents.md` | Hardware, goals, page list; also the Pi's SSH password in clear text | Goals kept below; the file goes (#3) |
 
 Goals stated in the 2025 files, all kept: a minimal but complete workflow first; simplify
 lathe job setup; remove sources of human error; deterministic, stable, reliable software
@@ -149,7 +149,7 @@ egui 0.38: reusing SolidCraft's egui crates needs the versions aligned first.
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| D1 | Licence. `LICENSE` is GPL-3.0 but the README says MIT (issue filed). | `MIT OR Apache-2.0`, as IntuiCAM and the sim. Possible because the rewrite carries no code from LinuxCNC, and all 2025 commits come from one account (`chickenmcniggels`, the repository's earlier home); the owner confirms they hold the rights. |
+| D1 | Licence. `LICENSE` is GPL-3.0 but the README says MIT (#2). | `MIT OR Apache-2.0`, as IntuiCAM and the sim. Possible because the rewrite carries no code from LinuxCNC, and all 2025 commits come from one account (`chickenmcniggels`, the repository's earlier home); the owner confirms they hold the rights. |
 | D2 | How the bridge reaches LinuxCNC's task (status and commands). | A spike in phase 1 compares (a) `linuxcncrsh`, LinuxCNC's own text interface over TCP, (b) a small Python adapter on LinuxCNC's `linuxcnc` module (`stat`, `command`, `error_channel`), (c) NML from Rust. Pick by coverage of the status fields and commands phase 3 needs, and latency. GPL code stays in its own process either way. HAL pins: a Rust userspace HAL component through `linuxcnc-hal-sys` (`MIT OR Apache-2.0`), which links LinuxCNC's `hal_lib` (LGPL-2) dynamically. |
 | D3 | Where the bridge lives. | In IntuiGUI as its own crate and binary, because IntuiCAM phase 5 can depend on `intuigui-protocol`. If D2 picks a GPL-licensed adapter, that adapter goes into its own directory with its own licence. |
 | D4 | Toolkit. | egui/eframe, as IntuiCAM: shares the viewport code, runs on Wayland kiosk and in the browser. |
@@ -243,7 +243,7 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
 
 | Step | Status |
 |------|--------|
-| Inventory and roadmap | this file |
+| Inventory and roadmap | this file (#1) |
 | Phase 0 | not started; waits for the owner's approval of this roadmap and D1 |
 | Phases 1–9 | not started |
 
