@@ -358,8 +358,9 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
 | Step | Status |
 |------|--------|
 | Inventory and roadmap | this file (#1) |
-| Phase 0 | 0.1 in progress (owner approved the roadmap 2026-12-12) |
-| Phases U, 1–9 | not started |
+| Phase 0 | 0.1 and 0.2 done (PR 10, PR 12); 0.3 (IntuiCAM view split) when phase 2 starts |
+| Phase 1 | 1.1 coverage table done ([`bridge/coverage.md`](bridge/coverage.md)) |
+| Phases U, 2–9 | not started |
 
 ## Backlog (outside the phases, in rough order)
 
