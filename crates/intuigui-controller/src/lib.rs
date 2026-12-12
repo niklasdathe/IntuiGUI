@@ -11,6 +11,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod conformance;
+
 pub use intuigui_protocol::{
     Axis, Capabilities, Command, CommandError, Event, IoValue, MachineStatus,
 };

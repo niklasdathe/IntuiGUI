@@ -1,0 +1,14 @@
+; Conformance program: a face and two turning passes, metric, lathe plane, diameter mode.
+; Inside the ModuLathe v2 soft limits (X -5..67 radius, Z -120..280).
+G21 G18 G90 G7 G94
+G0 X34 Z5
+G1 Z0.2 F120
+G1 X-0.8
+G0 Z2 X34
+G0 X28
+G1 Z-18
+G0 X30 Z2
+G0 X24
+G1 Z-18
+G0 X34 Z5
+M30

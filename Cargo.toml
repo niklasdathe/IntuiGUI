@@ -15,7 +15,7 @@ intuigui-protocol = { path = "crates/intuigui-protocol" }
 intuigui-core = { path = "crates/intuigui-core" }
 intuigui-controller = { path = "crates/intuigui-controller" }
 intuigui-backend-linuxcnc = { path = "crates/intuigui-backend-linuxcnc" }
-intuigui-backend-sim = { path = "crates/intuigui-backend-sim" }
+intuigui-backend-mock = { path = "crates/intuigui-backend-mock" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

@@ -135,7 +135,7 @@ comes from the task analysis and usability tests in phase U.
  │ touch widgets + design system on egui    │   (Unix socket)        │  hosts one Controller:       │
  │ intuicam-view: viewport, lathe view, twin│                        │  ├ backend-linuxcnc ─────────┼──► linuxcncrsh (socket)
  │ intuicam-cam/-post/-nc (job, readback)   │                        │  │                  ─────────┼──► halcmd (pipe)
- │ read-only feed ──► phone/web viewer      │                        │  ├ backend-sim (tests, demo) │      LinuxCNC 2.10, GPL,
+ │ read-only feed ──► phone/web viewer      │                        │  ├ backend-mock (tests, demo)│      LinuxCNC 2.10, GPL,
  └──────────────────────────────────────────┘                        │  └ later: serial, own Rust   │      run as is, never linked
                                                                      └──────────────────────────────┘
  CI only (oracles, not shipped): linuxcnc-grpc, LinuxCNC's Python `linuxcnc` module,
@@ -157,9 +157,11 @@ Crates (planned), all ours:
   documented `linuxcncrsh` protocol (man page `linuxcncrsh(1)`) on `127.0.0.1`; fast
   values (positions, velocities, spindle, program line) and I/O through `halcmd`'s
   documented interactive mode (`halcmd(1)`), one long-running process on a pipe.
-- `intuigui-backend-sim`: a deterministic controller in Rust (state machine, axes moving
-  at the commanded feed) for UI tests and demos without LinuxCNC; it must pass the same
-  conformance suite as the LinuxCNC backend.
+- `intuigui-backend-mock`: a lightweight stand-in controller in Rust (state machine, axes
+  moving at the commanded feed) for fast UI tests and demos on any OS or in the browser.
+  It is a test double, not a machine simulator: `linuxcnc-lathe-sim` (real LinuxCNC on
+  virtual machines) stays the reference, and the mock must pass the conformance suite
+  recorded there. Both are kept (owner, 2026-12-12).
 - Later, each when needed: a serial backend for grblHAL-style controllers (written from
   their published protocol documentation), and a backend for our own Rust controller.
 - `intuigui-bridge`: hosts one backend and serves `intuigui-protocol` on a Unix socket
@@ -296,7 +298,7 @@ principles. Results and the task list live in `docs/usability/`.
 | 1.2 | Controller interface: `intuigui-protocol` types, `Controller` trait, capabilities, and the conformance scenario with its expected states. | The expected states are recorded from LinuxCNC on the sim (through `linuxcnc.stat`), so LinuxCNC is the reference every backend is held to. |
 | 1.3 | LinuxCNC backend, status: state, mode, homed, positions (machine and work), spindle, overrides, tool, program line, interpreter state, active codes; errors and operator messages. | **Field by field against `linuxcnc.stat` and linuxcnc-grpc** on the sim, over a scripted run of `nc_files/01_facing_and_od_turn.ngc` (modulathe_v2 headless). |
 | 1.4 | LinuxCNC backend, commands: reset, power, home, mode, jog, MDI, program open/run/pause/step/abort, overrides; refused commands come back as errors. Passes the conformance suite. | The same command through linuxcnc-grpc on a second sim run gives the same state (differential). |
-| 1.5 | Sim backend: passes the same conformance suite. | The suite's LinuxCNC-recorded states. |
+| 1.5 | Mock backend (stand-in for UI tests and demos): passes the same conformance suite. | The suite's LinuxCNC-recorded states. |
 | 1.6 | Latency: status age at the screen; target 20–50 ms for DRO and twin (confirmed in phase U). If `halcmd` cannot reach it, a native HAL binding is decided then. | Timestamps against HAL's servo-thread time on the sim. |
 | 1.7 | Only if 1.1 shows gaps that matter: clean-room NML TCP reader (decision D2 fallback). | The same oracles, field by field. |
 
@@ -371,7 +373,7 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
 |------|--------|
 | Inventory and roadmap | this file (#1) |
 | Phase 0 | 0.1 and 0.2 done (PR 10, PR 12); 0.3 (IntuiCAM view split) when phase 2 starts |
-| Phase 1 | 1.1 coverage table done ([`bridge/coverage.md`](bridge/coverage.md)); 1.2 interface types and trait done; 1.3–1.4 LinuxCNC backend matches `linuxcnc.stat` over a scripted session on the sim (`live_sim` test, CI job `linuxcnc-live`) |
+| Phase 1 | 1.1 coverage table done ([`bridge/coverage.md`](bridge/coverage.md)); 1.2 interface types and trait done; 1.3–1.4 LinuxCNC backend matches `linuxcnc.stat` over a scripted session on the sim (`live_sim` test, CI job `linuxcnc-live`); 1.5 mock backend passes the conformance suite, whose expected states are recorded from LinuxCNC (`conformance_reference`, re-checked in CI) |
 | Phases U, 2–9 | not started |
 
 ## Backlog (outside the phases, in rough order)
