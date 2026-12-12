@@ -1,0 +1,15 @@
+[package]
+name = "intuigui-core"
+description = "IntuiGUI's screen logic without a UI toolkit: state machines, command gating, units"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+intuigui-protocol.workspace = true

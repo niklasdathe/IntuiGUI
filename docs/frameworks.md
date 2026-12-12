@@ -15,7 +15,7 @@ that day. Per layer: the candidates, the assessment, the recommendation.
 > | LinuxCNC link | `intuigui-bridge`: `linuxcncrsh` protocol client + HAL pins | linuxcnc-grpc's status/command model | linuxcnc-grpc, LinuxCNC's Python `linuxcnc` module |
 > | HAL | `intuigui-hal`: own binding to the documented HAL C API, `dlopen` of the LGPL library | linuxcnc-hal-rs | `halcmd` |
 > | Widgets, design system, touch, keypad | ours | egui, Slint, iced, Material/Apple guidelines | usability tests (phase U); egui where behaviour should match |
-> | UI toolkit base | **open (D4)**: egui/wgpu as the drawing/input base, or our own | egui, iced, Slint | egui's rendering of the same widgets |
+> | UI toolkit base | egui/wgpu as the drawing and input base (D4, decided 2026-12-12) | iced, Slint | egui's own widgets where behaviour should match |
 > | G-code, preview | IntuiCAM `intuicam-nc` (already ours) | — | LinuxCNC `rs274` |
 > | 3D mouse | own HID decoder from the USB HID Usage Tables | `solidcraft-space-mouse` | `solidcraft-space-mouse` on recorded reports |
 > | Viewer feed | own read-only WebSocket feed | — | the touch screen's own snapshots |

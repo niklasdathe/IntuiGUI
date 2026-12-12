@@ -1,0 +1,5 @@
+//! IntuiGUI's screen logic without a UI toolkit: screen state machines, command gating
+//! (what may be pressed in which machine state) and units. Unit-testable without a
+//! display or LinuxCNC. Filled in from roadmap phases U and 3.
+
+pub use intuigui_protocol::PROTOCOL_VERSION;
