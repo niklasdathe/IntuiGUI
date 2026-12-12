@@ -5,6 +5,26 @@ much Rust as possible, in a `MIT OR Apache-2.0` code base, with nothing from the
 QtVCP screen. Versions and dates are from crates.io and the projects' repositories on
 that day. Per layer: the candidates, the assessment, the recommendation.
 
+> **Revised 2026-12-12, after this research.** The owner set a new direction: IntuiGUI
+> is proprietary (all rights reserved) for now, and we **take inspiration from these
+> frameworks but write our own implementations where possible**, each tested against a
+> known good, proven implementation. So the frameworks below change role:
+>
+> | Layer | Ours | Inspiration | Test oracle (CI only, never shipped) |
+> | --- | --- | --- | --- |
+> | LinuxCNC link | `intuigui-bridge`: `linuxcncrsh` protocol client + HAL pins | linuxcnc-grpc's status/command model | linuxcnc-grpc, LinuxCNC's Python `linuxcnc` module |
+> | HAL | `intuigui-hal`: own binding to the documented HAL C API, `dlopen` of the LGPL library | linuxcnc-hal-rs | `halcmd` |
+> | Widgets, design system, touch, keypad | ours | egui, Slint, iced, Material/Apple guidelines | usability tests (phase U); egui where behaviour should match |
+> | UI toolkit base | **open (D4)**: egui/wgpu as the drawing/input base, or our own | egui, iced, Slint | egui's rendering of the same widgets |
+> | G-code, preview | IntuiCAM `intuicam-nc` (already ours) | — | LinuxCNC `rs274` |
+> | 3D mouse | own HID decoder from the USB HID Usage Tables | `solidcraft-space-mouse` | `solidcraft-space-mouse` on recorded reports |
+> | Viewer feed | own read-only WebSocket feed | — | the touch screen's own snapshots |
+>
+> Linking LinuxCNC's GPL libraries (the old "phase 1b" with a `cxx` shim) is excluded by
+> the proprietary licence. Slint stays excluded. Permissive crates that remain
+> dependencies are allowed by the licence allowlist in the roadmap ("Licence and legal").
+> The assessment below is kept as the research record.
+
 **Use** = depend on it as is. **Adapt** = depend on it, with our own layer or a fork.
 **Write** = our own code. **Reject** = not used, with the reason.
 
