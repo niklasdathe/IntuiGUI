@@ -1,6 +1,6 @@
 [package]
 name = "intuigui-bridge"
-description = "IntuiGUI's own bridge to LinuxCNC: linuxcncrsh protocol client and HAL pins, serving intuigui-protocol"
+description = "IntuiGUI's bridge: hosts one controller backend and serves intuigui-protocol to the screen and viewers"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,4 +13,4 @@ workspace = true
 
 [dependencies]
 intuigui-protocol.workspace = true
-intuigui-hal.workspace = true
+intuigui-controller.workspace = true

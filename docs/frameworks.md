@@ -12,8 +12,9 @@ that day. Per layer: the candidates, the assessment, the recommendation.
 >
 > | Layer | Ours | Inspiration | Test oracle (CI only, never shipped) |
 > | --- | --- | --- | --- |
-> | LinuxCNC link | `intuigui-bridge`: `linuxcncrsh` protocol client + HAL pins | linuxcnc-grpc's status/command model | linuxcnc-grpc, LinuxCNC's Python `linuxcnc` module |
-> | HAL | `intuigui-hal`: own binding to the documented HAL C API, `dlopen` of the LGPL library | linuxcnc-hal-rs | `halcmd` |
+> | LinuxCNC link | `intuigui-backend-linuxcnc`: `linuxcncrsh` protocol client + `halcmd` | linuxcnc-grpc's status/command model | linuxcnc-grpc, LinuxCNC's Python `linuxcnc` module |
+> | HAL / I/O | in `intuigui-backend-linuxcnc`: `halcmd`'s documented command mode over a pipe (a native binding only if latency needs it) | linuxcnc-hal-rs | `linuxcnc.stat`, HAL pins read directly |
+| Controller interface | `intuigui-controller` trait, LinuxCNC one backend among several | linuxcnc-grpc's proto, grblHAL's protocol | conformance suite recorded from LinuxCNC |
 > | Widgets, design system, touch, keypad | ours | egui, Slint, iced, Material/Apple guidelines | usability tests (phase U); egui where behaviour should match |
 > | UI toolkit base | egui/wgpu as the drawing and input base (D4, decided 2026-12-12) | iced, Slint | egui's own widgets where behaviour should match |
 > | G-code, preview | IntuiCAM `intuicam-nc` (already ours) | — | LinuxCNC `rs274` |

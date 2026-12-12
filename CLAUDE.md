@@ -34,7 +34,9 @@ Cite standard and clause; mark values **unverified** where the text could not be
   documentation and the running program's behaviour. Record the source of each
   interface in the doc comment.
 - Never link LinuxCNC's GPL libraries (`libnml`, `liblinuxcnc`, `librs274`, the
-  `linuxcnc` Python module). The LGPL HAL library is loaded at run time only.
+  `linuxcnc` Python module, `liblinuxcnchal`); talk to LinuxCNC through `linuxcncrsh` and
+  `halcmd` only. Behaviour observed on the running program goes into
+  `docs/bridge/linuxcnc-observed.md`.
 - Dependencies only under the licence allowlist in `docs/roadmap.md`; every one listed
   in `THIRD_PARTY_NOTICES.md`; `cargo-deny` in CI.
 - Licensed standards the owner provides are for checking values only; never commit
@@ -43,7 +45,12 @@ Cite standard and clause; mark values **unverified** where the text could not be
 ## Architecture
 
 - Pure Rust in every shipped build. Crates: `intuigui-protocol` (host-independent,
-  wasm), `intuigui-core`, `intuigui-bridge` (Linux), `intuigui-hal`, `intuigui-app`.
+  wasm), `intuigui-controller` (the `Controller` trait and the conformance suite),
+  `intuigui-backend-linuxcnc`, `intuigui-backend-sim`, `intuigui-bridge`, `intuigui-core`,
+  `intuigui-app`.
+- Controller-agnostic: screens and bridge see only the `Controller` trait and the protocol
+  types, never one controller's names. LinuxCNC is one backend; a future Rust controller
+  or a serial controller must plug in without touching the screens.
 - Shared with IntuiCAM, not copied: viewport, twin, `intuicam-nc`, job pipeline.
 - Axes per ISO 841: `Z` along the spindle, `X` radial; G-code `X` is a diameter.
 

@@ -1,6 +1,6 @@
 [package]
-name = "intuigui-hal"
-description = "IntuiGUI's own binding to LinuxCNC's HAL C API, loaded at run time"
+name = "intuigui-controller"
+description = "The controller interface IntuiGUI talks to (any controller, LinuxCNC first) and the conformance suite every backend passes"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,4 +12,4 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-
+intuigui-protocol.workspace = true

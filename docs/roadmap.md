@@ -27,11 +27,16 @@ data). A step without one is not done.
   trusted, proven implementation on the same input (LinuxCNC itself, linuxcnc-grpc,
   `halcmd`, `rs274`, egui where a widget behaves like one). Proven implementations are
   **test oracles**, run in CI, never shipped. Per layer in [`frameworks.md`](frameworks.md).
-- **Talk to LinuxCNC only through our own small local bridge** (`intuigui-bridge`, Rust).
-  It never links LinuxCNC's GPL code: it speaks LinuxCNC's documented `linuxcncrsh`
-  protocol over a local socket and reads HAL pins through LinuxCNC's LGPL HAL library.
-  The same bridge serves IntuiCAM's phase 5 ("LinuxCNC status and HAL telemetry through
-  a small local adapter"), so there is one adapter, not two.
+- **Controller-agnostic** (owner, 2026-12-12). IntuiGUI talks to *a controller*, not to
+  LinuxCNC: one controller interface (machine state, motion and program commands,
+  errors and messages, named I/O signals, capabilities) with LinuxCNC as the first
+  backend. A future Rust controller that replaces LinuxCNC, or a serial controller in
+  the grblHAL style, plugs in as another backend without touching the screens.
+- **Talk to LinuxCNC only through our own small backend** (`intuigui-backend-linuxcnc`,
+  Rust). It never links LinuxCNC's GPL code: it speaks LinuxCNC's documented
+  `linuxcncrsh` protocol and `halcmd` over local pipes and sockets. The same bridge
+  serves IntuiCAM's phase 5 ("LinuxCNC status and HAL telemetry through a small local
+  adapter"), so there is one adapter, not two.
 - **Legal first**: proprietary licence, clean-room rules, a dependency licence allowlist
   checked in CI, notices shipped (see "Licence and legal" below).
 - **Never in the safety chain.** E-stop, feed hold, limits and probe triggering stay in
@@ -124,35 +129,41 @@ comes from the task analysis and usability tests in phase U.
 ## Architecture
 
 ```
- IntuiGUI (Rust, proprietary)                              linuxcnc-lathe-sim / real machine
- ┌──────────────────────────────────────────┐            ┌──────────────────────────────┐
- │ screens (designed in phase U): machine,  │            │ LinuxCNC 2.10 (GPL, run as   │
- │ program, tools, job, cycles, status      │            │ is, never linked)            │
- │ own touch widgets + design system        │            │   linuxcncrsh ◄──┐ HAL shm   │
- │ intuicam-view: 3D viewport, lathe view,  │            └──────────────────┼─────▲─────┘
- │   twin  (shared with IntuiCAM)           │  own proto │ intuigui-bridge (Rust, ours) │
- │ intuicam-cam/-post/-nc (job, readback)   │◄─────────► │  rsh client ─────┘     │     │
- │ read-only feed ──► phone/web viewer      │ Unix socket│  HAL component (dlopen │     │
- └──────────────────────────────────────────┘            │  LGPL liblinuxcnchal) ─┘     │
-                                                         └──────────────────────────────┘
+ IntuiGUI (Rust, proprietary)
+ ┌──────────────────────────────────────────┐   intuigui-protocol    ┌──────────────────────────────┐
+ │ screens (designed in phase U), own       │◄──────────────────────►│ intuigui-bridge              │
+ │ touch widgets + design system on egui    │   (Unix socket)        │  hosts one Controller:       │
+ │ intuicam-view: viewport, lathe view, twin│                        │  ├ backend-linuxcnc ─────────┼──► linuxcncrsh (socket)
+ │ intuicam-cam/-post/-nc (job, readback)   │                        │  │                  ─────────┼──► halcmd (pipe)
+ │ read-only feed ──► phone/web viewer      │                        │  ├ backend-sim (tests, demo) │      LinuxCNC 2.10, GPL,
+ └──────────────────────────────────────────┘                        │  └ later: serial, own Rust   │      run as is, never linked
+                                                                     └──────────────────────────────┘
  CI only (oracles, not shipped): linuxcnc-grpc, LinuxCNC's Python `linuxcnc` module,
  halcmd, rs274, Vismach.
 ```
 
 Crates (planned), all ours:
 
-- `intuigui-protocol`: status snapshot, commands, errors, HAL values as serde types,
-  versioned; no I/O, builds for `wasm32-unknown-unknown` (phone viewer). Field names
-  follow LinuxCNC's documented `linuxcnc.stat` attributes so the oracle comparison is
-  one-to-one.
-- `intuigui-bridge`: Linux only. Task status and commands through LinuxCNC's documented
-  `linuxcncrsh` protocol (man page `linuxcncrsh(1)`) on `127.0.0.1`; fast values
-  (positions, velocities, spindle, program line) from HAL pins netted to its own
-  userspace component; serves `intuigui-protocol` on a Unix socket, and read-only
-  snapshots on an opt-in LAN WebSocket.
-- `intuigui-hal`: our own minimal binding to LinuxCNC's HAL C API (`hal_init`,
-  `hal_pin_*_new`, `hal_ready`, `hal_exit`, as documented in the `hal(3)` man pages),
-  loading `liblinuxcnchal.so` at run time, so IntuiGUI builds without LinuxCNC installed.
+- `intuigui-protocol`: the controller interface's data: machine status, commands,
+  events (errors, operator messages), named I/O values and a capability list, as serde
+  types, versioned; no I/O, builds for `wasm32-unknown-unknown` (phone viewer).
+  Controller-neutral words (ISO 841 axis letters, ISO 6983 program terms), not one
+  controller's field names; each backend documents its mapping.
+- `intuigui-controller`: the `Controller` trait every backend implements (status
+  snapshot, command with a result, event stream, I/O read/write, capabilities), and the
+  **conformance suite**: one scripted scenario (reset, power on, home, jog, MDI, open,
+  run, pause, resume, abort) with the state every backend must reach after each step.
+- `intuigui-backend-linuxcnc`: Linux only. Task status and commands through LinuxCNC's
+  documented `linuxcncrsh` protocol (man page `linuxcncrsh(1)`) on `127.0.0.1`; fast
+  values (positions, velocities, spindle, program line) and I/O through `halcmd`'s
+  documented interactive mode (`halcmd(1)`), one long-running process on a pipe.
+- `intuigui-backend-sim`: a deterministic controller in Rust (state machine, axes moving
+  at the commanded feed) for UI tests and demos without LinuxCNC; it must pass the same
+  conformance suite as the LinuxCNC backend.
+- Later, each when needed: a serial backend for grblHAL-style controllers (written from
+  their published protocol documentation), and a backend for our own Rust controller.
+- `intuigui-bridge`: hosts one backend and serves `intuigui-protocol` on a Unix socket
+  to the screen, and read-only snapshots on an opt-in LAN WebSocket.
 - `intuigui-core`: screen state machines, command gating (what is allowed in which
   mode), units; no UI toolkit, unit-testable.
 - `intuigui-app`: the front end (toolkit per decision D4).
@@ -174,8 +185,8 @@ egui 0.38: reusing SolidCraft's egui crates needs the versions aligned first.
 | # | Decision | State |
 | --- | --- | --- |
 | D1 | Licence. | **Decided 2026-12-12: proprietary, all rights reserved, for now**, as all Intui repositories (supersedes the earlier `MIT OR Apache-2.0` choice). The 2025 QtVCP code stays under GPL-3.0 in its history (up to commit `3a306d2`). |
-| D2 | How IntuiGUI reaches LinuxCNC. | **Own Rust bridge** (owner: own implementations where possible): `linuxcncrsh` protocol + own HAL component, tested field by field against linuxcnc-grpc and LinuxCNC's Python module on the sim. If phase 1.1's coverage table shows status that neither path gives, the fallback is a clean-room reader of NML's TCP wire format (studied by observation, for interoperability), decided then. Linking LinuxCNC's GPL libraries is excluded by D1. |
-| D3 | Where the bridge lives. | In IntuiGUI, as `intuigui-bridge`; IntuiCAM phase 5 depends on `intuigui-protocol`. |
+| D2 | How IntuiGUI reaches LinuxCNC. | **Own Rust backend behind a controller-neutral interface** (owner: own implementations where possible; controller-agnostic): `linuxcncrsh` protocol + `halcmd` interactive mode (a native HAL binding only if latency needs it: the 2.10 HAL API uses opaque pin types with getters, so a binding would depend on header details), tested field by field against linuxcnc-grpc and LinuxCNC's Python module on the sim. If phase 1.1's coverage table shows status that neither path gives, the fallback is a clean-room reader of NML's TCP wire format (studied by observation, for interoperability), decided then. Linking LinuxCNC's GPL libraries is excluded by D1. |
+| D3 | Where the bridge lives. | In IntuiGUI: `intuigui-controller` (trait + conformance suite), one crate per backend, `intuigui-bridge` hosting one of them; IntuiCAM phase 5 depends on `intuigui-protocol`. |
 | D4 | UI toolkit. | **Decided 2026-12-12: egui/wgpu as the base** (MIT OR Apache-2.0, notices shipped) for drawing, text and input; every screen, widget, the touch keypad and the design system are ours, tested against usability tests and, where behaviour should match, against egui's own widgets. egui's bundled fonts are not used (their licences include OFL-1.1 and the Ubuntu Font Licence); the design system picks fonts whose licences pass review. Slint stays excluded (its royalty-free licence excludes embedded systems). |
 
 ## Licence and legal
@@ -201,12 +212,13 @@ not legal advice, and should be checked by a lawyer before any commercial releas
 
 **Running GPL programs beside IntuiGUI**
 
-- LinuxCNC runs as its own program. IntuiGUI talks to it only through `linuxcncrsh`
-  (a separate GPL program, over a socket) and HAL shared memory through
-  `liblinuxcnchal` (LGPL), loaded at run time. IntuiGUI never links `libnml`,
-  `liblinuxcnc`, `librs274` or the `linuxcnc` Python module.
-- LGPL `hal_lib`: used as a shared library, unmodified, loaded dynamically, so the user
-  can replace it (LGPL §6). The notice names it and where its source is.
+- LinuxCNC runs as its own program. IntuiGUI's LinuxCNC backend talks to it only
+  through `linuxcncrsh` (a separate GPL program, over a local socket) and `halcmd` (a
+  separate GPL program, over a pipe). IntuiGUI never links `libnml`, `liblinuxcnc`,
+  `librs274`, `liblinuxcnchal` or the `linuxcnc` Python module.
+- Should a native HAL binding ever be needed (phase 1.6), it would load the LGPL
+  `hal_lib` unmodified at run time so the user can replace it (LGPL §6), and its notice
+  would name it and where its source is.
 - If a future machine image ships LinuxCNC together with IntuiGUI, LinuxCNC keeps its
   GPL terms in that image (source offer for LinuxCNC); IntuiGUI stays a separate program.
 - Test oracles (linuxcnc-grpc, LinuxCNC's Python module, `halcmd`, `rs274`, Vismach) run
@@ -276,17 +288,17 @@ principles. Results and the task list live in `docs/usability/`.
 | 0.2 | Cargo workspace (`intuigui-protocol`, `-core`, `-bridge`, `-hal`, `-app`), all `license = "LicenseRef-Proprietary"`, `publish = false`; CI fast job: fmt, clippy `-D warnings`, tests, wasm build of `intuigui-protocol`, `cargo-deny` licence check. | CI green; `cargo deny check licenses` passes with the allowlist above; `cargo tree` shows no LinuxCNC library. |
 | 0.3 | IntuiCAM: split `intuicam-view` out of `intuicam-app` (IntuiCAM issue + PR). | IntuiCAM's own screenshots and tests unchanged before and after the split. |
 
-### Phase 1: our own bridge to LinuxCNC
+### Phase 1: the controller interface and the LinuxCNC backend
 
 | # | Step | Verified against |
 |---|------|------------------|
-| 1.1 | Coverage table: every status field and command phase 3 needs, and which path gives it (`linuxcncrsh`, HAL pin, neither). Oracles installed in the sim CI: linuxcnc-grpc and LinuxCNC's Python module. | LinuxCNC's documentation of `linuxcncrsh(1)` and of the Python interface (`linuxcnc.stat`, `linuxcnc.command`) at the pinned LinuxCNC commit. |
-| 1.2 | `intuigui-hal`: own binding, HAL component `intuigui.*` with input pins netted to positions, velocities, spindle, program line; output pins for axis select, increment, lamps. MPG counts stay wired in HAL. | `halcmd show pin` / `halcmd getp` on the sim equal to what the component reads and writes. |
-| 1.3 | `intuigui-bridge` status: mode, state, homed, positions (machine and `G5x`), spindle, overrides, tool, program line, interpreter state, active G/M codes; errors and operator messages. | **Field by field against linuxcnc-grpc and `linuxcnc.stat`** on the sim, over a scripted run of `nc_files/01_facing_and_od_turn.ngc` (modulathe_v2 headless). |
-| 1.4 | Commands: E-stop reset, machine on, home, mode, jog, MDI, program open/run/pause/step/abort, overrides; refused commands come back as errors. | The same command sent through linuxcnc-grpc on a second sim run gives the same resulting state (differential). |
-| 1.5 | Latency: status age at the screen measured; target 20–50 ms for DRO and twin (confirmed in phase U). | Timestamps against HAL's servo-thread time on the sim. |
-| 1.6 | Replay backend (recorded sessions) for UI tests without LinuxCNC. | Recordings from 1.3. |
-| 1.7 | Only if 1.1 shows gaps: clean-room NML TCP reader (decision D2 fallback). | The same oracles, field by field, on every LinuxCNC version we support. |
+| 1.1 | Coverage table: every status value and command phase 3 needs, and which path gives it (`linuxcncrsh`, HAL, neither). **Done** ([`bridge/coverage.md`](bridge/coverage.md)). | LinuxCNC's documentation of `linuxcncrsh(1)` and of the Python interface (`linuxcnc.stat`, `linuxcnc.command`) at the pinned LinuxCNC commit. |
+| 1.2 | Controller interface: `intuigui-protocol` types, `Controller` trait, capabilities, and the conformance scenario with its expected states. | The expected states are recorded from LinuxCNC on the sim (through `linuxcnc.stat`), so LinuxCNC is the reference every backend is held to. |
+| 1.3 | LinuxCNC backend, status: state, mode, homed, positions (machine and work), spindle, overrides, tool, program line, interpreter state, active codes; errors and operator messages. | **Field by field against `linuxcnc.stat` and linuxcnc-grpc** on the sim, over a scripted run of `nc_files/01_facing_and_od_turn.ngc` (modulathe_v2 headless). |
+| 1.4 | LinuxCNC backend, commands: reset, power, home, mode, jog, MDI, program open/run/pause/step/abort, overrides; refused commands come back as errors. Passes the conformance suite. | The same command through linuxcnc-grpc on a second sim run gives the same state (differential). |
+| 1.5 | Sim backend: passes the same conformance suite. | The suite's LinuxCNC-recorded states. |
+| 1.6 | Latency: status age at the screen; target 20–50 ms for DRO and twin (confirmed in phase U). If `halcmd` cannot reach it, a native HAL binding is decided then. | Timestamps against HAL's servo-thread time on the sim. |
+| 1.7 | Only if 1.1 shows gaps that matter: clean-room NML TCP reader (decision D2 fallback). | The same oracles, field by field. |
 
 ### Phase 2: the shared viewport and the live twin
 
