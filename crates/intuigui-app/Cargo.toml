@@ -11,6 +11,18 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[[bin]]
+name = "intuigui"
+path = "src/main.rs"
+
 [dependencies]
-intuigui-core.workspace = true
+intuigui-controller.workspace = true
 intuigui-protocol.workspace = true
+intuigui-backend-mock.workspace = true
+intuigui-backend-linuxcnc.workspace = true
+egui.workspace = true
+eframe.workspace = true
+
+[dev-dependencies]
+egui_kittest.workspace = true
+image.workspace = true
