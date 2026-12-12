@@ -1,31 +1,34 @@
 # IntuiGUI
 
-**IntuiGUI** is an intuitive touchscreen interface designed specifically for lathe machines, optimized for portrait mode displays. It aims to provide seamless integration with LinuxCNC systems, enhancing user experience through a user-friendly control panel.
+IntuiGUI is the operator screen for LinuxCNC lathes in the Intui toolchain: it shows the
+machine, runs the program and sets up the job, on a touchscreen at the machine. It is
+being rewritten from scratch in Rust, on the same 3D viewport, machine twin and program
+reader as [IntuiCAM](https://github.com/niklasdathe/IntuiCAM), and tested against the
+virtual lathes of [linuxcnc-lathe-sim](https://github.com/niklasdathe/linuxcnc-lathe-sim).
 
-> **Note:** This project is in its early stages of development and is not yet fully functional. Contributions and feedback are highly encouraged!
+> **Status:** no usable code yet. The plan and its order are in
+> [`docs/roadmap.md`](docs/roadmap.md); the framework assessment is in
+> [`docs/frameworks.md`](docs/frameworks.md). The 2025 Python/QtVCP screen was removed
+> and is kept only in the git history.
 
-## Planned Features
+## Principles
 
-- **Touchscreen Optimization:** Designed with a focus on portrait-oriented touchscreen displays.
-- **Lathe Machine Integration:** Customized functionalities tailored for lathe operations.
+- **Intuitive to use**, verified by usability tests, not assumed.
+- **Our own implementations**, in Rust, each tested against a proven implementation
+  (LinuxCNC itself, `rs274`, `halcmd`, linuxcnc-grpc).
+- **Never in the safety chain**: E-stop, feed hold and limits stay in LinuxCNC and the
+  hardware.
+- **Clean room**: no code is copied from other projects; LinuxCNC is used as a separate
+  program and never linked.
 
-## Future Plans
+## Safety
 
-- **Functionality Expansion:** Introduce additional features to enhance capabilities.
-- **Support for Multiple Machine Types:** Extend compatibility beyond lathe machines.
-- **Enhanced Touchscreen Experience:** Refine the interface for a more responsive and user-friendly interaction.
+Experimental software that is meant to drive machine tools. Do not use it on a real
+machine. Any use is at your own risk.
 
-## Contributing
+## Licence
 
-We welcome contributions! To contribute:
-
-1. Fork the repository.
-2. Create a new branch for your feature or bugfix.
-3. Commit your changes with clear commit messages.
-4. Push your changes to your fork.
-5. Submit a pull request detailing your modifications.
-
-## License
-
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for more details.
-
+Proprietary, all rights reserved: see [`LICENSE`](LICENSE). No permission is given to use,
+copy, modify or distribute IntuiGUI without the copyright holder's written permission.
+Third-party notices: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Versions
+published before 12 December 2026 under GPL-3.0 stay available under that licence.
