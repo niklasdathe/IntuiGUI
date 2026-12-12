@@ -373,7 +373,7 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
 |------|--------|
 | Inventory and roadmap | this file (#1) |
 | Phase 0 | 0.1 and 0.2 done (PR 10, PR 12); 0.3 (IntuiCAM view split) when phase 2 starts |
-| Phase 1 | 1.1 coverage table done ([`bridge/coverage.md`](bridge/coverage.md)); 1.2 interface types and trait done; 1.3–1.4 LinuxCNC backend matches `linuxcnc.stat` over a scripted session on the sim (`live_sim` test, CI job `linuxcnc-live`); 1.5 mock backend passes the conformance suite, whose expected states are recorded from LinuxCNC (`conformance_reference`, re-checked in CI) |
+| Phase 1 | 1.1 coverage table done ([`bridge/coverage.md`](bridge/coverage.md)); 1.2 interface types and trait done; 1.3–1.4 LinuxCNC backend matches `linuxcnc.stat` over a scripted session on the sim (`live_sim` test, CI job `linuxcnc-live`); 1.5 mock backend passes the conformance suite, whose expected states are recorded from LinuxCNC (`conformance_reference`, re-checked in CI); 1.6 status age 1–2 ms on the sim (p95 2 ms, `latency` test in CI, [`bridge/linuxcnc-observed.md`](bridge/linuxcnc-observed.md)), so no native HAL binding |
 | Phases U, 2–9 | not started |
 
 ## Backlog (outside the phases, in rough order)
