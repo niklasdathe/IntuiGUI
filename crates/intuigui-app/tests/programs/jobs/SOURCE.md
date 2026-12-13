@@ -1,6 +1,6 @@
 # Job hand-off fixtures
 
-Written by IntuiCAM's CLI at commit `582e1df` (IntuiCAM PR #344), the oracle for the
+Written by IntuiCAM's CLI at commit `582e1df` (IntuiCAM PR #344, merged as `0a67392`), the oracle for the
 gate (IntuiCAM `docs/job-handoff.md`). Not edited by hand: the SHA-256 in each
 `.intuijob` is that of the `.ngc` beside it.
 

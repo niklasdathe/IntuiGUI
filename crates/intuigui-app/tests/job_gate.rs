@@ -6,7 +6,8 @@
 //! `collar_unsafe` is refused by it (one critical finding). A program edited after the
 //! check no longer matches the SHA-256 in its job file (FIPS 180-4).
 //!
-//! With `INTUIGUI_SCREENSHOTS=1` it also writes `docs/images/program-page-blocked.png`.
+//! With `INTUIGUI_SCREENSHOTS=1` it also writes `docs/images/program-page-checked.png` and
+//! `program-page-blocked.png`.
 
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
@@ -71,6 +72,19 @@ fn page(dir: PathBuf) -> H {
     h
 }
 
+fn shot(h: &mut H, name: &str) {
+    if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
+        h.step();
+        let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
+        img.save(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../docs/images")
+                .join(name),
+        )
+        .unwrap_or_else(|e| panic!("save: {e}"));
+    }
+}
+
 #[test]
 fn critical_findings_block_the_start() {
     let mut h = page(jobs());
@@ -79,21 +93,14 @@ fn critical_findings_block_the_start() {
     press(&mut h, "collar.ngc");
     h.get_by_label("Checked by IntuiCAM (setup 1): read the notes");
     assert!(enabled(&h, "Run program") && enabled(&h, "One line"));
+    shot(&mut h, "program-page-checked.png");
 
     // refused by IntuiCAM: neither Run nor One line
     press(&mut h, "collar_unsafe.ngc");
     h.get_by_label("Blocked: IntuiCAM found a critical problem in this program.");
     h.get_by_label("CRITICAL");
     assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
-    if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
-        h.step();
-        let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
-        img.save(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../docs/images/program-page-blocked.png"),
-        )
-        .unwrap_or_else(|e| panic!("save: {e}"));
-    }
+    shot(&mut h, "program-page-blocked.png");
     assert_eq!(state(&mut h).program_state, ProgramState::Idle);
 }
 

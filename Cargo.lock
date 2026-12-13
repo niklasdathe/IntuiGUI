@@ -1423,7 +1423,7 @@ dependencies = [
 [[package]]
 name = "intuicam-job"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=582e1dfd7a4444dd2128b64f68263d34889b3e8f#582e1dfd7a4444dd2128b64f68263d34889b3e8f"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=0a67392c01774e9329eabf91f752076b138f93eb#0a67392c01774e9329eabf91f752076b138f93eb"
 dependencies = [
  "serde",
  "serde_json",
