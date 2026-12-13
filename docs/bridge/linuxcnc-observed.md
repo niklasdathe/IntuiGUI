@@ -97,9 +97,16 @@ Observed on the ModuLathe v2 with `turn.ngc`:
   `error: command 'SET RESUME' timed out` plus `NAK` after about 0.23 s. The backend sends
   it that way and then puts back `wait_mode received` and `timeout 0`.
 - `set step` from idle starts the program held before its first line: `linuxcnc.stat`
-  reads paused, `motion_line` 0. Each further `set step` runs one block, comment and modal
-  lines included, and between steps the status reads running with no motion (issue #39).
+  reads paused, `motion_line` 0. In single block `stat.paused` stays true (`task_paused`
+  1, `interp_state` WAITING) between steps and while a stepped line moves, but
+  `get program_status` reads RUNNING. The backend therefore reports paused from a
+  `set step` until the next run, resume or abort (issue #39). With `turn.ngc` the first
+  further step only reads ahead (no motion), then each step runs one motion line.
   From a paused program, `set step` runs one block and reads paused again.
+- During those first steps, `get program_line` can name the line read ahead, or the
+  previous run's last line, while `stat.motion_line` is still 0. A motion line that
+  doesn't move leaves `motion_line` at 0 too. They agree again once a line has moved
+  the tool (issue #43).
 - After `set abort`, `get program_line` keeps the last line read (13), while
   `stat.motion_line` is 0. During a run and after a program ends by itself they agree.
   The backend reports 0 after an abort until the next run or step (issue #40).

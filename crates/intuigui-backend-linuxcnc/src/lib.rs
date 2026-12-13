@@ -51,6 +51,11 @@ pub struct LinuxCnc {
     rsh: Rsh,
     /// The last program command was `Abort` (see [`LinuxCnc::status`], issue #40).
     aborted: bool,
+    /// `get program_line` when a program was started: it keeps the previous run's last
+    /// line until the first motion line starts (observed, issue #39).
+    stale_line: Option<u32>,
+    /// A `set step` was sent and no run, resume or abort since (issue #39).
+    single_block: bool,
     hal: HalCmd,
     capabilities: Capabilities,
     /// Axis driven by each joint, in joint order (identity kinematics, see
@@ -96,6 +101,8 @@ impl LinuxCnc {
         let mut me = LinuxCnc {
             rsh,
             aborted: false,
+            stale_line: None,
+            single_block: false,
             hal,
             capabilities: Capabilities {
                 controller: "LinuxCNC (linuxcncrsh)".into(),
@@ -201,8 +208,16 @@ impl Controller for LinuxCnc {
         let mode_word = self.word("mode")?;
         let mode = parse::mode(&mode_word).ok_or_else(|| parse_err("mode", &[mode_word]))?;
         let ps_word = self.word("program_status")?;
-        let program_state = parse::program_state(&ps_word)
+        let mut program_state = parse::program_state(&ps_word)
             .ok_or_else(|| parse_err("program_status", &[ps_word]))?;
+        // In single block LinuxCNC's task stays paused (`linuxcnc.stat.paused`,
+        // `task_paused` 1) while `get program_status` reads RUNNING, between steps and
+        // during them (observed, issue #39). The protocol follows `stat.paused`.
+        match program_state {
+            ProgramState::Idle => self.single_block = false,
+            ProgramState::Running if self.single_block => program_state = ProgramState::Paused,
+            _ => {}
+        }
         let homed_words = self.values("joint_homed -1")?;
         let mut homed: Vec<(Axis, bool)> = self
             .capabilities
@@ -237,7 +252,16 @@ impl Controller for LinuxCnc {
         let program_line = if self.aborted && program_state == ProgramState::Idle {
             0
         } else {
-            self.number("program_line", 0)? as u32
+            let raw = self.number("program_line", 0)? as u32;
+            match self.stale_line {
+                // Started, but no motion line yet: `stat.motion_line` is 0.
+                // (It also reads 0 in between, observed.)
+                Some(v) if (raw == v || raw == 0) && program_state != ProgramState::Idle => 0,
+                _ => {
+                    self.stale_line = None;
+                    raw
+                }
+            }
         };
         let active_codes = self.values("program_codes")?;
 
@@ -309,19 +333,31 @@ impl Controller for LinuxCnc {
             Command::OpenProgram(path) => self.set(&format!("open {path}")),
             Command::Run { from_line } => {
                 self.aborted = false;
+                self.single_block = false;
+                self.stale_line = Some(self.number("program_line", 0)? as u32);
                 match from_line {
                     Some(l) => self.set(&format!("run {l}")),
                     None => self.set("run"),
                 }
             }
             Command::Pause => self.set("pause"),
-            Command::Resume => self.resume(),
+            Command::Resume => {
+                self.single_block = false;
+                self.resume()
+            }
             Command::Step => {
+                let idle =
+                    parse::program_state(&self.word("program_status")?) == Some(ProgramState::Idle);
+                if idle {
+                    self.stale_line = Some(self.number("program_line", 0)? as u32);
+                }
                 self.aborted = false;
+                self.single_block = true;
                 self.set("step")
             }
             Command::Abort => {
                 self.aborted = true;
+                self.single_block = false;
                 self.set("abort")
             }
             Command::SetFeedOverride(p) => self.set(&format!("feed_override {p}")),
