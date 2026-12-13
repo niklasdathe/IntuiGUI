@@ -135,6 +135,7 @@ Windows or macOS).
 | hex v0.4.3 | MIT OR Apache-2.0 | https://github.com/KokaKiwi/rust-hex | built in |
 | image v0.25.10 | MIT OR Apache-2.0 | https://github.com/image-rs/image | built in |
 | indexmap v2.15.0 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/indexmap | built in |
+| intuicam-theme v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | itertools v0.15.0 | MIT OR Apache-2.0 | https://github.com/rust-itertools/itertools | built in |
 | itoa v1.0.19 | MIT OR Apache-2.0 | https://github.com/dtolnay/itoa | tests only |
 | jni v0.22.4 | MIT OR Apache-2.0 | https://github.com/jni-rs/jni-rs | built in |
@@ -245,7 +246,7 @@ Windows or macOS).
 | serde_derive v1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | built in |
 | serde_json v1.0.157 | MIT OR Apache-2.0 | https://github.com/serde-rs/json | tests only |
 | serde_repr v0.1.21 | MIT OR Apache-2.0 | https://github.com/dtolnay/serde-repr | built in |
-| serde_spanned v1.1.3 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | tests only |
+| serde_spanned v1.1.3 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | built in |
 | shlex v2.0.1 | MIT OR Apache-2.0 | https://github.com/comex/rust-shlex | build time |
 | signal-hook-registry v1.4.9 | MIT OR Apache-2.0 | https://github.com/vorner/signal-hook | built in |
 | simd-adler32 v0.3.10 | MIT | https://github.com/mcountryman/simd-adler32 | built in |
@@ -270,10 +271,11 @@ Windows or macOS).
 | thiserror-impl v1.0.69 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror | built in |
 | thiserror-impl v2.0.21 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror | built in |
 | tokio v1.54.2 | MIT | https://github.com/tokio-rs/tokio | built in |
-| toml v1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | tests only |
+| toml v1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | built in |
 | toml_datetime v1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | built in |
 | toml_edit v0.25.21+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | built in |
 | toml_parser v1.1.7+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | built in |
+| toml_writer v1.2.0+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | built in |
 | tracing v0.1.44 | MIT | https://github.com/tokio-rs/tracing | built in |
 | tracing-attributes v0.1.32 | MIT | https://github.com/tokio-rs/tracing | built in |
 | tracing-core v0.1.37 | MIT | https://github.com/tokio-rs/tracing | built in |
