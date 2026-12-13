@@ -53,6 +53,12 @@ pub struct LinuxCnc {
     joint_axes: Vec<Axis>,
 }
 
+/// Jog speeds: the protocol uses units per second, `linuxcncrsh`'s `set jog` and
+/// `set jog_incr` take units per minute (observed, `docs/bridge/linuxcnc-observed.md`).
+fn per_minute(per_second: f64) -> f64 {
+    per_second * 60.0
+}
+
 fn io_err(e: impl core::fmt::Display) -> CommandError {
     CommandError::Disconnected(e.to_string())
 }
@@ -251,7 +257,7 @@ impl Controller for LinuxCnc {
             }
             Command::JogContinuous { axis, velocity } => {
                 let t = self.jog_target(*axis)?;
-                self.set(&format!("jog {t} {velocity}"))
+                self.set(&format!("jog {t} {}", per_minute(*velocity)))
             }
             Command::JogIncrement {
                 axis,
@@ -260,7 +266,7 @@ impl Controller for LinuxCnc {
             } => {
                 // The sign of the speed is the direction (linuxcncrsh(1), `set jog_incr`).
                 let t = self.jog_target(*axis)?;
-                let speed = velocity.abs() * distance.signum();
+                let speed = per_minute(velocity.abs()) * distance.signum();
                 self.set(&format!("jog_incr {t} {speed} {}", distance.abs()))
             }
             Command::JogStop(axis) => {
