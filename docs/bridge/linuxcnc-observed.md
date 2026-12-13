@@ -81,3 +81,25 @@ ModuLathe v2 (mm machine): `set jog_incr Z 5 1` moved at 0.0833 mm/s (`motion.cu
 0.08333333, Z changing 0.044 mm per 0.5 s), so the speed is **units per minute**. The
 backend converts the protocol's mm/s by ×60; the live test checks a continuous jog at
 10 mm/s for 1 s against the distance `linuxcnc.stat` reports.
+
+## Resume, single block and the program line after abort (`program_page_live.rs`)
+
+Observed on the ModuLathe v2 with `turn.ngc`:
+
+- `set resume` in `wait_mode received` answers a `warning: Sending 'SET RESUME' while not in
+  'WAIT_MODE DONE' may return before the system resumes` line and then `SET RESUME NAK`.
+  Nothing resumes. The warning line comes before the reply, so the client must skip it
+  (issue #38).
+- In `wait_mode done`, `set resume` resumes but only answers when the program ends (31 s
+  for `turn.ngc`). Meanwhile the whole `linuxcncrsh` process stalls: a second session's
+  `set pause` got no answer either. `linuxcncrsh(1)` asks for `wait_mode done` for resume
+  and documents `set timeout`. With `set timeout 0.2`, `set resume` resumes and answers
+  `error: command 'SET RESUME' timed out` plus `NAK` after about 0.23 s. The backend sends
+  it that way and then puts back `wait_mode received` and `timeout 0`.
+- `set step` from idle starts the program held before its first line: `linuxcnc.stat`
+  reads paused, `motion_line` 0. Each further `set step` runs one block, comment and modal
+  lines included, and between steps the status reads running with no motion (issue #39).
+  From a paused program, `set step` runs one block and reads paused again.
+- After `set abort`, `get program_line` keeps the last line read (13), while
+  `stat.motion_line` is 0. During a run and after a program ends by itself they agree.
+  The backend reports 0 after an abort until the next run or step (issue #40).

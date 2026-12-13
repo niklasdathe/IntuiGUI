@@ -132,9 +132,21 @@ impl Rsh {
         Ok(line.trim_end_matches(['\r', '\n']).to_string())
     }
 
-    /// Read a reply, turning `error: …` + `NAK` into an error.
+    /// Longest wait for one reply from now on; `None` waits for ever.
+    pub fn set_timeout(&self, timeout: Option<Duration>) -> Result<(), RshError> {
+        self.reader
+            .get_ref()
+            .set_read_timeout(timeout)
+            .map_err(|e| RshError::Io(e.to_string()))
+    }
+
+    /// Read a reply, turning `error: …` + `NAK` into an error. `warning: …` lines that
+    /// come before a reply (observed for `set resume`) are skipped.
     fn reply(&mut self) -> Result<String, RshError> {
-        let line = self.read_line()?;
+        let mut line = self.read_line()?;
+        while line.starts_with("warning:") {
+            line = self.read_line()?;
+        }
         if let Some(reason) = parse::error_line(&line) {
             let reason = reason.to_string();
             let _nak = self.read_line()?;
