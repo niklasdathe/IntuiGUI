@@ -182,7 +182,8 @@ pub struct MachinePage {
     controller: Box<dyn Controller>,
     status: Result<MachineStatus, String>,
     log: crate::log::Log,
-    started: std::time::Instant,
+    // `web_time`: `std::time::Instant` panics in the browser.
+    started: web_time::Instant,
     jog_step: Option<f64>,
     jog_speed: f64,
     jog_held: Option<(Axis, f64)>,
@@ -191,6 +192,9 @@ pub struct MachinePage {
     history: Vec<String>,
     view: View,
     program: crate::program::ProgramPage,
+    /// A note at the end of the page tabs on every page, such as the browser demo's
+    /// "not a machine" line.
+    pub notice: Option<String>,
 }
 
 /// The page shown below the state banner.
@@ -211,7 +215,8 @@ impl MachinePage {
             controller,
             status: Err("not read yet".into()),
             log: crate::log::Log::default(),
-            started: std::time::Instant::now(),
+            started: web_time::Instant::now(),
+            notice: None,
             jog_step: Some(1.0),
             jog_speed: 5.0,
             jog_held: None,
@@ -226,6 +231,16 @@ impl MachinePage {
     /// Where the program page lists programs from.
     pub fn set_program_dir(&mut self, dir: std::path::PathBuf) {
         self.program = crate::program::ProgramPage::new(Some(dir));
+    }
+
+    /// List programs held in memory on the program page, as the folder `dir` (see
+    /// [`crate::program::ProgramPage::in_memory`]).
+    pub fn set_programs_in_memory(
+        &mut self,
+        dir: std::path::PathBuf,
+        programs: Vec<(std::path::PathBuf, String)>,
+    ) {
+        self.program = crate::program::ProgramPage::in_memory(dir, programs);
     }
 
     /// The page shown.
@@ -378,6 +393,11 @@ impl MachinePage {
                             .color(s.text),
                         );
                     });
+            }
+            if let Some(n) = &self.notice {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    notice(ui, n);
+                });
             }
         });
         ui.add_space(space::S);
@@ -864,6 +884,19 @@ fn machine_values(ui: &mut Ui, s: &MachineStatus) {
         let name = p.rsplit('/').next().unwrap_or(p);
         row(ui, "Program", format!("{name}, line {}", s.program_line));
     }
+}
+
+/// A notice: information, so the neutral role of IEC 60073 (unverified clause), not a
+/// warning colour.
+fn notice(ui: &mut Ui, text: &str) {
+    let sw = Role::Neutral.swatch(ui.ctx());
+    Frame::new()
+        .fill(sw.fill)
+        .corner_radius(4.0)
+        .inner_margin(space::S)
+        .show(ui, |ui| {
+            ui.label(RichText::new(text).font(text::small()).color(sw.text));
+        });
 }
 
 #[cfg(test)]

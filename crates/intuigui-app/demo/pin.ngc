@@ -1,0 +1,24 @@
+; IntuiGUI browser demo: a short pin with a groove, from 16 mm bar.
+; Metric, lathe plane, diameter mode. Inside the ModuLathe v2 soft limits.
+G21 G18 G90 G7 G94
+S1400 M3
+G0 X20 Z2
+; face
+G1 Z0 F120
+G1 X-0.8 F80
+G0 Z2
+; turn to 12 mm
+G0 X12
+G1 Z-15 F150
+G1 X17
+G0 Z2
+; groove 2 mm wide to 9 mm at Z-8
+G0 X14 Z-8
+G1 X9 F40
+G0 X14
+G0 Z-7
+G1 X9 F40
+G0 X14
+G0 X30 Z10
+M5
+M30

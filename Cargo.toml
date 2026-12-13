@@ -18,6 +18,12 @@ intuigui-backend-linuxcnc = { path = "crates/intuigui-backend-linuxcnc" }
 intuigui-backend-mock = { path = "crates/intuigui-backend-mock" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# `Instant` that works in the browser (std's panics on wasm32-unknown-unknown).
+web-time = "1"
+# The browser demo (intuigui-app on wasm32).
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = "0.3"
 egui = { version = "0.38", default-features = false }
 # The Intui theme shared with IntuiCAM (IntuiCAM docs/theme.md), pinned like IntuiCAM pins solidcore.
 intuicam-theme = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "54abde90fa31965d8c127e91b27bbbe9d0b78180" }
@@ -32,3 +38,9 @@ missing_docs = "warn"
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
+
+# The browser demo: small download (crates/intuigui-app/index.html).
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = "thin"

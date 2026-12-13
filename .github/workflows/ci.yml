@@ -35,6 +35,8 @@ jobs:
           path: docs/images/machine-page-*.png
       - name: Protocol builds for wasm32 (phone and browser viewer)
         run: cargo build -p intuigui-protocol --target wasm32-unknown-unknown
+      - name: The browser demo builds and passes clippy for wasm32 (pages.yml deploys it)
+        run: cargo clippy -p intuigui-app --target wasm32-unknown-unknown -- -D warnings
 
   licences:
     runs-on: ubuntu-24.04

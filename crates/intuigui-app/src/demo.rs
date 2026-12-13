@@ -1,0 +1,38 @@
+//! The demo set-up of the browser preview: IntuiGUI on the mock controller, with the
+//! programs of `demo/` held in memory (a browser has no program folder) and a notice on
+//! every page that this is not a machine. LinuxCNC cannot run in a browser.
+
+use std::path::PathBuf;
+
+use crate::IntuiGui;
+use intuigui_backend_mock::{MockConfig, MockLathe};
+
+/// Shown above every page of the demo.
+pub const NOTICE: &str = "Demo: a stand-in lathe (IntuiGUI's mock controller), \
+     not connected to any machine.";
+
+/// The demo's program folder, as the program page shows it.
+const DEMO_DIR: &str = "/demo";
+
+/// The demo programs: (file name, text).
+pub const PROGRAMS: [(&str, &str); 2] = [
+    ("shaft.ngc", include_str!("../demo/shaft.ngc")),
+    ("pin.ngc", include_str!("../demo/pin.ngc")),
+];
+
+/// The demo app: the mock lathe holding the demo programs, the same programs on the
+/// program page, and the demo notice.
+pub fn demo_app() -> IntuiGui {
+    let mut lathe = MockLathe::new(MockConfig::modulathe_v2());
+    let mut programs = Vec::new();
+    for (name, text) in PROGRAMS {
+        let path = PathBuf::from(DEMO_DIR).join(name);
+        lathe.add_program(path.display().to_string(), text);
+        programs.push((path, text.to_string()));
+    }
+    let mut gui = IntuiGui::new(Box::new(lathe));
+    gui.machine
+        .set_programs_in_memory(PathBuf::from(DEMO_DIR), programs);
+    gui.machine.notice = Some(NOTICE.into());
+    gui
+}

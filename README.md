@@ -6,6 +6,11 @@ being rewritten from scratch in Rust, on the same 3D viewport, machine twin and 
 reader as [IntuiCAM](https://github.com/niklasdathe/IntuiCAM), and tested against the
 virtual lathes of [linuxcnc-lathe-sim](https://github.com/niklasdathe/linuxcnc-lathe-sim).
 
+**[Try the IntuiGUI demo in your browser](https://niklasdathe.github.io/IntuiGUI/)**
+(WebAssembly, runs locally in your browser). The demo drives IntuiGUI's mock controller,
+a stand-in lathe: it is not connected to LinuxCNC or to any machine, and nothing leaves
+the page. Two demo programs are on the program page.
+
 ![IntuiGUI machine page, light](docs/images/machine-page-ready.png)
 
 ![IntuiGUI machine page, dark](docs/images/machine-page-ready-dark.png)
@@ -47,6 +52,12 @@ cargo run -p intuigui-app              # on the mock controller
 cargo run -p intuigui-app -- --linuxcnc   # on a running LinuxCNC (linuxcncrsh on port 5007)
 cargo run -p intuigui-app -- --programs ~/nc_files   # folder listed on the program page
 ```
+
+The browser demo is the same app built for WebAssembly with
+[trunk](https://trunkrs.dev): `cd crates/intuigui-app && trunk serve` (needs
+`rustup target add wasm32-unknown-unknown`). The `Pages` workflow deploys it to
+[niklasdathe.github.io/IntuiGUI](https://niklasdathe.github.io/IntuiGUI/) on every push to
+`main`.
 
 IntuiGUI must be the only program that reads LinuxCNC's errors. LinuxCNC keeps one
 error queue and each reader takes the errors it reads, so do not run AXIS, another
