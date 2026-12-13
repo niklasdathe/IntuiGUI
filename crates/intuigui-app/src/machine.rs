@@ -417,86 +417,106 @@ impl MachinePage {
             let mode = self.in_mode(OperatingMode::Automatic, Vec::new());
             self.program.ui(ui, &status, mode, &mut out);
         } else {
-            let gap = space::M;
-            let total = ui.available_width() - 2.0 * gap;
-            let widths = [total * 0.36, total * 0.32, total * 0.32];
-            let height = ui.available_height();
-            let mut cols: Vec<Ui> = Vec::new();
-            let top = ui.cursor().min;
-            let mut x = top.x;
-            for (i, w) in widths.iter().enumerate() {
-                let rect = egui::Rect::from_min_size(egui::pos2(x, top.y), egui::vec2(*w, height));
-                cols.push(
-                    ui.new_child(
-                        egui::UiBuilder::new()
-                            .id_salt(("column", i))
-                            .max_rect(rect)
-                            .layout(Layout::top_down(Align::Min)),
-                    ),
-                );
-                x += w + gap;
-            }
-            {
-                // Left: where the tool is, and moving it.
-                positions(&mut cols[0], &status);
-                cols[0].add_space(space::M);
-                let held = self.jog_panel(&mut cols[0], &allow, &mut out);
-                let hold = jog_hold(self.jog_held, held);
-                if !hold.is_empty() {
-                    let mut cmds = Vec::new();
-                    if held.is_some() && self.jog_held.is_none() {
-                        cmds = self.in_mode(OperatingMode::Manual, Vec::new());
-                    }
-                    cmds.extend(hold);
-                    out.push(("Jog".into(), cmds));
-                }
-                self.jog_held = held;
-
-                // Middle: the next step, the spindle, coolant and overrides.
-                let ui = &mut cols[1];
-                if let Some(a) = next_step(&status) {
-                    if motion_button(ui, a.label, Role::Mandatory).clicked() {
-                        out.push((a.label.into(), a.commands));
-                    }
-                    ui.add_space(space::S);
-                }
-                for a in other_actions(&status) {
-                    if plain_button(ui, a.label, true).clicked() {
-                        out.push((a.label.into(), a.commands));
-                    }
-                }
-                ui.add_space(space::M);
-                self.spindle_panel(ui, &status, &allow, &mut out);
-                ui.add_space(space::M);
-                overrides(ui, &status, &mut out);
-
-                // Right: typed commands and messages.
-                self.command_panel(&mut cols[2], &allow);
-                cols[2].add_space(space::M);
-                machine_values(&mut cols[2], &status);
-                if !self.log.entries().is_empty() {
-                    let ui = &mut cols[2];
-                    ui.add_space(space::L);
-                    ui.label(
-                        RichText::new("Latest messages")
-                            .font(text::small())
-                            .color(design::palette(ui.ctx()).ink_muted),
-                    );
-                    self.log.latest_ui(ui, 3);
-                }
-            }
-            let bottom = cols
-                .iter()
-                .map(|c| c.min_rect().bottom())
-                .fold(top.y, f32::max);
-            ui.allocate_rect(
-                egui::Rect::from_min_max(top, egui::pos2(top.x + ui.available_width(), bottom)),
-                egui::Sense::hover(),
-            );
+            // In a window too short for the three columns (a 1280 × 720 panel), the page
+            // scrolls, so every control stays reachable (issue #50). Jog buttons take
+            // drags themselves, so a held jog never scrolls the page under the finger.
+            egui::ScrollArea::vertical()
+                .id_salt("machine view")
+                .auto_shrink([false, false])
+                .show(ui, |ui| self.machine_view(ui, &status, &allow, &mut out));
         }
         for (label, cmds) in out {
             self.send_all(&label, &cmds);
         }
+    }
+
+    /// The machine view's three columns: position and jog; next step, spindle and
+    /// overrides; typed commands and machine values.
+    fn machine_view(
+        &mut self,
+        ui: &mut Ui,
+        status: &MachineStatus,
+        allow: &Allowed,
+        out: &mut Vec<(String, Vec<Command>)>,
+    ) {
+        let gap = space::M;
+        // room on the right for the scroll bar, which floats over the content
+        let total =
+            ui.available_width() - 2.0 * gap - ui.spacing().scroll.allocated_width().max(space::S);
+        let widths = [total * 0.36, total * 0.32, total * 0.32];
+        let height = ui.available_height();
+        let mut cols: Vec<Ui> = Vec::new();
+        let top = ui.cursor().min;
+        let mut x = top.x;
+        for (i, w) in widths.iter().enumerate() {
+            let rect = egui::Rect::from_min_size(egui::pos2(x, top.y), egui::vec2(*w, height));
+            cols.push(
+                ui.new_child(
+                    egui::UiBuilder::new()
+                        .id_salt(("column", i))
+                        .max_rect(rect)
+                        .layout(Layout::top_down(Align::Min)),
+                ),
+            );
+            x += w + gap;
+        }
+        {
+            // Left: where the tool is, and moving it.
+            positions(&mut cols[0], status);
+            cols[0].add_space(space::M);
+            let held = self.jog_panel(&mut cols[0], allow, out);
+            let hold = jog_hold(self.jog_held, held);
+            if !hold.is_empty() {
+                let mut cmds = Vec::new();
+                if held.is_some() && self.jog_held.is_none() {
+                    cmds = self.in_mode(OperatingMode::Manual, Vec::new());
+                }
+                cmds.extend(hold);
+                out.push(("Jog".into(), cmds));
+            }
+            self.jog_held = held;
+
+            // Middle: the next step, the spindle, coolant and overrides.
+            let ui = &mut cols[1];
+            if let Some(a) = next_step(status) {
+                if motion_button(ui, a.label, Role::Mandatory).clicked() {
+                    out.push((a.label.into(), a.commands));
+                }
+                ui.add_space(space::S);
+            }
+            for a in other_actions(status) {
+                if plain_button(ui, a.label, true).clicked() {
+                    out.push((a.label.into(), a.commands));
+                }
+            }
+            ui.add_space(space::M);
+            self.spindle_panel(ui, status, allow, out);
+            ui.add_space(space::M);
+            overrides(ui, status, out);
+
+            // Right: typed commands and messages.
+            self.command_panel(&mut cols[2], allow);
+            cols[2].add_space(space::M);
+            machine_values(&mut cols[2], status);
+            if !self.log.entries().is_empty() {
+                let ui = &mut cols[2];
+                ui.add_space(space::L);
+                ui.label(
+                    RichText::new("Latest messages")
+                        .font(text::small())
+                        .color(design::palette(ui.ctx()).ink_muted),
+                );
+                self.log.latest_ui(ui, 3);
+            }
+        }
+        let bottom = cols
+            .iter()
+            .map(|c| c.min_rect().bottom())
+            .fold(top.y, f32::max);
+        ui.allocate_rect(
+            egui::Rect::from_min_max(top, egui::pos2(top.x + ui.available_width(), bottom)),
+            egui::Sense::hover(),
+        );
     }
 
     /// Step and speed choices and the four jog buttons, laid out as the axes lie on a
@@ -540,9 +560,12 @@ impl MachinePage {
             let mut held = None;
             let w = (ui.available_width() - 2.0 * space::S) / 3.0;
             let mut jog_button = |ui: &mut Ui, label: &str, axis: Axis, sign: f64| {
+                // takes drags too: a finger that slides while holding a jog does not
+                // scroll the page (issue #50)
                 let b = Button::new(RichText::new(label).font(text::title()))
                     .fill(Role::Neutral.swatch(ui.ctx()).fill)
-                    .min_size(egui::vec2(w, design::TOUCH_MOTION));
+                    .min_size(egui::vec2(w, design::TOUCH_MOTION))
+                    .sense(egui::Sense::click_and_drag());
                 let r = ui.add_enabled(enabled, b);
                 match self.jog_step {
                     None if r.is_pointer_button_down_on() => {
