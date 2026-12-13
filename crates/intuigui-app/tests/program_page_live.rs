@@ -22,7 +22,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
-use intuigui_protocol::{Command, MachineStatus, ProgramState};
+use intuigui_protocol::{Command, MachineStatus, OperatingMode, ProgramState};
 
 type H = Harness<'static, IntuiGui>;
 
@@ -157,14 +157,38 @@ fn program_page_matches_linuxcnc() {
     });
     check("finished", &s, &oracle(&lcnc));
 
-    // One line from idle: LinuxCNC starts the program held before its first line.
-    // (Further presses keep LinuxCNC in a held "running" state, issue #39.)
-    press(&mut h, "One line");
-    let s = settle(&mut h, "held at start", |s| {
-        s.program_state == ProgramState::Paused
+    // One line from idle: LinuxCNC holds before the first line, and the first presses
+    // may only read ahead; `stat.paused` throughout (issue #39). The state is checked on
+    // every press, the line once the tool has moved: before that `get program_line`
+    // can name the line read ahead while `stat.motion_line` is still 0 (issue #43).
+    // Start away from the program's first point so that its first motion line moves.
+    for cmd in [
+        Command::SetMode(OperatingMode::ManualDataInput),
+        Command::ManualDataInput("G7 G0 X40 Z20".into()),
+    ] {
+        let c = h.state_mut().machine.controller_mut();
+        c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
+    }
+    let start = settle(&mut h, "moved away", |s| {
+        (s.machine_position[1].1 - 20.0).abs() < 1e-3
     });
-    assert_eq!(s.program_line, 0);
-    check("held at start", &s, &oracle(&lcnc));
+    let mut moved = false;
+    for i in 0..6 {
+        press(&mut h, "One line");
+        sleep(Duration::from_millis(500));
+        let s = settle(&mut h, "one line", |s| {
+            s.program_state == ProgramState::Paused
+        });
+        let o = oracle(&lcnc);
+        if s.machine_position != start.machine_position {
+            check(&format!("one line {i} from idle, moved"), &s, &o);
+            moved = true;
+            break;
+        }
+        compare(&format!("one line {i} from idle"), &s, &o);
+    }
+    assert!(moved, "six single steps from idle never moved the tool");
+    h.get_by_label("Continue");
     press(&mut h, "Stop program");
     let s = settle(&mut h, "stopped", |s| s.program_state == ProgramState::Idle);
     check("stopped", &s, &oracle(&lcnc));

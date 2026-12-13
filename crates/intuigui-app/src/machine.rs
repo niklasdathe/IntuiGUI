@@ -60,6 +60,12 @@ pub fn headline(s: &MachineStatus) -> Headline {
             },
             detail: "The machine is working.",
         },
+        // Single block: held, but running the one line it was given (issue #39).
+        (MachineState::On, ProgramState::Paused) if s.velocity.unwrap_or(0.0) > 0.0 => Headline {
+            role: Role::Normal,
+            title: "Running one line",
+            detail: "Holds again at the end of the line.",
+        },
         (MachineState::On, ProgramState::Paused) => Headline {
             role: Role::Abnormal,
             title: "Paused",
@@ -891,5 +897,28 @@ mod tests {
             Command::HomeAll,
         ]);
         assert_eq!(headline(&s).role, Role::Normal);
+    }
+
+    // Reference: in single block LinuxCNC reads paused (`stat.paused`) also while the
+    // stepped line moves (observed, issue #39); IEC 60073 (clause unverified): a
+    // machine doing what it was told is normal (green), a held one abnormal (yellow).
+    #[test]
+    fn a_moving_single_step_is_not_shown_as_held() {
+        let mut s = status_after(&[
+            Command::ResetEmergencyStop,
+            Command::PowerOn,
+            Command::HomeAll,
+        ]);
+        s.program_state = ProgramState::Paused;
+        s.velocity = Some(0.0);
+        assert_eq!(
+            (headline(&s).title, headline(&s).role),
+            ("Paused", Role::Abnormal)
+        );
+        s.velocity = Some(2.0);
+        assert_eq!(
+            (headline(&s).title, headline(&s).role),
+            ("Running one line", Role::Normal)
+        );
     }
 }

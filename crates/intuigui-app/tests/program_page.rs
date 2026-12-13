@@ -98,22 +98,19 @@ fn pick_run_pause_step_and_stop_a_program() {
     press(&mut h, "Stop program");
     assert_eq!(state(&mut h).program_state, ProgramState::Idle);
 
-    // One line from idle: the program starts held before its first line (as LinuxCNC
-    // does); each further press runs one line and holds again.
-    press(&mut h, "One line");
-    let s = wait(&mut h, "held at start", |s| {
-        s.program_state == ProgramState::Paused
-    });
-    assert_eq!(s.program_line, 0);
-    press(&mut h, "One line");
-    let s = wait(&mut h, "first line", |s| {
-        s.program_state == ProgramState::Paused && s.program_line > 0
-    });
-    let first = s.program_line;
-    press(&mut h, "One line");
-    wait(&mut h, "second line", |s| {
-        s.program_state == ProgramState::Paused && s.program_line > first
-    });
+    // One line from idle, as LinuxCNC does it: held before the first line, then a
+    // step that only reads ahead, then one motion line per press; paused throughout.
+    let mut lines = Vec::new();
+    for _ in 0..4 {
+        press(&mut h, "One line");
+        sleep(Duration::from_millis(100));
+        let s = wait(&mut h, "held", |s| {
+            s.program_state == ProgramState::Paused && s.velocity.unwrap_or(0.0) == 0.0
+        });
+        lines.push(s.program_line);
+    }
+    assert_eq!(lines, vec![0, 0, 4, 5]);
+    h.get_by_label("Continue");
     if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
         h.step();
         let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
