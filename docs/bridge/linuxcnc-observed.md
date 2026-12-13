@@ -73,3 +73,11 @@ HAL's `joint.1.pos-fb` read right after it, divided by the programmed 20 mm/s.
 - Far inside the roadmap's 20–50 ms target, so no native HAL binding is needed. What the
   operator sees adds the screen's poll interval and frame time; that is measured again
   on the Raspberry Pi in phase 7.1.
+
+## Jog speed unit (`tests/jog.rs`)
+
+`linuxcncrsh(1)` does not say which unit `set jog` and `set jog_incr` take. Observed on the
+ModuLathe v2 (mm machine): `set jog_incr Z 5 1` moved at 0.0833 mm/s (`motion.current-vel`
+0.08333333, Z changing 0.044 mm per 0.5 s), so the speed is **units per minute**. The
+backend converts the protocol's mm/s by ×60; the live test checks a continuous jog at
+10 mm/s for 1 s against the distance `linuxcnc.stat` reports.
