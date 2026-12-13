@@ -22,13 +22,20 @@ spindle, coolant and overrides; right, typed G-code with its history.*
 *The program page, paused in `turn.ngc` by the page test: the programs of a folder, the
 program text with the line the controller reports highlighted, and Continue, One line and
 Stop. The live test does the same on LinuxCNC and checks state, file and line against
-`linuxcnc.stat` ([render on LinuxCNC](docs/images/program-page-linuxcnc.png), still in the
-earlier look).*
+`linuxcnc.stat` ([render on LinuxCNC](docs/images/program-page-linuxcnc.png)).*
+
+![IntuiGUI messages page on LinuxCNC](docs/images/messages-page-linuxcnc.png)
+
+*The messages page on LinuxCNC after the live test ran four faulty programs from the
+program page: every error and operator message the sim's own runner reports for them is in
+the log, newest first. Errors also show as a "new error" badge on the other pages.*
 
 > **Status:** early. The controller interface is done and tested: our own LinuxCNC
 > backend is checked live against LinuxCNC (`linuxcnc.stat`) and linuxcnc-grpc on the
 > virtual lathes. The machine page (jog, typed commands, spindle, coolant, overrides) and the program page
-> (pick, run, pause, one line, stop, line highlight) are prototypes for the usability tests, written after the [task analysis](docs/usability/task-analysis.md). The plan and its
+> (pick, run, pause, one line, stop, line highlight) are prototypes for the usability tests,
+> and a messages page logs every LinuxCNC error and operator message (IntuiGUI must be
+> the only error reader on the machine), written after the [task analysis](docs/usability/task-analysis.md). The plan and its
 > order are in [`docs/roadmap.md`](docs/roadmap.md), the design rules in
 > [`docs/design-system.md`](docs/design-system.md). The 2025 Python/QtVCP screen was
 > removed and is kept only in the git history.
