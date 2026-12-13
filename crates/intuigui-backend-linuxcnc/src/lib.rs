@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use intuigui_controller::Controller;
 use intuigui_protocol::{
     Axis, Capabilities, Command, CommandError, Event, IoValue, MachineStatus, ProgramState,
-    SpindleDirection, SpindleStatus, ToolChanger,
+    SpindleDirection, SpindleStatus, ToolChanger, ToolEntry,
 };
 
 use hal::HalCmd;
@@ -431,5 +431,27 @@ impl Controller for LinuxCnc {
             IoValue::Unsigned(u) => u.to_string(),
         };
         self.hal.setp(name, &v).map_err(CommandError::Refused)
+    }
+
+    /// The tool table file LinuxCNC uses: `get inifile` names the INI file and
+    /// `get ini TOOL_TABLE EMCIO` the table, relative to the INI file's folder
+    /// (`linuxcncrsh(1)`; LinuxCNC documentation, "Tool Table"). LinuxCNC writes the file
+    /// itself whenever a tool's data changes (G10 L1, touch off), so the file is the
+    /// table it holds; read with [`parse::tool_table`].
+    fn tool_table(&mut self) -> Result<Vec<ToolEntry>, CommandError> {
+        let ini = self.rsh.get_text("inifile").map_err(rsh_err)?;
+        let reply = self.rsh.get("ini TOOL_TABLE EMCIO").map_err(rsh_err)?;
+        let (_, name) = reply
+            .split_once('=')
+            .ok_or_else(|| parse_err("TOOL_TABLE", std::slice::from_ref(&reply)))?;
+        // the first name, if the entry lists several (a tool database)
+        let name = name.split_whitespace().next().unwrap_or_default();
+        let ini = PathBuf::from(ini.trim());
+        let path = ini
+            .parent()
+            .map_or_else(|| PathBuf::from(name), |d| d.join(name));
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| CommandError::Refused(format!("{}: {e}", path.display())))?;
+        Ok(parse::tool_table(&text))
     }
 }

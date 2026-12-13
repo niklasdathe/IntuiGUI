@@ -320,6 +320,31 @@ pub enum IoValue {
     Unsigned(u64),
 }
 
+/// One tool the controller knows, as its tool table holds it. Lengths in millimetres.
+///
+/// The fields are those a lathe needs: ISO 841 axes (X radial, Z along the spindle) for
+/// the offsets, the cutting edge's nose radius (ISO 13399 `RE`) and the tool tip's
+/// orientation, numbered as LinuxCNC's lathe tool orientations 0–9 (LinuxCNC
+/// documentation, "Lathe User Information", "Tool Orientation"), the numbering IntuiCAM
+/// writes into its job file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolEntry {
+    /// Tool number (`T` word, ISO 6983-1).
+    pub number: u32,
+    /// Pocket or turret station, if the controller keeps one.
+    pub pocket: Option<u32>,
+    /// Length offset along X (radial), mm.
+    pub x_offset: f64,
+    /// Length offset along Z, mm.
+    pub z_offset: f64,
+    /// Nose radius, mm.
+    pub nose_radius: f64,
+    /// Tip orientation 0–9, if the controller keeps one.
+    pub orientation: Option<u8>,
+    /// The table's remark for the tool.
+    pub comment: String,
+}
+
 /// How tools are changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ToolChanger {

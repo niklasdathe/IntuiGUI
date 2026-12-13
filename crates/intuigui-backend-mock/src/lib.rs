@@ -25,7 +25,7 @@ use web_time::Instant;
 use intuigui_controller::Controller;
 use intuigui_protocol::{
     Axis, Capabilities, Command, CommandError, Event, IoValue, MachineState, MachineStatus,
-    OperatingMode, ProgramState, SpindleDirection, SpindleStatus, ToolChanger,
+    OperatingMode, ProgramState, SpindleDirection, SpindleStatus, ToolChanger, ToolEntry,
 };
 
 /// One configured axis.
@@ -52,6 +52,8 @@ pub struct MockConfig {
     pub feed_velocity: f64,
     /// How long homing takes.
     pub homing_time: Duration,
+    /// The tool table.
+    pub tools: Vec<ToolEntry>,
 }
 
 impl MockConfig {
@@ -69,8 +71,33 @@ impl MockConfig {
             axes: vec![axis(Axis::X, -5.0, 67.0), axis(Axis::Z, -120.0, 280.0)],
             feed_velocity: 5.0,
             homing_time: Duration::from_millis(300),
+            tools: modulathe_v2_tools(),
         }
     }
+}
+
+/// The ModuLathe v2's tool table in `linuxcnc-lathe-sim` (`configs/modulathe_v2/tool.tbl`
+/// at the pinned commit): `D` is the nose diameter, `Q` the orientation; no offsets.
+fn modulathe_v2_tools() -> Vec<ToolEntry> {
+    [
+        (1, 0.8, 2, "OD Rougher (CNMG 120408)"),
+        (2, 0.4, 2, "OD Finisher (DCMT 11T304)"),
+        (3, 0.2, 8, "OD Parting / Grooving 3mm"),
+        (4, 0.1, 8, "OD 60-deg Threading"),
+        (5, 10.0, 9, "Axial Center/Twist Drill D10"),
+        (6, 0.2, 1, "ID Boring Bar"),
+    ]
+    .into_iter()
+    .map(|(number, d, q, comment)| ToolEntry {
+        number,
+        pocket: Some(number),
+        x_offset: 0.0,
+        z_offset: 0.0,
+        nose_radius: d / 2.0,
+        orientation: Some(q),
+        comment: comment.to_string(),
+    })
+    .collect()
 }
 
 /// Where simulated time comes from.
@@ -727,6 +754,10 @@ impl Controller for MockLathe {
 
     fn write_io(&mut self, _name: &str, _value: &IoValue) -> Result<(), CommandError> {
         Err(CommandError::Unsupported)
+    }
+
+    fn tool_table(&mut self) -> Result<Vec<ToolEntry>, CommandError> {
+        Ok(self.cfg.tools.clone())
     }
 }
 

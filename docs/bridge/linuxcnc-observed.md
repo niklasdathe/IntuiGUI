@@ -122,3 +122,11 @@ the same programs from IntuiGUI in another, never both at once. With that, every
 and operator message the runner reports appeared in IntuiGUI's log with the same text,
 for a soft-limit move (3 errors), an unknown G code, `G1` without a feed rate and a
 `(MSG, …)` before `M0`.
+
+## Tool table (issue #59)
+
+- `get inifile` → `INIFILE <absolute path of the staged ini>`; `get ini TOOL_TABLE EMCIO` →
+  `INI [EMCIO]TOOL_TABLE=<name>`, relative to the INI file's folder.
+- The tool table file read in the documented format ("Tool Table Format") equals
+  `linuxcnc.stat.tool_table` on the ModuLathe v2, before and after `G10 L1 P2 R0.3 X1.5` in MDI:
+  LinuxCNC writes the file back at once (`tests/tool_table.rs`).
