@@ -11,24 +11,79 @@ use intuigui_controller::Controller;
 pub struct IntuiGui {
     /// The machine page.
     pub machine: machine::MachinePage,
+    /// The user's theme file, shared with IntuiCAM, when the app reads one.
+    theme: Option<intuicam_theme::file::Watcher>,
 }
 
 impl IntuiGui {
-    /// The app on a controller. Call [`design::install`] on the context once.
+    /// The app on a controller with the built-in theme. Call [`design::install`] on the
+    /// context once.
     pub fn new(controller: Box<dyn Controller>) -> IntuiGui {
         IntuiGui {
             machine: machine::MachinePage::new(controller),
+            theme: None,
+        }
+    }
+
+    /// The app on a controller with the user's theme file (IntuiCAM's `docs/theme.md`):
+    /// installs it on the context and follows changes to it, so IntuiGUI and IntuiCAM
+    /// look the same.
+    pub fn with_theme_file(controller: Box<dyn Controller>, ctx: &egui::Context) -> IntuiGui {
+        let watcher = intuicam_theme::file::Watcher::install(
+            ctx,
+            intuicam_theme::Density::Touch,
+            egui::FontDefinitions::empty(),
+        );
+        IntuiGui {
+            machine: machine::MachinePage::new(controller),
+            theme: Some(watcher),
         }
     }
 
     /// Draw one frame.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        if let Some(w) = &mut self.theme {
+            w.poll(ui.ctx());
+        }
         egui::Frame::new()
-            .fill(design::PAGE)
+            .fill(design::palette(ui.ctx()).page)
             .inner_margin(design::space::L)
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
+                egui::Panel::bottom("screen")
+                    .show_separator_line(false)
+                    .frame(egui::Frame::new())
+                    .show(ui, |ui| self.screen_choice(ui));
                 self.machine.ui(ui);
             });
+    }
+
+    /// Light, dark or like the system, at the foot of the page. Saved to the theme
+    /// file, so IntuiCAM follows.
+    fn screen_choice(&mut self, ui: &mut egui::Ui) {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // right to left: the choices in reverse, then their label
+            let now = intuicam_theme::themes(ui.ctx()).preference;
+            for p in intuicam_theme::Preference::ALL.iter().rev() {
+                if ui.selectable_label(now == *p, p.label()).clicked() && now != *p {
+                    intuicam_theme::set_preference(ui.ctx(), *p);
+                    if let Some(w) = &mut self.theme {
+                        w.save_preference(*p);
+                    }
+                }
+            }
+            ui.label(
+                egui::RichText::new("Screen")
+                    .font(design::text::small())
+                    .color(design::palette(ui.ctx()).ink_muted),
+            );
+            if let Some(e) = self.theme.as_ref().and_then(|w| w.error.as_ref()) {
+                ui.label(
+                    egui::RichText::new(format!("Theme file: {e}"))
+                        .font(design::text::small())
+                        .color(design::Role::Emergency.swatch(ui.ctx()).fill),
+                );
+            }
+        });
     }
 }

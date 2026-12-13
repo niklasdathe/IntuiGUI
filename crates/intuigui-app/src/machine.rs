@@ -363,10 +363,10 @@ impl MachinePage {
                 ui.label(
                     RichText::new("Messages")
                         .font(text::small())
-                        .color(design::INK_MUTED),
+                        .color(design::palette(ui.ctx()).ink_muted),
                 );
                 for (role, m) in self.messages.iter().rev() {
-                    let s = role.swatch();
+                    let s = role.swatch(ui.ctx());
                     Frame::new()
                         .fill(s.fill)
                         .inner_margin(space::S)
@@ -416,7 +416,7 @@ impl MachinePage {
                         self.jog_step = step;
                     }
                 }
-                ui.label(RichText::new("mm").color(design::INK_MUTED));
+                ui.label(RichText::new("mm").color(design::palette(ui.ctx()).ink_muted));
             });
             ui.horizontal(|ui| {
                 ui.spacing_mut().button_padding = egui::vec2(space::S, space::S);
@@ -425,7 +425,7 @@ impl MachinePage {
                         self.jog_speed = v;
                     }
                 }
-                ui.label(RichText::new("mm/s").color(design::INK_MUTED));
+                ui.label(RichText::new("mm/s").color(design::palette(ui.ctx()).ink_muted));
             });
 
             let enabled = allow.jog.is_ok();
@@ -433,7 +433,7 @@ impl MachinePage {
             let w = (ui.available_width() - 2.0 * space::S) / 3.0;
             let mut jog_button = |ui: &mut Ui, label: &str, axis: Axis, sign: f64| {
                 let b = Button::new(RichText::new(label).font(text::title()))
-                    .fill(Role::Neutral.swatch().fill)
+                    .fill(Role::Neutral.swatch(ui.ctx()).fill)
                     .min_size(egui::vec2(w, design::TOUCH_MOTION));
                 let r = ui.add_enabled(enabled, b);
                 match self.jog_step {
@@ -482,7 +482,7 @@ impl MachinePage {
         };
         card(ui, &title, |ui| {
             ui.horizontal(|ui| {
-                let l = ui.label(RichText::new("Speed").color(design::INK_MUTED));
+                let l = ui.label(RichText::new("Speed").color(design::palette(ui.ctx()).ink_muted));
                 ui.add_sized(
                     egui::vec2(100.0, design::TOUCH_MIN),
                     egui::TextEdit::singleline(&mut self.rpm).font(text::body()),
@@ -557,7 +557,7 @@ impl MachinePage {
                 ui.label(
                     RichText::new("Earlier (tap to run again)")
                         .font(text::small())
-                        .color(design::INK_MUTED),
+                        .color(design::palette(ui.ctx()).ink_muted),
                 );
                 let mut again = None;
                 for h in &self.history {
@@ -614,8 +614,8 @@ fn overrides(ui: &mut Ui, s: &MachineStatus, out: &mut Vec<(String, Vec<Command>
 
 fn card<R>(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui) -> R) -> R {
     Frame::new()
-        .fill(design::SURFACE)
-        .stroke(egui::Stroke::new(1.0, design::LINE))
+        .fill(design::palette(ui.ctx()).surface)
+        .stroke(egui::Stroke::new(1.0, design::palette(ui.ctx()).line))
         .inner_margin(space::M)
         .corner_radius(6.0)
         .show(ui, |ui| {
@@ -623,7 +623,7 @@ fn card<R>(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui) -> R) -> R {
             ui.label(
                 RichText::new(title)
                     .font(text::small())
-                    .color(design::INK_MUTED),
+                    .color(design::palette(ui.ctx()).ink_muted),
             );
             body(ui)
         })
@@ -631,7 +631,7 @@ fn card<R>(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui) -> R) -> R {
 }
 
 fn motion_button(ui: &mut Ui, label: &str, role: Role) -> egui::Response {
-    let s = role.swatch();
+    let s = role.swatch(ui.ctx());
     let b = Button::new(RichText::new(label).color(s.text).font(text::body()))
         .fill(s.fill)
         .min_size(egui::vec2(ui.available_width(), design::TOUCH_MOTION));
@@ -640,17 +640,20 @@ fn motion_button(ui: &mut Ui, label: &str, role: Role) -> egui::Response {
 
 fn plain_button(ui: &mut Ui, label: &str, enabled: bool) -> egui::Response {
     let b = Button::new(RichText::new(label).font(text::body()))
-        .fill(design::SURFACE)
+        .fill(design::palette(ui.ctx()).surface)
         .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
     ui.add_enabled(enabled, b)
 }
 
 fn choice(ui: &mut Ui, label: &str, selected: bool) -> egui::Response {
     let (fill, color) = if selected {
-        let s = Role::Mandatory.swatch();
+        let s = Role::Mandatory.swatch(ui.ctx());
         (s.fill, s.text)
     } else {
-        (design::SURFACE, design::INK)
+        (
+            design::palette(ui.ctx()).surface,
+            design::palette(ui.ctx()).ink,
+        )
     };
     ui.add(
         Button::new(RichText::new(label).color(color))
@@ -661,7 +664,7 @@ fn choice(ui: &mut Ui, label: &str, selected: bool) -> egui::Response {
 
 /// The always-visible machine state.
 fn banner(ui: &mut Ui, h: &Headline, right: &str) {
-    let s = h.role.swatch();
+    let s = h.role.swatch(ui.ctx());
     Frame::new()
         .fill(s.fill)
         .inner_margin(space::M)
@@ -684,8 +687,8 @@ fn banner(ui: &mut Ui, h: &Headline, right: &str) {
 /// diameter, LinuxCNC "Lathe user information", G7).
 fn positions(ui: &mut Ui, s: &MachineStatus) {
     Frame::new()
-        .fill(design::SURFACE)
-        .stroke(egui::Stroke::new(1.0, design::LINE))
+        .fill(design::palette(ui.ctx()).surface)
+        .stroke(egui::Stroke::new(1.0, design::palette(ui.ctx()).line))
         .inner_margin(space::M)
         .corner_radius(6.0)
         .show(ui, |ui| {
@@ -693,7 +696,7 @@ fn positions(ui: &mut Ui, s: &MachineStatus) {
             ui.label(
                 RichText::new("Tool position (work, mm)")
                     .font(text::small())
-                    .color(design::INK_MUTED),
+                    .color(design::palette(ui.ctx()).ink_muted),
             );
             for (axis, v) in &s.work_position {
                 let (name, value) = match axis {
@@ -705,12 +708,12 @@ fn positions(ui: &mut Ui, s: &MachineStatus) {
                     ui.label(
                         RichText::new(name)
                             .font(text::title())
-                            .color(design::INK_MUTED),
+                            .color(design::palette(ui.ctx()).ink_muted),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(RichText::new(format!("{value:9.3}")).font(text::readout()));
                         if !homed {
-                            let w = Role::Abnormal.swatch();
+                            let w = Role::Abnormal.swatch(ui.ctx());
                             Frame::new()
                                 .fill(w.fill)
                                 .inner_margin(4.0)
@@ -746,7 +749,7 @@ fn axis_name(a: Axis) -> &'static str {
 fn machine_values(ui: &mut Ui, s: &MachineStatus) {
     let row = |ui: &mut Ui, k: &str, v: String| {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(k).color(design::INK_MUTED));
+            ui.label(RichText::new(k).color(design::palette(ui.ctx()).ink_muted));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(v);
             });

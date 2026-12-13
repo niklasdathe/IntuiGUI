@@ -371,7 +371,7 @@ Windows or macOS).
 
 | Font | Licence | Source | Use |
 | --- | --- | --- | --- |
-| Roboto 2.138 (Regular, Medium) | Apache-2.0, text in [`crates/intuigui-app/assets/fonts/LICENSE-Roboto`](crates/intuigui-app/assets/fonts/LICENSE-Roboto) | https://github.com/google/roboto/releases/tag/v2.138 (`roboto-unhinted.zip`), unmodified | Embedded in the app; all screen text. egui's own bundled fonts are not used. |
+| Roboto 2.138 (Regular, Medium) | Apache-2.0, text in IntuiCAM's [`crates/intuicam-theme/assets/fonts/LICENSE-Roboto`](https://github.com/niklasdathe/IntuiCAM/blob/main/crates/intuicam-theme/assets/fonts/LICENSE-Roboto) | https://github.com/google/roboto/releases/tag/v2.138 (`roboto-unhinted.zip`), unmodified | Embedded through `intuicam-theme` (shared with IntuiCAM); all screen text. egui's own bundled fonts are not used. |
 
 ## Programs IntuiGUI works with but does not contain
 

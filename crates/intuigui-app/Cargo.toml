@@ -21,6 +21,7 @@ intuigui-protocol.workspace = true
 intuigui-backend-mock.workspace = true
 intuigui-backend-linuxcnc.workspace = true
 egui.workspace = true
+intuicam-theme.workspace = true
 eframe.workspace = true
 
 [dev-dependencies]

@@ -6,11 +6,14 @@ being rewritten from scratch in Rust, on the same 3D viewport, machine twin and 
 reader as [IntuiCAM](https://github.com/niklasdathe/IntuiCAM), and tested against the
 virtual lathes of [linuxcnc-lathe-sim](https://github.com/niklasdathe/linuxcnc-lathe-sim).
 
-![IntuiGUI machine page on LinuxCNC](docs/images/machine-page-linuxcnc.png)
+![IntuiGUI machine page, light](docs/images/machine-page-ready.png)
 
-*The machine page on LinuxCNC 2.10 (the ModuLathe v2 of linuxcnc-lathe-sim), rendered by
-the live test after it pressed the buttons and checked each result against LinuxCNC's own
-status. On top, the machine state in its IEC 60073 colour; left, the tool position (X as a
+![IntuiGUI machine page, dark](docs/images/machine-page-ready-dark.png)
+
+*The machine page in the light and the dark variant of the Intui theme it shares with
+IntuiCAM (pick one at the foot of the page; [design system](docs/design-system.md)),
+rendered by the page test on the mock controller after it pressed the buttons and checked
+each result. On top, the machine state in its IEC 60073 colour; left, the tool position (X as a
 diameter) and jogging laid out as the axes lie on the lathe; middle, the next step,
 spindle, coolant and overrides; right, typed G-code with its history.*
 

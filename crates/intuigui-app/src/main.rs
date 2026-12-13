@@ -43,8 +43,10 @@ fn main() -> Result<(), String> {
         "IntuiGUI",
         options,
         Box::new(|cc| {
-            intuigui_app::design::install(&cc.egui_ctx);
-            Ok(Box::new(App(IntuiGui::new(controller))))
+            Ok(Box::new(App(IntuiGui::with_theme_file(
+                controller,
+                &cc.egui_ctx,
+            ))))
         }),
     )
     .map_err(|e| e.to_string())

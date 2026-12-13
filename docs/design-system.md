@@ -4,6 +4,15 @@ Roadmap phase U.3. Every screen uses these roles and sizes, from
 `crates/intuigui-app/src/design.rs`. It is version 0: the values are a starting point and
 get changed by the usability tests of phase U.2/U.4, not by taste.
 
+IntuiGUI looks like IntuiCAM: both use the Intui theme of IntuiCAM's `intuicam-theme`
+crate (git dependency pinned to a commit; IntuiCAM's
+[`docs/theme.md`](https://github.com/niklasdathe/IntuiCAM/blob/main/docs/theme.md)).
+It has a light variant (egui 0.38's light style, the default, for a bright shop floor)
+and a dark one. The operator picks **Light**, **Dark** or **Like the system** at the foot
+of the page; the choice and any colour changes live in the theme file both apps read
+(`$INTUI_THEME` or `~/.config/intui/theme.toml`), so switching one app switches the other.
+IntuiGUI adds the touch density below and asks for colours by role.
+
 ## Colour roles
 
 Colours carry their IEC 60073 meaning and nothing else (IEC 60073:2002, coding
@@ -16,18 +25,20 @@ not be checked).
 | Abnormal | needs attention soon | `#FFC107` yellow | `#1A1C1E` | 10.5:1 |
 | Normal | safe, as expected | `#2E7D32` green | white | 5.1:1 |
 | Mandatory | the operator has to do this | `#1565C0` blue | white | 5.7:1 |
-| Neutral | no specific meaning | `#E3E5E8` grey | `#1A1C1E` | 13.5:1 |
+| Neutral | no specific meaning | `#E6E6E6` grey | `#3C3C3C` | 8.8:1 |
 
-Page `#F4F5F7` (light, for a bright shop floor), surfaces white, text `#1A1C1E`, secondary
-text `#4A5058`. Every text/fill pair meets WCAG 2.2 success criterion 1.4.3 (4.5:1); a unit
-test computes the ratios with WCAG's formula and fails below 4.5:1.
+Light variant: page `#F8F8F8`, cards white, text `#505050`, secondary text `#6E6E6E`,
+selection `#90D1FF` (IntuiCAM's). The dark variant keeps the four status fills and lifts
+the text. Every text/fill pair in both variants meets WCAG 2.2 success criterion 1.4.3
+(4.5:1); unit tests in `intuicam-theme` and in `design.rs` compute the ratios with WCAG's
+formula and fail below 4.5:1.
 
 The one obvious next step on a page is the blue (mandatory) button; the machine state is
 the coloured banner at the top of every page.
 
 ## Type
 
-Roboto 2.138 (Apache-2.0, shipped with the app); egui's bundled fonts are not used.
+Roboto 2.138 (Apache-2.0, shipped with `intuicam-theme`, the same as IntuiCAM's); egui's bundled fonts are not used.
 Roboto's figures are tabular, so a changing readout does not jump.
 
 | Use | Size (pt) | Weight |
