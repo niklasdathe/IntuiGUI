@@ -21,7 +21,13 @@ Windows or macOS).
 | --- | --- | --- | --- |
 |   |  |  | built in |
 | accesskit v0.25.2 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit | built in |
-| accesskit_consumer v0.39.3 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit | tests only |
+| accesskit_atspi_common v0.21.2 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit | built in |
+| accesskit_consumer v0.39.3 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit | built in |
+| accesskit_ios v0.3.0 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit | built in |
+| accesskit_macos v0.27.3 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit | built in |
+| accesskit_unix v0.24.2 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit | built in |
+| accesskit_windows v0.35.3 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit | built in |
+| accesskit_winit v0.34.3 | Apache-2.0 | https://github.com/AccessKit/accesskit | built in |
 | adler2 v2.0.1 | 0BSD OR MIT OR Apache-2.0 | https://github.com/oyvindln/adler2 | built in |
 | ahash v0.8.17 | MIT OR Apache-2.0 | https://github.com/tkaitchuck/ahash | built in |
 | allocator-api2 v0.2.22 | MIT OR Apache-2.0 | https://github.com/zakarumych/allocator-api2 | built in |
@@ -31,7 +37,20 @@ Windows or macOS).
 | arrayvec v0.7.9 | MIT OR Apache-2.0 | https://github.com/bluss/arrayvec | built in |
 | as-raw-xcb-connection v1.0.1 | MIT OR Apache-2.0 | https://github.com/psychon/as-raw-xcb-connection | built in |
 | ash v0.38.0+1.3.281 | MIT OR Apache-2.0 | https://github.com/ash-rs/ash | built in |
+| async-broadcast v0.7.2 | MIT OR Apache-2.0 | https://github.com/smol-rs/async-broadcast | built in |
+| async-channel v2.5.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/async-channel | built in |
+| async-executor v1.14.1 | Apache-2.0 OR MIT | https://github.com/smol-rs/async-executor | built in |
+| async-io v2.6.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/async-io | built in |
+| async-lock v3.5.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/async-lock | built in |
+| async-process v2.6.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/async-process | built in |
+| async-recursion v1.2.0 | MIT OR Apache-2.0 | https://github.com/dcchut/async-recursion | built in |
+| async-signal v0.2.15 | Apache-2.0 OR MIT | https://github.com/smol-rs/async-signal | built in |
+| async-task v4.8.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/async-task | built in |
+| async-trait v0.1.92 | MIT OR Apache-2.0 | https://github.com/dtolnay/async-trait | built in |
 | atomic-waker v1.1.2 | Apache-2.0 OR MIT | https://github.com/smol-rs/atomic-waker | built in |
+| atspi v0.29.0 | Apache-2.0 OR MIT | https://github.com/odilia-app/atspi | built in |
+| atspi-common v0.13.0 | Apache-2.0 OR MIT | https://github.com/odilia-app/atspi | built in |
+| atspi-proxies v0.13.0 | Apache-2.0 OR MIT | https://github.com/odilia-app/atspi | built in |
 | autocfg v1.5.1 | Apache-2.0 OR MIT | https://github.com/cuviper/autocfg | build time |
 | bit-set v0.10.0 | Apache-2.0 OR MIT | https://github.com/contain-rs/bit-set | built in |
 | bit-vec v0.9.1 | Apache-2.0 OR MIT | https://github.com/contain-rs/bit-vec | built in |
@@ -39,6 +58,7 @@ Windows or macOS).
 | bitflags v2.13.2 | MIT OR Apache-2.0 | https://github.com/bitflags/bitflags | built in |
 | block2 v0.5.1 | MIT | https://github.com/madsmtm/objc2 | built in |
 | block2 v0.6.2 | MIT | https://github.com/madsmtm/objc2 | built in |
+| blocking v1.7.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/blocking | built in |
 | bumpalo v3.20.4 | MIT OR Apache-2.0 | https://github.com/fitzgen/bumpalo | built in |
 | bytemuck v1.25.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/Lokathor/bytemuck | built in |
 | bytemuck_derive v1.12.1 | Zlib OR Apache-2.0 OR MIT | https://github.com/Lokathor/bytemuck | built in |
@@ -74,10 +94,16 @@ Windows or macOS).
 | egui_kittest v0.38.0 | MIT OR Apache-2.0 | https://github.com/emilk/egui | tests only |
 | either v1.19.0 | MIT OR Apache-2.0 | https://github.com/rayon-rs/either | built in |
 | emath v0.38.0 | MIT OR Apache-2.0 | https://github.com/emilk/egui/tree/main/crates/emath | built in |
+| endi v1.1.1 | MIT | https://github.com/zeenix/endi | built in |
+| enumflags2 v0.7.12 | MIT OR Apache-2.0 | https://github.com/meithecatte/enumflags2 | built in |
+| enumflags2_derive v0.7.12 | MIT OR Apache-2.0 | https://github.com/meithecatte/enumflags2 | built in |
 | epaint v0.38.0 | MIT OR Apache-2.0 | https://github.com/emilk/egui/tree/main/crates/epaint | built in |
 | equivalent v1.0.3 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/equivalent | built in |
 | errno v0.3.15 | MIT OR Apache-2.0 | https://github.com/lambda-fairy/rust-errno | built in |
 | euclid v0.22.14 | MIT OR Apache-2.0 | https://github.com/servo/euclid | built in |
+| event-listener v5.4.2 | Apache-2.0 OR MIT | https://github.com/smol-rs/event-listener | built in |
+| event-listener-strategy v0.5.4 | Apache-2.0 OR MIT | https://github.com/smol-rs/event-listener-strategy | built in |
+| fastrand v2.5.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/fastrand | built in |
 | fdeflate v0.3.7 | MIT OR Apache-2.0 | https://github.com/image-rs/fdeflate | built in |
 | fearless_simd v1.3.0 | Apache-2.0 OR MIT | https://github.com/linebender/fearless_simd | built in |
 | fearless_simd_macros v0.1.0 | Apache-2.0 OR MIT | https://github.com/linebender/fearless_simd | built in |
@@ -89,6 +115,9 @@ Windows or macOS).
 | foreign-types-macros v0.2.4 | MIT/Apache-2.0 | https://github.com/sfackler/foreign-types | built in |
 | foreign-types-shared v0.3.1 | MIT/Apache-2.0 | https://github.com/sfackler/foreign-types | built in |
 | futures-core v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | built in |
+| futures-io v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | built in |
+| futures-lite v2.7.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/futures-lite | built in |
+| futures-macro v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | built in |
 | futures-task v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | built in |
 | futures-util v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | built in |
 | gethostname v1.1.0 | Apache-2.0 | https://codeberg.org/swsnr/gethostname.rs.git | built in |
@@ -103,6 +132,7 @@ Windows or macOS).
 | hashbrown v0.16.1 | MIT OR Apache-2.0 | https://github.com/rust-lang/hashbrown | built in |
 | hashbrown v0.17.2 | MIT OR Apache-2.0 | https://github.com/rust-lang/hashbrown | built in |
 | hermit-abi v0.5.3 | MIT OR Apache-2.0 | https://github.com/hermit-os/hermit-rs | built in |
+| hex v0.4.3 | MIT OR Apache-2.0 | https://github.com/KokaKiwi/rust-hex | built in |
 | image v0.25.10 | MIT OR Apache-2.0 | https://github.com/image-rs/image | built in |
 | indexmap v2.15.0 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/indexmap | built in |
 | itertools v0.15.0 | MIT OR Apache-2.0 | https://github.com/rust-itertools/itertools | built in |
@@ -130,6 +160,7 @@ Windows or macOS).
 | log v0.4.35 | MIT OR Apache-2.0 | https://github.com/rust-lang/log | built in |
 | memchr v2.8.4 | Unlicense OR MIT | https://github.com/BurntSushi/memchr | built in |
 | memmap2 v0.9.12 | MIT OR Apache-2.0 | https://github.com/RazrFalcon/memmap2-rs | built in |
+| memoffset v0.9.1 | MIT | https://github.com/Gilnaa/memoffset | built in |
 | miniz_oxide v0.8.9 | MIT OR Zlib OR Apache-2.0 | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide | built in |
 | miniz_oxide v0.9.1 | MIT OR Zlib OR Apache-2.0 | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide | built in |
 | moxcms v0.8.2 | BSD-3-Clause OR Apache-2.0 | https://github.com/awxkee/moxcms.git | built in |
@@ -159,13 +190,20 @@ Windows or macOS).
 | once_cell v1.21.4 | MIT OR Apache-2.0 | https://github.com/matklad/once_cell | built in |
 | orbclient v0.3.55 | MIT | https://gitlab.redox-os.org/redox-os/orbclient | built in |
 | ordered-float v5.4.0 | MIT | https://github.com/reem/rust-ordered-float | built in |
+| ordered-stream v0.2.0 | MIT OR Apache-2.0 | https://github.com/danieldg/ordered-stream | built in |
+| parking v2.2.1 | Apache-2.0 OR MIT | https://github.com/smol-rs/parking | built in |
 | parking_lot v0.12.5 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot | built in |
 | parking_lot_core v0.9.12 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot | built in |
 | peniko v0.6.1 | Apache-2.0 OR MIT | https://github.com/linebender/peniko | built in |
 | percent-encoding v2.3.2 | MIT OR Apache-2.0 | https://github.com/servo/rust-url/ | built in |
+| phf v0.14.0 | MIT | https://github.com/rust-phf/rust-phf | built in |
+| phf_generator v0.14.0 | MIT | https://github.com/rust-phf/rust-phf | built in |
+| phf_macros v0.14.0 | MIT | https://github.com/rust-phf/rust-phf | built in |
+| phf_shared v0.14.0 | MIT | https://github.com/rust-phf/rust-phf | built in |
 | pin-project v1.2.0 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project | built in |
 | pin-project-internal v1.2.0 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project | built in |
 | pin-project-lite v0.2.19 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project-lite | built in |
+| piper v0.2.5 | MIT OR Apache-2.0 | https://github.com/smol-rs/piper | built in |
 | pkg-config v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/pkg-config-rs | build time |
 | plain v0.2.3 | MIT/Apache-2.0 | https://github.com/randomites/plain | built in |
 | png v0.18.1 | MIT OR Apache-2.0 | https://github.com/image-rs/image-png | built in |
@@ -206,11 +244,14 @@ Windows or macOS).
 | serde_core v1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | built in |
 | serde_derive v1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | built in |
 | serde_json v1.0.157 | MIT OR Apache-2.0 | https://github.com/serde-rs/json | tests only |
+| serde_repr v0.1.21 | MIT OR Apache-2.0 | https://github.com/dtolnay/serde-repr | built in |
 | serde_spanned v1.1.3 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | tests only |
 | shlex v2.0.1 | MIT OR Apache-2.0 | https://github.com/comex/rust-shlex | build time |
+| signal-hook-registry v1.4.9 | MIT OR Apache-2.0 | https://github.com/vorner/signal-hook | built in |
 | simd-adler32 v0.3.10 | MIT | https://github.com/mcountryman/simd-adler32 | built in |
 | simd_cesu8 v1.2.1 | Apache-2.0 OR MIT | https://github.com/seancroach/simd_cesu8 | built in |
 | simdutf8 v0.1.5 | MIT OR Apache-2.0 | https://github.com/rusticstuff/simdutf8 | built in |
+| siphasher v1.0.5 | MIT OR Apache-2.0 | https://github.com/jedisct1/rust-siphash | built in |
 | skrifa v0.49.0 | MIT OR Apache-2.0 | https://github.com/googlefonts/fontations | built in |
 | slab v0.4.12 | MIT | https://github.com/tokio-rs/slab | built in |
 | slotmap v1.1.1 | Zlib | https://github.com/orlp/slotmap | built in |
@@ -223,6 +264,7 @@ Windows or macOS).
 | syn v2.0.119 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn | built in |
 | syn v3.0.10 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn | built in |
 | synstructure v0.14.0 | MIT | https://github.com/mystor/synstructure | built in |
+| tempfile v3.27.0 | MIT OR Apache-2.0 | https://github.com/Stebalien/tempfile | built in |
 | thiserror v1.0.69 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror | built in |
 | thiserror v2.0.21 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror | built in |
 | thiserror-impl v1.0.69 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror | built in |
@@ -233,8 +275,10 @@ Windows or macOS).
 | toml_edit v0.25.21+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | built in |
 | toml_parser v1.1.7+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | built in |
 | tracing v0.1.44 | MIT | https://github.com/tokio-rs/tracing | built in |
+| tracing-attributes v0.1.32 | MIT | https://github.com/tokio-rs/tracing | built in |
 | tracing-core v0.1.37 | MIT | https://github.com/tokio-rs/tracing | built in |
 | type-map v0.5.1 | MIT/Apache-2.0 | https://github.com/kardeiz/type-map | built in |
+| uds_windows v1.2.1 | MIT | https://github.com/haraldh/rust_uds_windows | built in |
 | unicode-general-category v1.1.0 | Apache-2.0 | https://github.com/yeslogic/unicode-general-category | built in |
 | unicode-ident v1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/dtolnay/unicode-ident | built in |
 | unicode-properties v0.1.5 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/unicode-rs/unicode-properties | built in |
@@ -307,11 +351,21 @@ Windows or macOS).
 | xml-rs v0.8.29 | MIT | https://github.com/kornelski/xml-rs | build time |
 | yoke v0.8.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x | built in |
 | yoke-derive v0.8.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x | built in |
+| zbus v5.19.0 | MIT | https://github.com/z-galaxy/zbus/ | built in |
+| zbus-lockstep v0.5.2 | MIT | https://github.com/luukvanderduim/zbus-lockstep | built in |
+| zbus-lockstep-macros v0.5.2 | MIT | https://github.com/luukvanderduim/zbus-lockstep | built in |
+| zbus_macros v5.19.0 | MIT | https://github.com/z-galaxy/zbus/ | built in |
+| zbus_names v4.3.5 | MIT | https://github.com/z-galaxy/zbus/ | built in |
+| zbus_xml v5.2.1 | MIT | https://github.com/z-galaxy/zbus/ | built in |
+| zcheapstr v1.4.0 | MIT | https://github.com/z-galaxy/zcheapstr/ | built in |
 | zerocopy v0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | https://github.com/google/zerocopy | built in |
 | zerocopy-derive v0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | https://github.com/google/zerocopy | built in |
 | zerofrom v0.1.8 | Unicode-3.0 | https://github.com/unicode-org/icu4x | built in |
 | zerofrom-derive v0.1.8 | Unicode-3.0 | https://github.com/unicode-org/icu4x | built in |
 | zmij v1.0.23 | MIT | https://github.com/dtolnay/zmij | tests only |
+| zvariant v5.15.1 | MIT | https://github.com/z-galaxy/zbus/ | built in |
+| zvariant_derive v5.15.1 | MIT | https://github.com/z-galaxy/zbus/ | built in |
+| zvariant_utils v4.2.0 | MIT | https://github.com/z-galaxy/zbus/ | built in |
 
 ## Fonts shipped inside IntuiGUI
 
