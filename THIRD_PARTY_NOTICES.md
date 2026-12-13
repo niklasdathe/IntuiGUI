@@ -56,6 +56,7 @@ Windows or macOS).
 | bit-vec v0.9.1 | Apache-2.0 OR MIT | https://github.com/contain-rs/bit-vec | built in |
 | bitflags v1.3.2 | MIT/Apache-2.0 | https://github.com/bitflags/bitflags | built in |
 | bitflags v2.13.2 | MIT OR Apache-2.0 | https://github.com/bitflags/bitflags | built in |
+| block-buffer v0.10.4 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils | built in |
 | block2 v0.5.1 | MIT | https://github.com/madsmtm/objc2 | built in |
 | block2 v0.6.2 | MIT | https://github.com/madsmtm/objc2 | built in |
 | blocking v1.7.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/blocking | built in |
@@ -77,10 +78,13 @@ Windows or macOS).
 | core-foundation-sys v0.8.7 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs | built in |
 | core-graphics v0.23.2 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs | built in |
 | core-graphics-types v0.1.3 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs | built in |
+| cpufeatures v0.2.17 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils | built in |
 | crc32fast v1.5.6 | MIT OR Apache-2.0 | https://github.com/srijs/rust-crc32fast | built in |
 | crossbeam-utils v0.8.23 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam | built in |
 | crunchy v0.2.4 | MIT | https://github.com/eira-fransham/crunchy | built in |
+| crypto-common v0.1.7 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits | built in |
 | cursor-icon v1.2.0 | MIT OR Apache-2.0 OR Zlib | https://github.com/rust-windowing/cursor-icon | built in |
+| digest v0.10.7 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits | built in |
 | dispatch v0.2.0 | MIT | http://github.com/SSheldon/rust-dispatch | built in |
 | dlib v0.5.3 | MIT | https://github.com/elinorbgr/dlib | built in |
 | document-features v0.2.12 | MIT OR Apache-2.0 | https://github.com/slint-ui/document-features | built in |
@@ -120,6 +124,7 @@ Windows or macOS).
 | futures-macro v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | built in |
 | futures-task v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | built in |
 | futures-util v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | built in |
+| generic-array v0.14.7 | MIT | https://github.com/fizyk20/generic-array.git | built in |
 | gethostname v1.1.0 | Apache-2.0 | https://codeberg.org/swsnr/gethostname.rs.git | built in |
 | getrandom v0.4.4 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom | built in |
 | gl_generator v0.14.0 | Apache-2.0 | https://github.com/brendanzab/gl-rs/ | build time |
@@ -135,9 +140,10 @@ Windows or macOS).
 | hex v0.4.3 | MIT OR Apache-2.0 | https://github.com/KokaKiwi/rust-hex | built in |
 | image v0.25.10 | MIT OR Apache-2.0 | https://github.com/image-rs/image | built in |
 | indexmap v2.15.0 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/indexmap | built in |
+| intuicam-job v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-theme v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | itertools v0.15.0 | MIT OR Apache-2.0 | https://github.com/rust-itertools/itertools | built in |
-| itoa v1.0.19 | MIT OR Apache-2.0 | https://github.com/dtolnay/itoa | tests only |
+| itoa v1.0.19 | MIT OR Apache-2.0 | https://github.com/dtolnay/itoa | built in |
 | jni v0.22.4 | MIT OR Apache-2.0 | https://github.com/jni-rs/jni-rs | built in |
 | jni-macros v0.22.4 | MIT OR Apache-2.0 | https://github.com/jni-rs/jni-rs | built in |
 | jni-sys v0.3.1 | MIT OR Apache-2.0 | https://github.com/jni-rs/jni-sys | built in |
@@ -244,9 +250,10 @@ Windows or macOS).
 | serde v1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | built in |
 | serde_core v1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | built in |
 | serde_derive v1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | built in |
-| serde_json v1.0.157 | MIT OR Apache-2.0 | https://github.com/serde-rs/json | tests only |
+| serde_json v1.0.157 | MIT OR Apache-2.0 | https://github.com/serde-rs/json | built in |
 | serde_repr v0.1.21 | MIT OR Apache-2.0 | https://github.com/dtolnay/serde-repr | built in |
 | serde_spanned v1.1.3 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | built in |
+| sha2 v0.10.9 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes | built in |
 | shlex v2.0.1 | MIT OR Apache-2.0 | https://github.com/comex/rust-shlex | build time |
 | signal-hook-registry v1.4.9 | MIT OR Apache-2.0 | https://github.com/vorner/signal-hook | built in |
 | simd-adler32 v0.3.10 | MIT | https://github.com/mcountryman/simd-adler32 | built in |
@@ -280,6 +287,7 @@ Windows or macOS).
 | tracing-attributes v0.1.32 | MIT | https://github.com/tokio-rs/tracing | built in |
 | tracing-core v0.1.37 | MIT | https://github.com/tokio-rs/tracing | built in |
 | type-map v0.5.1 | MIT/Apache-2.0 | https://github.com/kardeiz/type-map | built in |
+| typenum v1.20.1 | MIT OR Apache-2.0 | https://github.com/paholg/typenum | built in |
 | uds_windows v1.2.1 | MIT | https://github.com/haraldh/rust_uds_windows | built in |
 | unicode-general-category v1.1.0 | Apache-2.0 | https://github.com/yeslogic/unicode-general-category | built in |
 | unicode-ident v1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/dtolnay/unicode-ident | built in |
@@ -364,7 +372,7 @@ Windows or macOS).
 | zerocopy-derive v0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | https://github.com/google/zerocopy | built in |
 | zerofrom v0.1.8 | Unicode-3.0 | https://github.com/unicode-org/icu4x | built in |
 | zerofrom-derive v0.1.8 | Unicode-3.0 | https://github.com/unicode-org/icu4x | built in |
-| zmij v1.0.23 | MIT | https://github.com/dtolnay/zmij | tests only |
+| zmij v1.0.23 | MIT | https://github.com/dtolnay/zmij | built in |
 | zvariant v5.15.1 | MIT | https://github.com/z-galaxy/zbus/ | built in |
 | zvariant_derive v5.15.1 | MIT | https://github.com/z-galaxy/zbus/ | built in |
 | zvariant_utils v4.2.0 | MIT | https://github.com/z-galaxy/zbus/ | built in |

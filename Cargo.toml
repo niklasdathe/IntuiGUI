@@ -27,6 +27,8 @@ web-sys = "0.3"
 egui = { version = "0.38", default-features = false }
 # The Intui theme shared with IntuiCAM (IntuiCAM docs/theme.md), pinned like IntuiCAM pins solidcore.
 intuicam-theme = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "54abde90fa31965d8c127e91b27bbbe9d0b78180" }
+# The job hand-off from IntuiCAM (IntuiCAM docs/job-handoff.md): the manifest and its gate.
+intuicam-job = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "582e1dfd7a4444dd2128b64f68263d34889b3e8f" }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland", "accesskit"] }
 egui_kittest = { version = "0.38", features = ["wgpu"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
