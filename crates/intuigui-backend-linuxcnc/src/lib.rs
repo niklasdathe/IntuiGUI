@@ -304,7 +304,8 @@ impl Controller for LinuxCnc {
     fn events(&mut self) -> Result<Vec<Event>, CommandError> {
         let mut out = Vec::new();
         // Each `get error` returns the next queued error, `OK` when none is left
-        // (observed). The loop is bounded so a flood of errors cannot stall a status poll.
+        // (observed). The queue is shared with every other reader, so this sees every
+        // error only while IntuiGUI is the only error reader (decision on issue #18). The loop is bounded so a flood of errors cannot stall a status poll.
         for (sub, as_error) in [
             ("error", true),
             ("operator_display", false),
