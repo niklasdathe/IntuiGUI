@@ -66,7 +66,8 @@ fn jog_moves_as_linuxcnc_reports() {
         c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
     }
     wait_for(&mut c, "on", |s| s.state == MachineState::On);
-    c.command(&Command::HomeAll).unwrap_or_else(|e| panic!("{e}"));
+    c.command(&Command::HomeAll)
+        .unwrap_or_else(|e| panic!("{e}"));
     wait_for(&mut c, "homed", |s| s.homed.iter().all(|(_, h)| *h));
 
     // Increments: -1 mm, then -0.01 mm, each equal to LinuxCNC's own position change.
@@ -85,7 +86,11 @@ fn jog_moves_as_linuxcnc_reports() {
             "jog {step}: linuxcnc.stat moved {}",
             after - before
         );
-        assert!((z(&s) - after).abs() < 1e-6, "backend {} vs stat {after}", z(&s));
+        assert!(
+            (z(&s) - after).abs() < 1e-6,
+            "backend {} vs stat {after}",
+            z(&s)
+        );
     }
 
     // Continuous: 10 (mm/s if the unit is per second) for about 1 s.
