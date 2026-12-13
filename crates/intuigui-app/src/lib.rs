@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod design;
+pub mod log;
 pub mod machine;
 pub mod program;
 

@@ -13,6 +13,7 @@ use intuigui_protocol::{
 };
 
 use crate::design::{self, Role, space, text};
+use crate::log::Kind;
 
 /// How the machine is, in the operator's words.
 #[derive(Debug, Clone, PartialEq)]
@@ -180,7 +181,8 @@ pub fn jog_hold(was: Option<(Axis, f64)>, now: Option<(Axis, f64)>) -> Vec<Comma
 pub struct MachinePage {
     controller: Box<dyn Controller>,
     status: Result<MachineStatus, String>,
-    messages: Vec<(Role, String)>,
+    log: crate::log::Log,
+    started: std::time::Instant,
     jog_step: Option<f64>,
     jog_speed: f64,
     jog_held: Option<(Axis, f64)>,
@@ -198,6 +200,8 @@ pub enum View {
     Machine,
     /// Open and run a program.
     Program,
+    /// Every error and message, newest first.
+    Messages,
 }
 
 impl MachinePage {
@@ -206,7 +210,8 @@ impl MachinePage {
         MachinePage {
             controller,
             status: Err("not read yet".into()),
-            messages: Vec::new(),
+            log: crate::log::Log::default(),
+            started: std::time::Instant::now(),
             jog_step: Some(1.0),
             jog_speed: 5.0,
             jog_held: None,
@@ -238,6 +243,11 @@ impl MachinePage {
         self.controller.as_mut()
     }
 
+    /// Every error and message so far.
+    pub fn log(&self) -> &crate::log::Log {
+        &self.log
+    }
+
     /// Typed commands sent so far, newest first.
     pub fn history(&self) -> &[String] {
         &self.history
@@ -247,15 +257,12 @@ impl MachinePage {
     pub fn poll(&mut self) {
         self.status = self.controller.status().map_err(|e| e.to_string());
         if let Ok(events) = self.controller.events() {
+            let at = self.started.elapsed();
             for e in events {
-                self.messages.push(match e {
-                    Event::Error(m) => (Role::Emergency, m),
-                    Event::Message(m) => (Role::Neutral, m),
-                });
-            }
-            let n = self.messages.len();
-            if n > 3 {
-                self.messages.drain(..n - 3);
+                match e {
+                    Event::Error(m) => self.log.push(at, Kind::Error, m),
+                    Event::Message(m) => self.log.push(at, Kind::Message, m),
+                }
             }
         }
     }
@@ -263,8 +270,11 @@ impl MachinePage {
     fn send_all(&mut self, label: &str, commands: &[Command]) {
         for c in commands {
             if let Err(e) = self.controller.command(c) {
-                self.messages
-                    .push((Role::Abnormal, format!("{label}: {e}")));
+                self.log.push(
+                    self.started.elapsed(),
+                    Kind::Refused,
+                    format!("{label}: {e}"),
+                );
                 break;
             }
         }
@@ -327,7 +337,11 @@ impl MachinePage {
         );
         ui.add_space(space::S);
         ui.horizontal(|ui| {
-            for (v, label) in [(View::Machine, "Machine"), (View::Program, "Program")] {
+            for (v, label) in [
+                (View::Machine, "Machine"),
+                (View::Program, "Program"),
+                (View::Messages, "Messages"),
+            ] {
                 let r =
                     ui.add(
                         Button::new(RichText::new(label).font(text::body()).color(
@@ -348,11 +362,30 @@ impl MachinePage {
                     self.view = v;
                 }
             }
+            let unseen = self.log.unseen_errors();
+            if unseen > 0 && self.view != View::Messages {
+                let s = Role::Emergency.swatch(ui.ctx());
+                Frame::new()
+                    .fill(s.fill)
+                    .inner_margin(space::S)
+                    .corner_radius(4.0)
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(match unseen {
+                                1 => "1 new error".to_string(),
+                                n => format!("{n} new errors"),
+                            })
+                            .color(s.text),
+                        );
+                    });
+            }
         });
         ui.add_space(space::S);
         let allow = allowed(&status);
         let mut out: Vec<(String, Vec<Command>)> = Vec::new();
-        if self.view == View::Program {
+        if self.view == View::Messages {
+            self.log.ui(ui);
+        } else if self.view == View::Program {
             let mode = self.in_mode(OperatingMode::Automatic, Vec::new());
             self.program.ui(ui, &status, mode, &mut out);
         } else {
@@ -413,25 +446,15 @@ impl MachinePage {
                 self.command_panel(&mut cols[2], &allow);
                 cols[2].add_space(space::M);
                 machine_values(&mut cols[2], &status);
-                if !self.messages.is_empty() {
+                if !self.log.entries().is_empty() {
                     let ui = &mut cols[2];
                     ui.add_space(space::L);
                     ui.label(
-                        RichText::new("Messages")
+                        RichText::new("Latest messages")
                             .font(text::small())
                             .color(design::palette(ui.ctx()).ink_muted),
                     );
-                    for (role, m) in self.messages.iter().rev() {
-                        let s = role.swatch(ui.ctx());
-                        Frame::new()
-                            .fill(s.fill)
-                            .inner_margin(space::S)
-                            .corner_radius(4.0)
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                ui.label(RichText::new(m).color(s.text));
-                            });
-                    }
+                    self.log.latest_ui(ui, 3);
                 }
             }
             let bottom = cols

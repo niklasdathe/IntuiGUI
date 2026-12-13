@@ -1,0 +1,5 @@
+; Fault: a G code LinuxCNC does not know.
+G21 G18 G90 G7 G94
+G0 X40 Z5
+G299 X30
+M30

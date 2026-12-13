@@ -110,3 +110,15 @@ Observed on the ModuLathe v2 with `turn.ngc`:
 - After `set abort`, `get program_line` keeps the last line read (13), while
   `stat.motion_line` is 0. During a run and after a program ends by itself they agree.
   The backend reports 0 after an abort until the next run or step (issue #40).
+
+## One error reader (issue #18, `messages_live.rs`)
+
+LinuxCNC keeps one error queue: each `get error` (or Python `error_channel.poll()`) takes
+the next error away from every other reader. IntuiGUI must therefore be the **only**
+reader on a machine: no AXIS or second screen next to it, linuxcnc-grpc only with
+`--error-channel off`, and the test oracles (`tests/oracle/stat.py`) read `stat` only.
+The messages check runs the sim's `runner/run_sim.py` in its own LinuxCNC first, then
+the same programs from IntuiGUI in another, never both at once. With that, every error
+and operator message the runner reports appeared in IntuiGUI's log with the same text,
+for a soft-limit move (3 errors), an unknown G code, `G1` without a feed rate and a
+`(MSG, …)` before `M0`.

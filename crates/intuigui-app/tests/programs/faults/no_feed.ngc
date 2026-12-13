@@ -1,0 +1,5 @@
+; Fault: a feed move before any feed rate is set.
+G21 G18 G90 G7 G94
+G0 X40 Z5
+G1 Z-5
+M30

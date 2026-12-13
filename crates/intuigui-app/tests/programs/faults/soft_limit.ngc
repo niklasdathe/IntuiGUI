@@ -1,0 +1,5 @@
+; Fault: a rapid past the ModuLathe v2 X soft limit (X max 67 mm radius = 134 mm diameter).
+G21 G18 G90 G7 G94
+G0 X40 Z5
+G0 X200
+M30
