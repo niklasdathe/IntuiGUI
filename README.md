@@ -6,19 +6,24 @@ being rewritten from scratch in Rust, on the same 3D viewport, machine twin and 
 reader as [IntuiCAM](https://github.com/niklasdathe/IntuiCAM), and tested against the
 virtual lathes of [linuxcnc-lathe-sim](https://github.com/niklasdathe/linuxcnc-lathe-sim).
 
-![IntuiGUI machine page on LinuxCNC](docs/images/machine-page-linuxcnc.png)
+![IntuiGUI machine page, light](docs/images/machine-page-ready.png)
 
-*The machine page on LinuxCNC 2.10 (the ModuLathe v2 of linuxcnc-lathe-sim), rendered by
-the live test after it pressed the buttons and checked each result against LinuxCNC's own
-status. On top, the machine state in its IEC 60073 colour; left, the tool position (X as a
+![IntuiGUI machine page, dark](docs/images/machine-page-ready-dark.png)
+
+*The machine page in the light and the dark variant of the Intui theme it shares with
+IntuiCAM (pick one at the foot of the page; [design system](docs/design-system.md)),
+rendered by the page test on the mock controller after it pressed the buttons and checked
+each result. On top, the machine state in its IEC 60073 colour; left, the tool position (X as a
 diameter) and jogging laid out as the axes lie on the lathe; middle, the next step,
 spindle, coolant and overrides; right, typed G-code with its history.*
 
-![IntuiGUI program page on LinuxCNC](docs/images/program-page-linuxcnc.png)
+![IntuiGUI program page](docs/images/program-page.png)
 
-*The program page on the same LinuxCNC, paused in `turn.ngc` by the live test: the
-programs of a folder, the program text with the line LinuxCNC reports highlighted, and
-Continue, One line and Stop. State, file and line were checked against `linuxcnc.stat`.*
+*The program page, paused in `turn.ngc` by the page test: the programs of a folder, the
+program text with the line the controller reports highlighted, and Continue, One line and
+Stop. The live test does the same on LinuxCNC and checks state, file and line against
+`linuxcnc.stat` ([render on LinuxCNC](docs/images/program-page-linuxcnc.png), still in the
+earlier look).*
 
 > **Status:** early. The controller interface is done and tested: our own LinuxCNC
 > backend is checked live against LinuxCNC (`linuxcnc.stat`) and linuxcnc-grpc on the

@@ -55,6 +55,7 @@ fn pick_run_pause_step_and_stop_a_program() {
     let mut h = Harness::builder()
         .with_size(egui::vec2(1280.0, 800.0))
         .with_context_setup(design::install)
+        .with_theme(egui::Theme::Light)
         .with_render_cursor(false)
         .build_ui_state(|ui, app: &mut IntuiGui| app.ui(ui), gui);
     h.step();

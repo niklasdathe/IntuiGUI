@@ -23,6 +23,7 @@ fn harness() -> Harness<'static, IntuiGui> {
     Harness::builder()
         .with_size(egui::vec2(1280.0, 800.0))
         .with_context_setup(design::install)
+        .with_theme(egui::Theme::Light)
         .with_render_cursor(false)
         .build_ui_state(
             |ui, app: &mut IntuiGui| app.ui(ui),
@@ -137,6 +138,19 @@ fn start_up_home_and_run_from_the_page() {
     sleep(Duration::from_millis(1000));
     h.step();
     shot(&mut h, "machine-page-ready");
+
+    // The screen choice at the foot of the page switches the shared Intui theme
+    // (IntuiCAM docs/theme.md) to its dark variant and back.
+    press(&mut h, "Dark");
+    assert_eq!(h.ctx.theme(), egui::Theme::Dark);
+    assert_eq!(
+        design::palette(&h.ctx).page,
+        egui::Color32::from_gray(27),
+        "egui 0.38 Visuals::dark() panel fill"
+    );
+    shot(&mut h, "machine-page-ready-dark");
+    press(&mut h, "Light");
+    assert_eq!(h.ctx.theme(), egui::Theme::Light);
     {
         let c = h.state_mut().machine.controller_mut();
         for cmd in [

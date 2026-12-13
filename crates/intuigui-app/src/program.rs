@@ -150,7 +150,7 @@ impl ProgramPage {
                     ui.label(
                         RichText::new(format!("Folder: {name}"))
                             .font(text::small())
-                            .color(design::INK_MUTED),
+                            .color(design::palette(ui.ctx()).ink_muted),
                     );
                 }
                 None => {
@@ -166,14 +166,14 @@ impl ProgramPage {
                         let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("?");
                         let sel = self.selected.as_ref().is_some_and(|(p, _)| p == f);
                         let b = Button::new(RichText::new(name).font(text::body()).color(if sel {
-                            Role::Mandatory.swatch().text
+                            Role::Mandatory.swatch(ui.ctx()).text
                         } else {
-                            design::INK
+                            design::palette(ui.ctx()).ink
                         }))
                         .fill(if sel {
-                            Role::Mandatory.swatch().fill
+                            Role::Mandatory.swatch(ui.ctx()).fill
                         } else {
-                            design::SURFACE
+                            design::palette(ui.ctx()).surface
                         })
                         .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
                         if ui.add(b).clicked() {
@@ -206,7 +206,7 @@ impl ProgramPage {
                     }
                 ))
                 .font(text::small())
-                .color(design::INK_MUTED),
+                .color(design::palette(ui.ctx()).ink_muted),
             );
             ScrollArea::vertical()
                 .id_salt("program-text")
@@ -221,10 +221,14 @@ impl ProgramPage {
                         let n = i + 1;
                         let current = running_this && n == line;
                         let (fill, ink, muted) = if current {
-                            let s = Role::Mandatory.swatch();
+                            let s = Role::Mandatory.swatch(ui.ctx());
                             (s.fill, s.text, s.text)
                         } else {
-                            (egui::Color32::TRANSPARENT, design::INK, design::INK_MUTED)
+                            (
+                                egui::Color32::TRANSPARENT,
+                                design::palette(ui.ctx()).ink,
+                                design::palette(ui.ctx()).ink_muted,
+                            )
                         };
                         let r = Frame::new()
                             .fill(fill)
@@ -269,7 +273,7 @@ impl ProgramPage {
             v
         };
         if let Some(why) = controls.why_not {
-            ui.label(RichText::new(why).color(design::INK_MUTED));
+            ui.label(RichText::new(why).color(design::palette(ui.ctx()).ink_muted));
         }
         if controls.resume {
             if big(ui, "Continue", Role::Mandatory, true).clicked() {
@@ -300,13 +304,13 @@ impl ProgramPage {
         }
         if let Some(e) = &self.error {
             ui.add_space(space::M);
-            ui.label(RichText::new(e).color(Role::Emergency.swatch().fill));
+            ui.label(RichText::new(e).color(Role::Emergency.swatch(ui.ctx()).fill));
         }
     }
 }
 
 fn big(ui: &mut Ui, label: &str, role: Role, enabled: bool) -> egui::Response {
-    let s = role.swatch();
+    let s = role.swatch(ui.ctx());
     let b = Button::new(RichText::new(label).font(text::body()).color(s.text))
         .fill(s.fill)
         .min_size(egui::vec2(ui.available_width(), design::TOUCH_MOTION));
@@ -315,8 +319,8 @@ fn big(ui: &mut Ui, label: &str, role: Role, enabled: bool) -> egui::Response {
 
 fn card(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
     Frame::new()
-        .fill(design::SURFACE)
-        .stroke(egui::Stroke::new(1.0, design::LINE))
+        .fill(design::palette(ui.ctx()).surface)
+        .stroke(egui::Stroke::new(1.0, design::palette(ui.ctx()).line))
         .inner_margin(space::M)
         .corner_radius(6.0)
         .show(ui, |ui| {
@@ -324,7 +328,7 @@ fn card(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
             ui.label(
                 RichText::new(title)
                     .font(text::small())
-                    .color(design::INK_MUTED),
+                    .color(design::palette(ui.ctx()).ink_muted),
             );
             body(ui);
         });

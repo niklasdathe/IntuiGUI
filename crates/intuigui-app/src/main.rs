@@ -54,8 +54,7 @@ fn main() -> Result<(), String> {
         "IntuiGUI",
         options,
         Box::new(|cc| {
-            intuigui_app::design::install(&cc.egui_ctx);
-            let mut gui = IntuiGui::new(controller);
+            let mut gui = IntuiGui::with_theme_file(controller, &cc.egui_ctx);
             gui.machine.set_program_dir(program_dir());
             Ok(Box::new(App(gui)))
         }),
