@@ -120,6 +120,8 @@ pub struct MockLathe {
     mist: bool,
     program: Option<(String, Vec<Move>)>,
     program_line: u32,
+    /// Single block: hold after the move in progress ends.
+    stepping: bool,
     events: Vec<Event>,
 }
 
@@ -172,6 +174,7 @@ impl MockLathe {
             mist: false,
             program: None,
             program_line: 0,
+            stepping: false,
             events: Vec::new(),
         }
     }
@@ -253,6 +256,14 @@ impl MockLathe {
                 self.position = m.target;
                 self.queue.remove(0);
                 dt -= need;
+                if self.stepping {
+                    self.stepping = false;
+                    self.velocity = 0.0;
+                    if !self.queue.is_empty() {
+                        self.program_state = ProgramState::Paused;
+                    }
+                    break;
+                }
             } else {
                 let f = dt * v / dist;
                 for (p, t) in self.position.iter_mut().zip(&m.target) {
@@ -619,8 +630,23 @@ impl Controller for MockLathe {
                     self.program_state = ProgramState::Running;
                 }
             }
-            Command::Step => return Err(CommandError::Unsupported),
+            Command::Step => match self.program_state {
+                ProgramState::Paused => {
+                    self.stepping = true;
+                    self.program_state = ProgramState::Running;
+                }
+                // From idle, LinuxCNC starts the program held before its first line
+                // (observed on the sim: paused, motion line 0); the next step runs one.
+                ProgramState::Idle => {
+                    self.command(&Command::Run { from_line: None })?;
+                    self.program_state = ProgramState::Paused;
+                    self.program_line = 0;
+                }
+                // Running: finish the move in progress, then hold.
+                ProgramState::Running => self.stepping = true,
+            },
             Command::Abort => {
+                self.stepping = false;
                 self.queue.clear();
                 self.program_state = ProgramState::Idle;
                 self.velocity = 0.0;
@@ -716,6 +742,54 @@ mod tests {
         let st = s.snapshot();
         assert_eq!(st.spindles[0].direction, SpindleDirection::Stopped);
         assert!(!st.flood);
+    }
+
+    // Reference: LinuxCNC on the sim (docs/bridge/linuxcnc-observed.md, "Resume, single
+    // block ..."): a step from idle holds before the first line (paused, line 0). The
+    // later steps are the model's own (one move per step; LinuxCNC steps every block,
+    // comments included, and reads running between them, issue #39): regression test.
+    #[test]
+    fn single_step_holds_before_the_first_line_then_runs_one_move() {
+        let mut s = MockLathe::with_manual_clock(MockConfig::modulathe_v2());
+        for c in [
+            Command::ResetEmergencyStop,
+            Command::PowerOn,
+            Command::HomeAll,
+        ] {
+            assert_eq!(s.command(&c), Ok(()));
+        }
+        s.advance(Duration::from_secs(1));
+        let program = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../intuigui-controller/tests/reference/conformance/turn.ngc"
+        );
+        for c in [
+            Command::SetMode(OperatingMode::Automatic),
+            Command::OpenProgram(program.into()),
+            Command::Step,
+        ] {
+            assert_eq!(s.command(&c), Ok(()));
+        }
+        s.advance(Duration::from_secs(5));
+        let st = s.snapshot();
+        assert_eq!(
+            (st.program_state, st.program_line),
+            (ProgramState::Paused, 0)
+        );
+        assert_eq!(s.command(&Command::Step), Ok(()));
+        s.advance(Duration::from_secs(30));
+        let st = s.snapshot();
+        assert_eq!(
+            (st.program_state, st.program_line),
+            (ProgramState::Paused, 4)
+        );
+        assert_eq!(s.command(&Command::Step), Ok(()));
+        s.advance(Duration::from_secs(30));
+        let st = s.snapshot();
+        assert_eq!(
+            (st.program_state, st.program_line),
+            (ProgramState::Paused, 5)
+        );
     }
 
     // No outside reference: the model's own jog timing (LinuxCNC's is checked in the

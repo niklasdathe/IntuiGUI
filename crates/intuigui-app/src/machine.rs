@@ -181,6 +181,17 @@ pub struct MachinePage {
     rpm: String,
     command: String,
     history: Vec<String>,
+    view: View,
+    program: crate::program::ProgramPage,
+}
+
+/// The page shown below the state banner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    /// Position, jog, spindle, typed commands.
+    Machine,
+    /// Open and run a program.
+    Program,
 }
 
 impl MachinePage {
@@ -196,7 +207,19 @@ impl MachinePage {
             rpm: "800".into(),
             command: String::new(),
             history: Vec::new(),
+            view: View::Machine,
+            program: crate::program::ProgramPage::new(None),
         }
+    }
+
+    /// Where the program page lists programs from.
+    pub fn set_program_dir(&mut self, dir: std::path::PathBuf) {
+        self.program = crate::program::ProgramPage::new(Some(dir));
+    }
+
+    /// The page shown.
+    pub fn view(&self) -> View {
+        self.view
     }
 
     /// The last status read.
@@ -296,96 +319,124 @@ impl MachinePage {
             &headline(&status),
             &format!("{} · {caps}", mode_words(status.mode)),
         );
-        ui.add_space(space::M);
+        ui.add_space(space::S);
+        ui.horizontal(|ui| {
+            for (v, label) in [(View::Machine, "Machine"), (View::Program, "Program")] {
+                let r =
+                    ui.add(
+                        Button::new(RichText::new(label).font(text::body()).color(
+                            if self.view == v {
+                                Role::Mandatory.swatch(ui.ctx()).text
+                            } else {
+                                design::palette(ui.ctx()).ink
+                            },
+                        ))
+                        .fill(if self.view == v {
+                            Role::Mandatory.swatch(ui.ctx()).fill
+                        } else {
+                            design::palette(ui.ctx()).surface
+                        })
+                        .min_size(egui::vec2(160.0, design::TOUCH_MIN)),
+                    );
+                if r.clicked() {
+                    self.view = v;
+                }
+            }
+        });
+        ui.add_space(space::S);
         let allow = allowed(&status);
         let mut out: Vec<(String, Vec<Command>)> = Vec::new();
-
-        let gap = space::M;
-        let total = ui.available_width() - 2.0 * gap;
-        let widths = [total * 0.36, total * 0.32, total * 0.32];
-        let height = ui.available_height();
-        let mut cols: Vec<Ui> = Vec::new();
-        let top = ui.cursor().min;
-        let mut x = top.x;
-        for (i, w) in widths.iter().enumerate() {
-            let rect = egui::Rect::from_min_size(egui::pos2(x, top.y), egui::vec2(*w, height));
-            cols.push(
-                ui.new_child(
-                    egui::UiBuilder::new()
-                        .id_salt(("column", i))
-                        .max_rect(rect)
-                        .layout(Layout::top_down(Align::Min)),
-                ),
-            );
-            x += w + gap;
-        }
-        {
-            // Left: where the tool is, and moving it.
-            positions(&mut cols[0], &status);
-            cols[0].add_space(space::M);
-            let held = self.jog_panel(&mut cols[0], &allow, &mut out);
-            let hold = jog_hold(self.jog_held, held);
-            if !hold.is_empty() {
-                let mut cmds = Vec::new();
-                if held.is_some() && self.jog_held.is_none() {
-                    cmds = self.in_mode(OperatingMode::Manual, Vec::new());
-                }
-                cmds.extend(hold);
-                out.push(("Jog".into(), cmds));
-            }
-            self.jog_held = held;
-
-            // Middle: the next step, the spindle, coolant and overrides.
-            let ui = &mut cols[1];
-            if let Some(a) = next_step(&status) {
-                if motion_button(ui, a.label, Role::Mandatory).clicked() {
-                    out.push((a.label.into(), a.commands));
-                }
-                ui.add_space(space::S);
-            }
-            for a in other_actions(&status) {
-                if plain_button(ui, a.label, true).clicked() {
-                    out.push((a.label.into(), a.commands));
-                }
-            }
-            ui.add_space(space::M);
-            self.spindle_panel(ui, &status, &allow, &mut out);
-            ui.add_space(space::M);
-            overrides(ui, &status, &mut out);
-
-            // Right: typed commands and messages.
-            self.command_panel(&mut cols[2], &allow);
-            cols[2].add_space(space::M);
-            machine_values(&mut cols[2], &status);
-            if !self.messages.is_empty() {
-                let ui = &mut cols[2];
-                ui.add_space(space::L);
-                ui.label(
-                    RichText::new("Messages")
-                        .font(text::small())
-                        .color(design::palette(ui.ctx()).ink_muted),
+        if self.view == View::Program {
+            let mode = self.in_mode(OperatingMode::Automatic, Vec::new());
+            self.program.ui(ui, &status, mode, &mut out);
+        } else {
+            let gap = space::M;
+            let total = ui.available_width() - 2.0 * gap;
+            let widths = [total * 0.36, total * 0.32, total * 0.32];
+            let height = ui.available_height();
+            let mut cols: Vec<Ui> = Vec::new();
+            let top = ui.cursor().min;
+            let mut x = top.x;
+            for (i, w) in widths.iter().enumerate() {
+                let rect = egui::Rect::from_min_size(egui::pos2(x, top.y), egui::vec2(*w, height));
+                cols.push(
+                    ui.new_child(
+                        egui::UiBuilder::new()
+                            .id_salt(("column", i))
+                            .max_rect(rect)
+                            .layout(Layout::top_down(Align::Min)),
+                    ),
                 );
-                for (role, m) in self.messages.iter().rev() {
-                    let s = role.swatch(ui.ctx());
-                    Frame::new()
-                        .fill(s.fill)
-                        .inner_margin(space::S)
-                        .corner_radius(4.0)
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.label(RichText::new(m).color(s.text));
-                        });
+                x += w + gap;
+            }
+            {
+                // Left: where the tool is, and moving it.
+                positions(&mut cols[0], &status);
+                cols[0].add_space(space::M);
+                let held = self.jog_panel(&mut cols[0], &allow, &mut out);
+                let hold = jog_hold(self.jog_held, held);
+                if !hold.is_empty() {
+                    let mut cmds = Vec::new();
+                    if held.is_some() && self.jog_held.is_none() {
+                        cmds = self.in_mode(OperatingMode::Manual, Vec::new());
+                    }
+                    cmds.extend(hold);
+                    out.push(("Jog".into(), cmds));
+                }
+                self.jog_held = held;
+
+                // Middle: the next step, the spindle, coolant and overrides.
+                let ui = &mut cols[1];
+                if let Some(a) = next_step(&status) {
+                    if motion_button(ui, a.label, Role::Mandatory).clicked() {
+                        out.push((a.label.into(), a.commands));
+                    }
+                    ui.add_space(space::S);
+                }
+                for a in other_actions(&status) {
+                    if plain_button(ui, a.label, true).clicked() {
+                        out.push((a.label.into(), a.commands));
+                    }
+                }
+                ui.add_space(space::M);
+                self.spindle_panel(ui, &status, &allow, &mut out);
+                ui.add_space(space::M);
+                overrides(ui, &status, &mut out);
+
+                // Right: typed commands and messages.
+                self.command_panel(&mut cols[2], &allow);
+                cols[2].add_space(space::M);
+                machine_values(&mut cols[2], &status);
+                if !self.messages.is_empty() {
+                    let ui = &mut cols[2];
+                    ui.add_space(space::L);
+                    ui.label(
+                        RichText::new("Messages")
+                            .font(text::small())
+                            .color(design::palette(ui.ctx()).ink_muted),
+                    );
+                    for (role, m) in self.messages.iter().rev() {
+                        let s = role.swatch(ui.ctx());
+                        Frame::new()
+                            .fill(s.fill)
+                            .inner_margin(space::S)
+                            .corner_radius(4.0)
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.label(RichText::new(m).color(s.text));
+                            });
+                    }
                 }
             }
+            let bottom = cols
+                .iter()
+                .map(|c| c.min_rect().bottom())
+                .fold(top.y, f32::max);
+            ui.allocate_rect(
+                egui::Rect::from_min_max(top, egui::pos2(top.x + ui.available_width(), bottom)),
+                egui::Sense::hover(),
+            );
         }
-        let bottom = cols
-            .iter()
-            .map(|c| c.min_rect().bottom())
-            .fold(top.y, f32::max);
-        ui.allocate_rect(
-            egui::Rect::from_min_max(top, egui::pos2(top.x + ui.available_width(), bottom)),
-            egui::Sense::hover(),
-        );
         for (label, cmds) in out {
             self.send_all(&label, &cmds);
         }
@@ -672,11 +723,10 @@ fn banner(ui: &mut Ui, h: &Headline, right: &str) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(h.title).font(text::title()).color(s.text));
-                    ui.label(RichText::new(h.detail).color(s.text));
-                });
-                ui.with_layout(Layout::right_to_left(Align::TOP), |ui| {
+                ui.label(RichText::new(h.title).font(text::title()).color(s.text));
+                ui.add_space(space::M);
+                ui.label(RichText::new(h.detail).color(s.text));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(RichText::new(right).font(text::small()).color(s.text));
                 });
             });

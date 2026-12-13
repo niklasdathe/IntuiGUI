@@ -19,8 +19,8 @@ use std::path::PathBuf;
 
 use intuigui_controller::Controller;
 use intuigui_protocol::{
-    Axis, Capabilities, Command, CommandError, Event, IoValue, MachineStatus, SpindleDirection,
-    SpindleStatus, ToolChanger,
+    Axis, Capabilities, Command, CommandError, Event, IoValue, MachineStatus, ProgramState,
+    SpindleDirection, SpindleStatus, ToolChanger,
 };
 
 use hal::HalCmd;
@@ -35,6 +35,9 @@ pub struct LinuxCncConfig {
     pub linuxcnc_bin: Option<PathBuf>,
 }
 
+/// How long `set resume` waits for LinuxCNC before `linuxcncrsh` answers.
+const RESUME_WAIT: std::time::Duration = std::time::Duration::from_millis(200);
+
 /// HAL pins read for every status snapshot (names from the `motion(9)` man page).
 const STATUS_PINS: [&str; 4] = [
     "motion.current-vel",
@@ -46,6 +49,8 @@ const STATUS_PINS: [&str; 4] = [
 /// A LinuxCNC machine, reached through `linuxcncrsh` and `halcmd`.
 pub struct LinuxCnc {
     rsh: Rsh,
+    /// The last program command was `Abort` (see [`LinuxCnc::status`], issue #40).
+    aborted: bool,
     hal: HalCmd,
     capabilities: Capabilities,
     /// Axis driven by each joint, in joint order (identity kinematics, see
@@ -90,6 +95,7 @@ impl LinuxCnc {
             .unwrap_or(1);
         let mut me = LinuxCnc {
             rsh,
+            aborted: false,
             hal,
             capabilities: Capabilities {
                 controller: "LinuxCNC (linuxcncrsh)".into(),
@@ -154,6 +160,26 @@ impl LinuxCnc {
             .ok_or(CommandError::Unsupported)
     }
 
+    /// `set resume` wants `wait_mode done` (`linuxcncrsh(1)`, `set resume`); in
+    /// `wait_mode received` it is refused (warning + `NAK`, nothing resumes), and in
+    /// `wait_mode done` it only answers when the program ends, stalling the session
+    /// (both observed, `docs/bridge/linuxcnc-observed.md`). So it is sent in `wait_mode
+    /// done` with a short `set timeout` (`linuxcncrsh(1)`), then both are put back.
+    fn resume(&mut self) -> Result<(), CommandError> {
+        self.set(&format!("timeout {}", RESUME_WAIT.as_secs_f64()))?;
+        self.set("wait_mode done")?;
+        let r = match self.set("resume") {
+            // With the short timeout an accepted resume answers "timed out" (observed).
+            Err(CommandError::Refused(e)) if e.ends_with("timed out") => Ok(()),
+            r => r,
+        };
+        let back = self
+            .set("wait_mode received")
+            .and_then(|()| self.set("timeout 0"));
+        r?;
+        back
+    }
+
     fn set(&mut self, sub: &str) -> Result<(), CommandError> {
         self.rsh.set(sub).map_err(rsh_err)
     }
@@ -206,7 +232,13 @@ impl Controller for LinuxCnc {
         let mist = self.flag("mist")?;
         let tool = self.number("tool", 0)? as u32;
         let program = self.rsh.get_text("program").map_err(rsh_err)?;
-        let program_line = self.number("program_line", 0)? as u32;
+        // After `set abort`, `get program_line` keeps the last line read while
+        // `linuxcnc.stat.motion_line` is 0 (observed, issue #40): no line is executing.
+        let program_line = if self.aborted && program_state == ProgramState::Idle {
+            0
+        } else {
+            self.number("program_line", 0)? as u32
+        };
         let active_codes = self.values("program_codes")?;
 
         let pins = self.hal.getp(&STATUS_PINS).map_err(io_err)?;
@@ -275,14 +307,23 @@ impl Controller for LinuxCnc {
             }
             Command::ManualDataInput(block) => self.set(&format!("mdi {block}")),
             Command::OpenProgram(path) => self.set(&format!("open {path}")),
-            Command::Run { from_line } => match from_line {
-                Some(l) => self.set(&format!("run {l}")),
-                None => self.set("run"),
-            },
+            Command::Run { from_line } => {
+                self.aborted = false;
+                match from_line {
+                    Some(l) => self.set(&format!("run {l}")),
+                    None => self.set("run"),
+                }
+            }
             Command::Pause => self.set("pause"),
-            Command::Resume => self.set("resume"),
-            Command::Step => self.set("step"),
-            Command::Abort => self.set("abort"),
+            Command::Resume => self.resume(),
+            Command::Step => {
+                self.aborted = false;
+                self.set("step")
+            }
+            Command::Abort => {
+                self.aborted = true;
+                self.set("abort")
+            }
             Command::SetFeedOverride(p) => self.set(&format!("feed_override {p}")),
             Command::SetRapidOverride(_) => Err(CommandError::Unsupported),
             Command::SetSpindleOverride { spindle, percent } => {
@@ -304,7 +345,8 @@ impl Controller for LinuxCnc {
     fn events(&mut self) -> Result<Vec<Event>, CommandError> {
         let mut out = Vec::new();
         // Each `get error` returns the next queued error, `OK` when none is left
-        // (observed). The loop is bounded so a flood of errors cannot stall a status poll.
+        // (observed). The queue is shared with every other reader, so this sees every
+        // error only while IntuiGUI is the only error reader (decision on issue #18). The loop is bounded so a flood of errors cannot stall a status poll.
         for (sub, as_error) in [
             ("error", true),
             ("operator_display", false),

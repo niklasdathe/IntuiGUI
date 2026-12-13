@@ -2,6 +2,8 @@
 //!
 //! `intuigui` runs on the mock controller (a stand-in for demos); `intuigui --linuxcnc`
 //! connects to a running LinuxCNC through `linuxcncrsh` on 127.0.0.1:5007 and `halcmd`.
+//! `--programs DIR` lists the programs of `DIR` on the program page (default: the
+//! current folder).
 
 use std::time::Duration;
 
@@ -31,6 +33,15 @@ fn controller() -> Result<Box<dyn Controller>, String> {
     }
 }
 
+fn program_dir() -> std::path::PathBuf {
+    let args: Vec<String> = std::env::args().collect();
+    args.iter()
+        .position(|a| a == "--programs")
+        .and_then(|i| args.get(i + 1))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+}
+
 fn main() -> Result<(), String> {
     let controller = controller()?;
     let options = eframe::NativeOptions {
@@ -43,10 +54,9 @@ fn main() -> Result<(), String> {
         "IntuiGUI",
         options,
         Box::new(|cc| {
-            Ok(Box::new(App(IntuiGui::with_theme_file(
-                controller,
-                &cc.egui_ctx,
-            ))))
+            let mut gui = IntuiGui::with_theme_file(controller, &cc.egui_ctx);
+            gui.machine.set_program_dir(program_dir());
+            Ok(Box::new(App(gui)))
         }),
     )
     .map_err(|e| e.to_string())

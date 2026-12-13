@@ -4,6 +4,7 @@
 
 pub mod design;
 pub mod machine;
+pub mod program;
 
 use intuigui_controller::Controller;
 
