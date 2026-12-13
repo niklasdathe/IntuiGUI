@@ -104,8 +104,9 @@ fn start_up_home_and_run_from_the_page() {
     press(&mut h, "Run command");
     sleep(Duration::from_millis(800));
     h.step();
+    // X10 is a diameter (the sim starts in G7), so machine X, a radius, is 5.
     let s = state(&mut h);
-    assert!((s.machine_position[0].1 - 10.0).abs() < 1e-9, "{s:?}");
+    assert!((s.machine_position[0].1 - 5.0).abs() < 1e-9, "{s:?}");
     assert_eq!(h.state().machine.history(), ["G0 X10 Z5".to_string()]);
     {
         let c = h.state_mut().machine.controller_mut();
@@ -117,7 +118,7 @@ fn start_up_home_and_run_from_the_page() {
     press(&mut h, "G0 X10 Z5");
     sleep(Duration::from_millis(300));
     h.step();
-    assert!((state(&mut h).machine_position[0].1 - 10.0).abs() < 1e-9);
+    assert!((state(&mut h).machine_position[0].1 - 5.0).abs() < 1e-9);
     press(&mut h, "Stop");
     press(&mut h, "Coolant off");
 
