@@ -23,6 +23,7 @@ egui.workspace = true
 intuicam-theme.workspace = true
 intuicam-view.workspace = true
 intuicam-project.workspace = true
+intuicam-nc.workspace = true
 eframe.workspace = true
 web-time.workspace = true
 

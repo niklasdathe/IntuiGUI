@@ -39,7 +39,8 @@ fn a_project_shows_its_part_and_posts_what_intuicam_posts() {
     h.step();
     press(&mut h, "Program");
     press(&mut h, "collar_shaft.intuicam");
-    h.get_by_label("Part");
+    h.get_by_label("Plan");
+    h.get_by_label("collar_shaft.ngc  ·  177 lines");
     if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
         h.step();
         let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
@@ -57,6 +58,13 @@ fn a_project_shows_its_part_and_posts_what_intuicam_posts() {
         "IntuiGUI posted a different program than IntuiCAM"
     );
 
-    press(&mut h, "Program text");
-    h.get_by_label("collar_shaft.ngc  ·  177 lines");
+    press(&mut h, "Toolpath");
+    if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
+        h.step();
+        let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
+        img.save(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/images/project-toolpath.png"),
+        )
+        .unwrap_or_else(|e| panic!("save: {e}"));
+    }
 }

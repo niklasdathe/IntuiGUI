@@ -1639,6 +1639,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "image",
+ "intuicam-nc",
  "intuicam-project",
  "intuicam-theme",
  "intuicam-view",

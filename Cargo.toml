@@ -29,6 +29,7 @@ egui = { version = "0.38", default-features = false }
 intuicam-theme = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "b2cc0250324283c9483fb434332bd992fc0587ad" }
 intuicam-view = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "b2cc0250324283c9483fb434332bd992fc0587ad" }
 intuicam-project = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "b2cc0250324283c9483fb434332bd992fc0587ad" }
+intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "b2cc0250324283c9483fb434332bd992fc0587ad" }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland", "accesskit"] }
 egui_kittest = { version = "0.38", features = ["wgpu"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
