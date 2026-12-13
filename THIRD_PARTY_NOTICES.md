@@ -34,6 +34,7 @@ Windows or macOS).
 | android-activity v0.6.1 | MIT OR Apache-2.0 | https://github.com/rust-mobile/android-activity | built in |
 | android-properties v0.2.2 | MIT | https://github.com/miklelappo/android-properties | built in |
 | android_system_properties v0.1.7 | MIT OR Apache-2.0 | https://github.com/nical/android_system_properties | built in |
+| approx v0.5.1 | Apache-2.0 | https://github.com/brendanzab/approx | built in |
 | arrayvec v0.7.9 | MIT OR Apache-2.0 | https://github.com/bluss/arrayvec | built in |
 | as-raw-xcb-connection v1.0.1 | MIT OR Apache-2.0 | https://github.com/psychon/as-raw-xcb-connection | built in |
 | ash v0.38.0+1.3.281 | MIT OR Apache-2.0 | https://github.com/ash-rs/ash | built in |
@@ -63,6 +64,7 @@ Windows or macOS).
 | bumpalo v3.20.4 | MIT OR Apache-2.0 | https://github.com/fitzgen/bumpalo | built in |
 | bytemuck v1.25.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/Lokathor/bytemuck | built in |
 | bytemuck_derive v1.12.1 | Zlib OR Apache-2.0 OR MIT | https://github.com/Lokathor/bytemuck | built in |
+| byteorder v1.5.1 | Unlicense OR MIT | https://github.com/BurntSushi/byteorder | built in |
 | byteorder-lite v0.1.0 | Unlicense OR MIT | https://github.com/image-rs/byteorder-lite | built in |
 | bytes v1.12.2 | MIT | https://github.com/tokio-rs/bytes | built in |
 | calloop v0.13.0 | MIT | https://github.com/Smithay/calloop | built in |
@@ -90,6 +92,7 @@ Windows or macOS).
 | document-features v0.2.12 | MIT OR Apache-2.0 | https://github.com/slint-ui/document-features | built in |
 | downcast-rs v1.2.1 | MIT/Apache-2.0 | https://github.com/marcianx/downcast-rs | built in |
 | dpi v0.1.2 | Apache-2.0 AND MIT | https://github.com/rust-windowing/winit | built in |
+| earcut v0.4.12 | MIT OR Apache-2.0 | https://github.com/georust/earcut | built in |
 | ecolor v0.38.0 | MIT OR Apache-2.0 | https://github.com/emilk/egui | built in |
 | eframe v0.38.0 | MIT OR Apache-2.0 | https://github.com/emilk/egui/tree/main/crates/eframe | built in |
 | egui v0.38.0 | MIT OR Apache-2.0 | https://github.com/emilk/egui | built in |
@@ -113,6 +116,7 @@ Windows or macOS).
 | fearless_simd_macros v0.1.0 | Apache-2.0 OR MIT | https://github.com/linebender/fearless_simd | built in |
 | find-msvc-tools v0.1.18 | MIT OR Apache-2.0 | https://github.com/rust-lang/cc-rs | build time |
 | flate2 v1.1.11 | MIT OR Apache-2.0 | https://github.com/rust-lang/flate2-rs | built in |
+| float_next_after v2.0.0 | MIT | https://gitlab.com/bronsonbdevost/next_afterf | built in |
 | foldhash v0.2.0 | Zlib | https://github.com/orlp/foldhash | built in |
 | font-types v0.12.7 | MIT OR Apache-2.0 | https://github.com/googlefonts/fontations | built in |
 | foreign-types v0.5.0 | MIT/Apache-2.0 | https://github.com/sfackler/foreign-types | built in |
@@ -125,23 +129,42 @@ Windows or macOS).
 | futures-task v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | built in |
 | futures-util v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | built in |
 | generic-array v0.14.7 | MIT | https://github.com/fizyk20/generic-array.git | built in |
+| geo v0.34.0 | MIT OR Apache-2.0 | https://github.com/georust/geo | built in |
+| geo-types v0.7.21 | MIT OR Apache-2.0 | https://github.com/georust/geo | built in |
+| geographiclib-rs v0.2.7 | MIT | https://github.com/georust/geographiclib-rs | built in |
 | gethostname v1.1.0 | Apache-2.0 | https://codeberg.org/swsnr/gethostname.rs.git | built in |
 | getrandom v0.4.4 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom | built in |
 | gl_generator v0.14.0 | Apache-2.0 | https://github.com/brendanzab/gl-rs/ | build time |
+| glam v0.34.3 | MIT OR Apache-2.0 | https://github.com/bitshifter/glam-rs | built in |
 | glow v0.17.0 | MIT OR Apache-2.0 OR Zlib | https://github.com/grovesNL/glow | built in |
 | glutin_wgl_sys v0.6.1 | Apache-2.0 | https://github.com/rust-windowing/glutin | built in |
 | gpu-allocator v0.28.0 | MIT OR Apache-2.0 | https://github.com/Traverse-Research/gpu-allocator | built in |
 | guillotiere v0.7.0 | MIT/Apache-2.0 | https://github.com/nical/guillotiere | built in |
 | half v2.7.1 | MIT OR Apache-2.0 | https://github.com/VoidStarKat/half-rs | built in |
 | harfrust v0.15.0 | MIT | https://github.com/harfbuzz/harfrust | built in |
+| hash32 v0.3.1 | MIT OR Apache-2.0 | https://github.com/japaric/hash32 | built in |
 | hashbrown v0.16.1 | MIT OR Apache-2.0 | https://github.com/rust-lang/hashbrown | built in |
 | hashbrown v0.17.2 | MIT OR Apache-2.0 | https://github.com/rust-lang/hashbrown | built in |
+| heapless v0.9.3 | MIT OR Apache-2.0 | https://github.com/rust-embedded/heapless | built in |
 | hermit-abi v0.5.3 | MIT OR Apache-2.0 | https://github.com/hermit-os/hermit-rs | built in |
 | hex v0.4.3 | MIT OR Apache-2.0 | https://github.com/KokaKiwi/rust-hex | built in |
+| i_float v5.0.0 | MIT | https://github.com/iShape-Rust/iFloat | built in |
+| i_key_sort v0.12.0 | MIT | https://github.com/iShape-Rust/iKeySort | built in |
+| i_overlay v9.3.0 | MIT OR Apache-2.0 | https://github.com/iShape-Rust/iOverlay | built in |
+| i_shape v5.0.0 | MIT | https://github.com/iShape-Rust/i_shape | built in |
+| i_tree v0.20.0 | MIT | https://github.com/iShape-Rust/iTree | built in |
 | image v0.25.10 | MIT OR Apache-2.0 | https://github.com/image-rs/image | built in |
 | indexmap v2.15.0 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/indexmap | built in |
+| intuicam-analysis v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
+| intuicam-cam v0.1.0 | LicenseRef-Proprietary |  | built in |
+| intuicam-geom v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-job v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
+| intuicam-nc v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
+| intuicam-post v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
+| intuicam-project v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-theme v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
+| intuicam-tooling v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
+| intuicam-view v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | itertools v0.15.0 | MIT OR Apache-2.0 | https://github.com/rust-itertools/itertools | built in |
 | itoa v1.0.19 | MIT OR Apache-2.0 | https://github.com/dtolnay/itoa | built in |
 | jni v0.22.4 | MIT OR Apache-2.0 | https://github.com/jni-rs/jni-rs | built in |
@@ -196,7 +219,8 @@ Windows or macOS).
 | objc2-ui-kit v0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 | built in |
 | once_cell v1.21.4 | MIT OR Apache-2.0 | https://github.com/matklad/once_cell | built in |
 | orbclient v0.3.55 | MIT | https://gitlab.redox-os.org/redox-os/orbclient | built in |
-| ordered-float v5.4.0 | MIT | https://github.com/reem/rust-ordered-float | built in |
+| ordered-float v4.6.0 | MIT | https://github.com/reem/rust-ordered-float | built in |
+| ordered-float v5.5.1 | MIT | https://github.com/reem/rust-ordered-float | built in |
 | ordered-stream v0.2.0 | MIT OR Apache-2.0 | https://github.com/danieldg/ordered-stream | built in |
 | parking v2.2.1 | Apache-2.0 OR MIT | https://github.com/smol-rs/parking | built in |
 | parking_lot v0.12.5 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot | built in |
@@ -227,6 +251,9 @@ Windows or macOS).
 | quick-xml v0.41.0 | MIT | https://github.com/tafia/quick-xml | built in |
 | quote v1.0.47 | MIT OR Apache-2.0 | https://github.com/dtolnay/quote | built in |
 | r-efi v7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | https://github.com/r-efi/r-efi | built in |
+| rand v0.10.5 | MIT OR Apache-2.0 | https://github.com/rust-random/rand | built in |
+| rand_core v0.10.1 | MIT OR Apache-2.0 | https://github.com/rust-random/rand_core | built in |
+| rand_pcg v0.10.3 | MIT OR Apache-2.0 | https://github.com/rust-random/rngs | built in |
 | range-alloc v0.1.5 | MIT OR Apache-2.0 | https://github.com/gfx-rs/range-alloc | built in |
 | raw-window-handle v0.6.2 | MIT OR Apache-2.0 OR Zlib | https://github.com/rust-windowing/raw-window-handle | built in |
 | raw-window-metal v1.1.0 | MIT OR Apache-2.0 | https://github.com/rust-windowing/raw-window-metal | built in |
@@ -235,6 +262,8 @@ Windows or macOS).
 | redox_syscall v0.5.18 | MIT | https://gitlab.redox-os.org/redox-os/syscall | built in |
 | redox_syscall v0.9.5 | MIT | https://gitlab.redox-os.org/redox-os/kernel | built in |
 | renderdoc-sys v1.1.0 | MIT OR Apache-2.0 | https://github.com/ebkalderon/renderdoc-rs | built in |
+| robust v1.2.0 | MIT OR Apache-2.0 | https://github.com/georust/robust | built in |
+| rstar v0.14.0 | MIT OR Apache-2.0 | https://github.com/georust/rstar | built in |
 | rustc-hash v1.1.0 | Apache-2.0/MIT | https://github.com/rust-lang-nursery/rustc-hash | built in |
 | rustc-hash v2.1.4 | Apache-2.0 OR MIT | https://github.com/rust-lang/rustc-hash | built in |
 | rustc_version v0.4.1 | MIT OR Apache-2.0 | https://github.com/djc/rustc-version-rs | build time |
@@ -255,6 +284,7 @@ Windows or macOS).
 | serde_spanned v1.1.3 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml | built in |
 | sha2 v0.10.9 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes | built in |
 | shlex v2.0.1 | MIT OR Apache-2.0 | https://github.com/comex/rust-shlex | build time |
+| sif-itree v0.4.1 | MIT OR Apache-2.0 | https://codeberg.org/adamreichold/sif-itree | built in |
 | signal-hook-registry v1.4.9 | MIT OR Apache-2.0 | https://github.com/vorner/signal-hook | built in |
 | simd-adler32 v0.3.10 | MIT | https://github.com/mcountryman/simd-adler32 | built in |
 | simd_cesu8 v1.2.1 | Apache-2.0 OR MIT | https://github.com/seancroach/simd_cesu8 | built in |

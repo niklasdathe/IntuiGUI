@@ -141,8 +141,11 @@ pub fn run(c: &mut dyn Controller, sc: &Scenario) -> Result<Vec<Checkpoint>, Fai
         Command::SetMode(OperatingMode::ManualDataInput),
     )?;
     send(c, "mdi move", Command::ManualDataInput("G0 X10 Z-5".into()))?;
+    // Wait for the move to end, not only for Z to arrive: a controller may report idle
+    // while an MDI move still runs, and the last µm of X can trail Z's.
     let s = wait(c, "mdi move", &|s| {
         s.program_state == ProgramState::Idle
+            && s.velocity.unwrap_or(0.0) == 0.0
             && s.machine_position
                 .iter()
                 .any(|(a, x)| *a == Axis::Z && (x + 5.0).abs() < 1e-3)

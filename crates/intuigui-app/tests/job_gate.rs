@@ -136,3 +136,20 @@ fn a_plain_program_says_it_was_not_checked() {
     h.get_by_label("Not checked by IntuiCAM");
     assert!(enabled(&h, "Run program"));
 }
+
+// Reference: IntuiCAM's release gate (`intuicam_project::release`) on the same project:
+// an IntuiCAM project opened on the page is checked like a posted job.
+#[test]
+fn an_intuicam_project_is_checked_like_a_job() {
+    let parts = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/parts");
+    let text = std::fs::read_to_string(parts.join("collar_shaft.intuicam")).unwrap_or_default();
+    let project = intuicam_project::Project::from_json(&text).unwrap_or_else(|e| panic!("{e}"));
+    let mut job = intuicam_project::Job::from_project(project);
+    let plan = job.plan().unwrap_or_else(|e| panic!("{e}")).clone();
+    assert!(intuicam_project::release(&plan, false).is_ok());
+
+    let mut h = page(parts);
+    press(&mut h, "collar_shaft.intuicam");
+    h.get_by_label("Checked by IntuiCAM (setup 1): read the notes");
+    assert!(enabled(&h, "Run program"));
+}

@@ -19,6 +19,35 @@ use crate::design::{self, Role, space, text};
 /// Program files the page lists (ISO 6983 programs by their usual extensions).
 pub const EXTENSIONS: [&str; 4] = ["ngc", "nc", "tap", "gcode"];
 
+/// IntuiCAM projects (`.intuicam`): the part, its plan and the program posted from it.
+pub const PROJECTS: [&str; 1] = ["intuicam"];
+
+/// An IntuiCAM project opened on the page (roadmap phase 2.1): the job and the shared
+/// lathe view of IntuiCAM (`intuicam-view`).
+pub struct OpenProject {
+    job: Box<intuicam_project::Job>,
+    view: intuicam_view::lathe::View2,
+    cache: intuicam_view::lathe::MaterialCache,
+    show_part: bool,
+}
+
+impl OpenProject {
+    /// The job, as IntuiCAM plans it.
+    pub fn job_mut(&mut self) -> &mut intuicam_project::Job {
+        &mut self.job
+    }
+}
+
+/// Open an IntuiCAM project: plan it and post its program for the controller, as
+/// IntuiCAM does (`Job::program`, the machine's own dialect). Returns the job and the
+/// program text.
+pub fn open_project(text: &str) -> Result<(intuicam_project::Job, String), String> {
+    let project = intuicam_project::Project::from_json(text).map_err(|e| e.to_string())?;
+    let mut job = intuicam_project::Job::from_project(project);
+    let program = job.program().map_err(|e| e.to_string())?.text.clone();
+    Ok((job, program))
+}
+
 /// Width of the line-number column, px.
 const LINE_NUMBER_WIDTH: f32 = 40.0;
 
@@ -29,6 +58,9 @@ pub struct ProgramPage {
     selected: Option<(PathBuf, Vec<String>)>,
     /// IntuiCAM's check of the selected program.
     check: JobCheck,
+    /// The file picked in the list (a project's program is run from another path).
+    picked: Option<PathBuf>,
+    project: Option<OpenProject>,
     error: Option<String>,
     /// Programs held in memory, read before the file system (the browser demo).
     memory: Vec<(PathBuf, String)>,
@@ -40,9 +72,10 @@ pub fn list_programs(dir: &Path) -> Vec<PathBuf> {
         .map(|rd| {
             rd.filter_map(|e| e.ok().map(|e| e.path()))
                 .filter(|p| {
-                    p.extension()
-                        .and_then(|e| e.to_str())
-                        .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+                    p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                        let e = e.to_ascii_lowercase();
+                        EXTENSIONS.contains(&e.as_str()) || PROJECTS.contains(&e.as_str())
+                    })
                 })
                 .collect()
         })
@@ -112,6 +145,8 @@ impl ProgramPage {
             files,
             selected: None,
             check: JobCheck::NotChecked,
+            picked: None,
+            project: None,
             error: None,
             memory: Vec::new(),
         }
@@ -132,13 +167,25 @@ impl ProgramPage {
             files,
             selected: None,
             check: JobCheck::NotChecked,
+            picked: None,
+            project: None,
             error: None,
             memory: programs,
         }
     }
 
-    /// Reads `path` and IntuiCAM's check of it; `false` when it cannot be read.
+    /// Reads `path` (a program, or an IntuiCAM project posted here) and IntuiCAM's
+    /// check of it; `false` when it cannot be read.
     fn select(&mut self, path: &Path) -> bool {
+        self.picked = Some(path.to_path_buf());
+        self.project = None;
+        let is_project = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| PROJECTS.contains(&e.to_ascii_lowercase().as_str()));
+        if is_project {
+            return self.select_project(path);
+        }
         let held = self.memory.iter().find(|(p, _)| p == path);
         match held.map_or_else(|| std::fs::read(path), |(_, t)| Ok(t.clone().into_bytes())) {
             Ok(bytes) => {
@@ -196,7 +243,7 @@ impl ProgramPage {
     /// Reads the picked program again just before it starts, so a file changed since it
     /// was picked is checked as it is now. `false` when it may not start.
     fn recheck(&mut self) -> bool {
-        let Some((path, _)) = self.selected.clone() else {
+        let Some(path) = self.picked.clone() else {
             return false;
         };
         if !self.select(&path) {
@@ -207,6 +254,75 @@ impl ProgramPage {
             return false;
         }
         true
+    }
+
+    /// Posts the IntuiCAM project at `path` and checks the program as IntuiCAM's job
+    /// hand-off would ([`intuicam_project::Job::manifest`], the same gate as a
+    /// `.intuijob` beside a posted program).
+    fn select_project(&mut self, path: &Path) -> bool {
+        let opened = std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| open_project(&t))
+            .and_then(|(job, program)| {
+                // The controller runs files: the posted program goes next to the others
+                // in the temporary folder, named after the project.
+                let dir = std::env::temp_dir().join("intuigui-projects");
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                let stem = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("project");
+                let out = dir.join(format!("{stem}.ngc"));
+                std::fs::write(&out, &program).map_err(|e| e.to_string())?;
+                Ok((job, program, out))
+            });
+        match opened {
+            Ok((mut job, program, out)) => {
+                let name = out
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("")
+                    .to_string();
+                self.check = match job.manifest(&name) {
+                    Ok(m) => job::check_program(
+                        &name,
+                        program.as_bytes(),
+                        &[(
+                            path.file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("")
+                                .to_string(),
+                            m.to_json(),
+                        )],
+                    ),
+                    Err(e) => JobCheck::Blocked {
+                        job: name.clone(),
+                        reasons: vec![format!("IntuiCAM did not release this program: {e}")],
+                        findings: Vec::new(),
+                    },
+                };
+                self.selected = Some((out, program.lines().map(String::from).collect()));
+                self.project = Some(OpenProject {
+                    job: Box::new(job),
+                    view: intuicam_view::lathe::View2::default(),
+                    cache: intuicam_view::lathe::MaterialCache::default(),
+                    show_part: true,
+                });
+                self.error = None;
+                true
+            }
+            Err(e) => {
+                self.selected = None;
+                self.check = JobCheck::NotChecked;
+                self.error = Some(format!("{}: {e}", path.display()));
+                false
+            }
+        }
+    }
+
+    /// The open IntuiCAM project, if a project was picked.
+    pub fn project_mut(&mut self) -> Option<&mut OpenProject> {
+        self.project.as_mut()
     }
 
     /// Draw the page. `to_auto` are the commands that put the controller into its
@@ -263,7 +379,7 @@ impl ProgramPage {
                 .show(ui, |ui| {
                     for f in &self.files {
                         let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("?");
-                        let sel = self.selected.as_ref().is_some_and(|(p, _)| p == f);
+                        let sel = self.picked.as_ref() == Some(f);
                         let b = Button::new(RichText::new(name).font(text::body()).color(if sel {
                             Role::Mandatory.swatch(ui.ctx()).text
                         } else {
@@ -288,11 +404,68 @@ impl ProgramPage {
         // Middle: the program text, the machine's line highlighted.
         let line = status.program_line as usize;
         let running_this = loaded.is_some() && loaded == selected_path.as_deref();
-        card(&mut cols[1], "Program text", |ui| {
+        let title = if self.project.is_some() {
+            "Part and program"
+        } else {
+            "Program text"
+        };
+        let project = &mut self.project;
+        card(&mut cols[1], title, |ui| {
             let Some((path, lines)) = &self.selected else {
                 ui.label("Pick a program on the left.");
                 return;
             };
+            if let Some(p) = project {
+                ui.horizontal(|ui| {
+                    for (part, label) in [(true, "Part"), (false, "Program text")] {
+                        let on = p.show_part == part;
+                        let s = if on {
+                            Role::Mandatory.swatch(ui.ctx())
+                        } else {
+                            Role::Neutral.swatch(ui.ctx())
+                        };
+                        let b = Button::new(RichText::new(label).font(text::body()).color(s.text))
+                            .fill(s.fill)
+                            .min_size(egui::vec2(140.0, design::TOUCH_MIN));
+                        if ui.add(b).clicked() {
+                            p.show_part = part;
+                        }
+                    }
+                });
+                if p.show_part {
+                    let name = p.job.part_name().to_string();
+                    match p.job.plan() {
+                        Ok(plan) => {
+                            ui.label(
+                                RichText::new(format!(
+                                    "{}  ·  {} operations  ·  IntuiCAM plan",
+                                    name,
+                                    plan.operations.len()
+                                ))
+                                .font(text::small())
+                                .color(design::palette(ui.ctx()).ink_muted),
+                            );
+                        }
+                        Err(e) => {
+                            ui.label(e.to_string());
+                            return;
+                        }
+                    }
+                    if let Ok(plan) = p.job.plan() {
+                        intuicam_view::lathe::show(
+                            ui,
+                            &mut p.view,
+                            &mut p.cache,
+                            &intuicam_view::lathe::Scene {
+                                plan,
+                                selected: None,
+                                scrub: 0.0,
+                            },
+                        );
+                    }
+                    return;
+                }
+            }
             ui.label(
                 RichText::new(format!(
                     "{}  ·  {} lines{}",
