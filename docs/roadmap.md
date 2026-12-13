@@ -388,6 +388,22 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
 5. SolidCraft UI-kit controls and theme tokens, once the egui versions match.
 6. A second front end for IntuiCAM's phase 5 telemetry on the desktop, from the same
    protocol.
+7. **Illustrated tips on every setting**, shared with IntuiCAM (IntuiCAM backlog 12,
+   plan `docs/plans/setting-tips.md` there): each setting and machine function on the
+   operator screen gets a card with a sentence on what it does and a simple drawing of
+   its effect, computed rather than painted. IntuiGUI takes IntuiCAM's
+   host-independent `intuicam-tips` crate and the `intuicam-view::tips` painter as a git
+   dependency pinned to a commit, like the theme and the views, and adds its own tips:
+   jog step and continuous jog, feed and spindle overrides (the same move at two
+   override values), work offset `G54` and touch-off (the zero on the part, on the
+   twin), tool offsets and wear (the nose before and after), diameter mode `G7` (X as
+   Ø), single block, run from line. Drawings come from the live twin and the shared lathe
+   view where a machine state is involved. Touch first: no hover on the machine screen,
+   so a `?` target (48 dp, U.3) beside each setting opens the card, and the card never
+   covers the control it explains or the machine state banner (U.3, "no hover-only
+   information" above). Every drawing is tested against its reference (LinuxCNC on the
+   sim for overrides and offsets, closed forms otherwise); the wording is part of the
+   phase U usability tests (ISO 9241-11). After IntuiCAM's phase T0.
 
 ## Verification rules (same as IntuiCAM)
 
