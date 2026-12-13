@@ -21,6 +21,8 @@ intuigui-protocol.workspace = true
 intuigui-backend-mock.workspace = true
 egui.workspace = true
 intuicam-theme.workspace = true
+intuicam-view.workspace = true
+intuicam-project.workspace = true
 eframe.workspace = true
 web-time.workspace = true
 
