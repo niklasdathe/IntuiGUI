@@ -167,7 +167,9 @@ impl MockLathe {
             jog: None,
             spindle_speed: 0.0,
             velocity: 0.0,
-            diameter_mode: false,
+            // The sims start in diameter mode (`RS274NGC_STARTUP_CODE` has G7,
+            // linuxcnc-lathe-sim #25), so a typed X is a diameter.
+            diameter_mode: true,
             feed_override: 100.0,
             spindle: SpindleStatus {
                 direction: SpindleDirection::Stopped,
