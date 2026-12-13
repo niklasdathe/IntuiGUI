@@ -1023,6 +1023,7 @@ dependencies = [
  "intuigui-backend-mock",
  "intuigui-controller",
  "intuigui-protocol",
+ "serde_json",
 ]
 
 [[package]]

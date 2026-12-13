@@ -120,11 +120,67 @@ pub fn mode_words(m: OperatingMode) -> &'static str {
     }
 }
 
+/// Jog step choices, mm; `None` is continuous (press and hold).
+pub const JOG_STEPS: [Option<f64>; 5] = [None, Some(1.0), Some(0.1), Some(0.01), Some(0.001)];
+/// Jog speed choices, mm/s.
+pub const JOG_SPEEDS: [f64; 3] = [1.0, 5.0, 20.0];
+/// How many typed commands the history keeps.
+pub const HISTORY: usize = 8;
+
+/// What the operator may do now, and if not, why.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Allowed {
+    /// Jogging (the machine is on and nothing else moves).
+    pub jog: Result<(), &'static str>,
+    /// Typed commands and the spindle (also homed).
+    pub commands: Result<(), &'static str>,
+}
+
+/// What is allowed in a state. LinuxCNC refuses jogging while a program runs and MDI
+/// before homing (observed on the sim); the page says so before the operator tries.
+pub fn allowed(s: &MachineStatus) -> Allowed {
+    let jog = match (s.state, s.program_state) {
+        (MachineState::On, ProgramState::Idle) => Ok(()),
+        (MachineState::On, _) => Err("Not while a program runs."),
+        _ => Err("Switch the machine on first."),
+    };
+    let commands = match jog {
+        Err(e) => Err(e),
+        Ok(()) if !all_homed(s) => Err("Home the machine first."),
+        Ok(()) => Ok(()),
+    };
+    Allowed { jog, commands }
+}
+
+/// The command to send when a continuous-jog button changes from `was` held to `now`
+/// held (press and hold: start on press, stop on release, so a stray touch cannot leave
+/// the axis moving).
+pub fn jog_hold(was: Option<(Axis, f64)>, now: Option<(Axis, f64)>) -> Vec<Command> {
+    match (was, now) {
+        (None, Some((axis, velocity))) => vec![Command::JogContinuous { axis, velocity }],
+        (Some((a, _)), None) => vec![Command::JogStop(a)],
+        (Some((a, _)), Some((b, v))) if a != b => vec![
+            Command::JogStop(a),
+            Command::JogContinuous {
+                axis: b,
+                velocity: v,
+            },
+        ],
+        _ => Vec::new(),
+    }
+}
+
 /// The machine page and the controller it drives.
 pub struct MachinePage {
     controller: Box<dyn Controller>,
     status: Result<MachineStatus, String>,
     messages: Vec<(Role, String)>,
+    jog_step: Option<f64>,
+    jog_speed: f64,
+    jog_held: Option<(Axis, f64)>,
+    rpm: String,
+    command: String,
+    history: Vec<String>,
 }
 
 impl MachinePage {
@@ -134,6 +190,12 @@ impl MachinePage {
             controller,
             status: Err("not read yet".into()),
             messages: Vec::new(),
+            jog_step: Some(1.0),
+            jog_speed: 5.0,
+            jog_held: None,
+            rpm: "800".into(),
+            command: String::new(),
+            history: Vec::new(),
         }
     }
 
@@ -145,6 +207,11 @@ impl MachinePage {
     /// The controller, for tests that advance a mock's clock.
     pub fn controller_mut(&mut self) -> &mut dyn Controller {
         self.controller.as_mut()
+    }
+
+    /// Typed commands sent so far, newest first.
+    pub fn history(&self) -> &[String] {
+        &self.history
     }
 
     /// Read status and events from the controller.
@@ -164,15 +231,43 @@ impl MachinePage {
         }
     }
 
-    fn send(&mut self, action: &Action) {
-        for c in &action.commands {
+    fn send_all(&mut self, label: &str, commands: &[Command]) {
+        for c in commands {
             if let Err(e) = self.controller.command(c) {
                 self.messages
-                    .push((Role::Abnormal, format!("{}: {e}", action.label)));
+                    .push((Role::Abnormal, format!("{label}: {e}")));
                 break;
             }
         }
         self.poll();
+    }
+
+    /// Commands that put the controller in `mode` first, when it is not there yet (the
+    /// operator never picks a mode; the page does, from what was pressed).
+    fn in_mode(&self, mode: OperatingMode, then: Vec<Command>) -> Vec<Command> {
+        let now = self.status().map(|s| s.mode);
+        let mut v = Vec::new();
+        if now != Some(mode) {
+            v.push(Command::SetMode(mode));
+        }
+        v.extend(then);
+        v
+    }
+
+    /// Send a typed command (and keep it in the history).
+    pub fn run_command(&mut self, block: &str) {
+        let block = block.trim().to_string();
+        if block.is_empty() {
+            return;
+        }
+        let cmds = self.in_mode(
+            OperatingMode::ManualDataInput,
+            vec![Command::ManualDataInput(block.clone())],
+        );
+        self.send_all("Command", &cmds);
+        self.history.retain(|h| *h != block);
+        self.history.insert(0, block);
+        self.history.truncate(HISTORY);
     }
 
     /// Draw the page (polls first).
@@ -202,57 +297,366 @@ impl MachinePage {
             &format!("{} · {caps}", mode_words(status.mode)),
         );
         ui.add_space(space::M);
+        let allow = allowed(&status);
+        let mut out: Vec<(String, Vec<Command>)> = Vec::new();
 
-        ui.columns(2, |cols| {
+        let gap = space::M;
+        let total = ui.available_width() - 2.0 * gap;
+        let widths = [total * 0.36, total * 0.32, total * 0.32];
+        let height = ui.available_height();
+        let mut cols: Vec<Ui> = Vec::new();
+        let top = ui.cursor().min;
+        let mut x = top.x;
+        for (i, w) in widths.iter().enumerate() {
+            let rect = egui::Rect::from_min_size(egui::pos2(x, top.y), egui::vec2(*w, height));
+            cols.push(
+                ui.new_child(
+                    egui::UiBuilder::new()
+                        .id_salt(("column", i))
+                        .max_rect(rect)
+                        .layout(Layout::top_down(Align::Min)),
+                ),
+            );
+            x += w + gap;
+        }
+        {
+            // Left: where the tool is, and moving it.
             positions(&mut cols[0], &status);
-            let mut pressed = None;
-            cols[1].vertical(|ui| {
-                if let Some(a) = next_step(&status) {
-                    let s = Role::Mandatory.swatch();
-                    let b = Button::new(RichText::new(a.label).color(s.text).font(text::body()))
-                        .fill(s.fill)
-                        .min_size(egui::vec2(ui.available_width(), design::TOUCH_MOTION));
-                    if ui.add(b).clicked() {
-                        pressed = Some(a);
-                    }
-                    ui.add_space(space::S);
+            cols[0].add_space(space::M);
+            let held = self.jog_panel(&mut cols[0], &allow, &mut out);
+            let hold = jog_hold(self.jog_held, held);
+            if !hold.is_empty() {
+                let mut cmds = Vec::new();
+                if held.is_some() && self.jog_held.is_none() {
+                    cmds = self.in_mode(OperatingMode::Manual, Vec::new());
                 }
-                for a in other_actions(&status) {
-                    let b = Button::new(RichText::new(a.label).font(text::body()))
-                        .fill(design::SURFACE)
-                        .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
-                    if ui.add(b).clicked() {
-                        pressed = Some(a);
-                    }
+                cmds.extend(hold);
+                out.push(("Jog".into(), cmds));
+            }
+            self.jog_held = held;
+
+            // Middle: the next step, the spindle, coolant and overrides.
+            let ui = &mut cols[1];
+            if let Some(a) = next_step(&status) {
+                if motion_button(ui, a.label, Role::Mandatory).clicked() {
+                    out.push((a.label.into(), a.commands));
                 }
+                ui.add_space(space::S);
+            }
+            for a in other_actions(&status) {
+                if plain_button(ui, a.label, true).clicked() {
+                    out.push((a.label.into(), a.commands));
+                }
+            }
+            ui.add_space(space::M);
+            self.spindle_panel(ui, &status, &allow, &mut out);
+            ui.add_space(space::M);
+            overrides(ui, &status, &mut out);
+
+            // Right: typed commands and messages.
+            self.command_panel(&mut cols[2], &allow);
+            cols[2].add_space(space::M);
+            machine_values(&mut cols[2], &status);
+            if !self.messages.is_empty() {
+                let ui = &mut cols[2];
                 ui.add_space(space::L);
-                machine_values(ui, &status);
+                ui.label(
+                    RichText::new("Messages")
+                        .font(text::small())
+                        .color(design::INK_MUTED),
+                );
+                for (role, m) in self.messages.iter().rev() {
+                    let s = role.swatch();
+                    Frame::new()
+                        .fill(s.fill)
+                        .inner_margin(space::S)
+                        .corner_radius(4.0)
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(RichText::new(m).color(s.text));
+                        });
+                }
+            }
+        }
+        let bottom = cols
+            .iter()
+            .map(|c| c.min_rect().bottom())
+            .fold(top.y, f32::max);
+        ui.allocate_rect(
+            egui::Rect::from_min_max(top, egui::pos2(top.x + ui.available_width(), bottom)),
+            egui::Sense::hover(),
+        );
+        for (label, cmds) in out {
+            self.send_all(&label, &cmds);
+        }
+    }
+
+    /// Step and speed choices and the four jog buttons, laid out as the axes lie on a
+    /// lathe seen from the operator's side (ISO 841: Z+ towards the tailstock, to the
+    /// right; X+ away from the axis, up). Returns the continuous jog held now.
+    fn jog_panel(
+        &mut self,
+        ui: &mut Ui,
+        allow: &Allowed,
+        out: &mut Vec<(String, Vec<Command>)>,
+    ) -> Option<(Axis, f64)> {
+        let title = match allow.jog {
+            Ok(()) => "Move the tool (X is radial: Ø changes by twice the step)".to_string(),
+            Err(why) => format!("Move the tool: {why}"),
+        };
+        card(ui, &title, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().button_padding = egui::vec2(space::S, space::S);
+                for step in JOG_STEPS {
+                    let label = match step {
+                        None => "Hold".to_string(),
+                        Some(s) => format!("{s}"),
+                    };
+                    if choice(ui, &label, self.jog_step == step).clicked() {
+                        self.jog_step = step;
+                    }
+                }
+                ui.label(RichText::new("mm").color(design::INK_MUTED));
             });
-            if let Some(a) = pressed {
-                self.send(&a);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().button_padding = egui::vec2(space::S, space::S);
+                for v in JOG_SPEEDS {
+                    if choice(ui, &format!("{v}"), self.jog_speed == v).clicked() {
+                        self.jog_speed = v;
+                    }
+                }
+                ui.label(RichText::new("mm/s").color(design::INK_MUTED));
+            });
+
+            let enabled = allow.jog.is_ok();
+            let mut held = None;
+            let w = (ui.available_width() - 2.0 * space::S) / 3.0;
+            let mut jog_button = |ui: &mut Ui, label: &str, axis: Axis, sign: f64| {
+                let b = Button::new(RichText::new(label).font(text::title()))
+                    .fill(Role::Neutral.swatch().fill)
+                    .min_size(egui::vec2(w, design::TOUCH_MOTION));
+                let r = ui.add_enabled(enabled, b);
+                match self.jog_step {
+                    None if r.is_pointer_button_down_on() => {
+                        held = Some((axis, sign * self.jog_speed));
+                    }
+                    Some(step) if r.clicked() => out.push((
+                        format!("Jog {label}"),
+                        vec![Command::JogIncrement {
+                            axis,
+                            velocity: self.jog_speed,
+                            distance: sign * step,
+                        }],
+                    )),
+                    _ => {}
+                }
+            };
+            ui.horizontal(|ui| {
+                ui.add_space(w + space::S);
+                jog_button(ui, "X+", Axis::X, 1.0);
+            });
+            ui.horizontal(|ui| {
+                jog_button(ui, "Z-", Axis::Z, -1.0);
+                ui.add_space(w + space::S);
+                jog_button(ui, "Z+", Axis::Z, 1.0);
+            });
+            ui.horizontal(|ui| {
+                ui.add_space(w + space::S);
+                jog_button(ui, "X-", Axis::X, -1.0);
+            });
+            held
+        })
+    }
+
+    /// Spindle speed and direction, sent as ISO 6983 words (`S`, `M3`/`M4`/`M5`).
+    fn spindle_panel(
+        &mut self,
+        ui: &mut Ui,
+        status: &MachineStatus,
+        allow: &Allowed,
+        out: &mut Vec<(String, Vec<Command>)>,
+    ) {
+        let title = match allow.commands {
+            Ok(()) => "Spindle".to_string(),
+            Err(why) => format!("Spindle: {why}"),
+        };
+        card(ui, &title, |ui| {
+            ui.horizontal(|ui| {
+                let l = ui.label(RichText::new("Speed").color(design::INK_MUTED));
+                ui.add_sized(
+                    egui::vec2(100.0, design::TOUCH_MIN),
+                    egui::TextEdit::singleline(&mut self.rpm).font(text::body()),
+                )
+                .labelled_by(l.id);
+                ui.label("rpm");
+            });
+            let enabled = allow.commands.is_ok();
+            let rpm: Option<f64> = self.rpm.trim().parse().ok().filter(|r: &f64| *r >= 0.0);
+            let turning = status
+                .spindles
+                .first()
+                .is_some_and(|s| s.direction != SpindleDirection::Stopped);
+            ui.horizontal(|ui| {
+                let w = (ui.available_width() - 2.0 * space::S) / 3.0;
+                for (label, word, ok) in [
+                    ("Forward", "M3", rpm.is_some()),
+                    ("Reverse", "M4", rpm.is_some()),
+                    ("Stop", "M5", turning),
+                ] {
+                    let b = Button::new(RichText::new(label))
+                        .min_size(egui::vec2(w, design::TOUCH_MIN));
+                    if ui.add_enabled(enabled && ok, b).clicked() {
+                        let block = match (word, rpm) {
+                            ("M5", _) => "M5".to_string(),
+                            (_, Some(r)) => format!("S{r} {word}"),
+                            _ => continue,
+                        };
+                        let cmds = self.in_mode(
+                            OperatingMode::ManualDataInput,
+                            vec![Command::ManualDataInput(block)],
+                        );
+                        out.push((format!("Spindle {label}"), cmds));
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                let flood = status.flood;
+                let b = Button::new(if flood { "Coolant off" } else { "Coolant on" })
+                    .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
+                if ui.add_enabled(allow.jog.is_ok(), b).clicked() {
+                    out.push(("Coolant".into(), vec![Command::Flood(!flood)]));
+                }
+            });
+        });
+    }
+
+    fn command_panel(&mut self, ui: &mut Ui, allow: &Allowed) {
+        let title = match allow.commands {
+            Ok(()) => "Type a command (G-code)".to_string(),
+            Err(why) => format!("Type a command: {why}"),
+        };
+        card(ui, &title, |ui| {
+            let enabled = allow.commands.is_ok();
+            let title_id = ui.label("Command").id;
+            let edit = egui::TextEdit::singleline(&mut self.command)
+                .font(text::body())
+                .hint_text("e.g. G0 X20 Z2");
+            let r = ui
+                .add_enabled(enabled, |ui: &mut Ui| {
+                    ui.add_sized(egui::vec2(ui.available_width(), design::TOUCH_MIN), edit)
+                })
+                .labelled_by(title_id);
+            let entered = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let run = Button::new(RichText::new("Run command").font(text::body()))
+                .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
+            if (ui.add_enabled(enabled, run).clicked() || entered) && enabled {
+                let c = std::mem::take(&mut self.command);
+                self.run_command(&c);
+            }
+            if !self.history.is_empty() {
+                ui.label(
+                    RichText::new("Earlier (tap to run again)")
+                        .font(text::small())
+                        .color(design::INK_MUTED),
+                );
+                let mut again = None;
+                for h in &self.history {
+                    let b = Button::new(RichText::new(h).font(text::body()))
+                        .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
+                    if ui.add_enabled(enabled, b).clicked() {
+                        again = Some(h.clone());
+                    }
+                }
+                if let Some(h) = again {
+                    self.run_command(&h);
+                }
             }
         });
+    }
+}
 
-        if !self.messages.is_empty() {
-            ui.add_space(space::L);
+/// Feed and spindle override sliders (percent).
+fn overrides(ui: &mut Ui, s: &MachineStatus, out: &mut Vec<(String, Vec<Command>)>) {
+    card(ui, "Overrides", |ui| {
+        let mut feed = s.feed_override_percent;
+        ui.spacing_mut().slider_width = (ui.available_width() - 200.0).max(80.0);
+        let r = ui.add(
+            egui::Slider::new(&mut feed, 0.0..=120.0)
+                .step_by(5.0)
+                .suffix(" %")
+                .text("Feed"),
+        );
+        if r.changed() {
+            out.push(("Feed override".into(), vec![Command::SetFeedOverride(feed)]));
+        }
+        let mut sp = s
+            .spindles
+            .first()
+            .map(|s| s.override_percent)
+            .unwrap_or(100.0);
+        let r = ui.add(
+            egui::Slider::new(&mut sp, 50.0..=120.0)
+                .step_by(5.0)
+                .suffix(" %")
+                .text("Spindle"),
+        );
+        if r.changed() {
+            out.push((
+                "Spindle override".into(),
+                vec![Command::SetSpindleOverride {
+                    spindle: 0,
+                    percent: sp,
+                }],
+            ));
+        }
+    });
+}
+
+fn card<R>(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui) -> R) -> R {
+    Frame::new()
+        .fill(design::SURFACE)
+        .stroke(egui::Stroke::new(1.0, design::LINE))
+        .inner_margin(space::M)
+        .corner_radius(6.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.label(
-                RichText::new("Messages")
+                RichText::new(title)
                     .font(text::small())
                     .color(design::INK_MUTED),
             );
-            for (role, m) in self.messages.iter().rev() {
-                let s = role.swatch();
-                Frame::new()
-                    .fill(s.fill)
-                    .inner_margin(space::S)
-                    .corner_radius(4.0)
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.label(RichText::new(m).color(s.text));
-                    });
-            }
-        }
-    }
+            body(ui)
+        })
+        .inner
+}
+
+fn motion_button(ui: &mut Ui, label: &str, role: Role) -> egui::Response {
+    let s = role.swatch();
+    let b = Button::new(RichText::new(label).color(s.text).font(text::body()))
+        .fill(s.fill)
+        .min_size(egui::vec2(ui.available_width(), design::TOUCH_MOTION));
+    ui.add(b)
+}
+
+fn plain_button(ui: &mut Ui, label: &str, enabled: bool) -> egui::Response {
+    let b = Button::new(RichText::new(label).font(text::body()))
+        .fill(design::SURFACE)
+        .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
+    ui.add_enabled(enabled, b)
+}
+
+fn choice(ui: &mut Ui, label: &str, selected: bool) -> egui::Response {
+    let (fill, color) = if selected {
+        let s = Role::Mandatory.swatch();
+        (s.fill, s.text)
+    } else {
+        (design::SURFACE, design::INK)
+    };
+    ui.add(
+        Button::new(RichText::new(label).color(color))
+            .fill(fill)
+            .min_size(egui::vec2(design::TOUCH_MIN, design::TOUCH_MIN)),
+    )
 }
 
 /// The always-visible machine state.
@@ -352,6 +756,13 @@ fn machine_values(ui: &mut Ui, s: &MachineStatus) {
     let turning = match spindle.map(|sp| sp.direction) {
         Some(SpindleDirection::Clockwise) => "turning (M3)",
         Some(SpindleDirection::CounterClockwise) => "turning (M4)",
+        // Still turning down after M5 (the sim's spindle has a ramp).
+        _ if spindle
+            .and_then(|sp| sp.actual_rpm)
+            .is_some_and(|r| r.abs() >= 1.0) =>
+        {
+            "stopping"
+        }
         _ => "stopped",
     };
     let rpm = spindle
@@ -359,16 +770,6 @@ fn machine_values(ui: &mut Ui, s: &MachineStatus) {
         .map(|r| format!(", {r:.0} rpm"))
         .unwrap_or_default();
     row(ui, "Spindle", format!("{turning}{rpm}"));
-    row(
-        ui,
-        "Feed override",
-        format!("{:.0} %", s.feed_override_percent),
-    );
-    row(
-        ui,
-        "Coolant",
-        if s.flood || s.mist { "on" } else { "off" }.to_string(),
-    );
     row(
         ui,
         "Tool",

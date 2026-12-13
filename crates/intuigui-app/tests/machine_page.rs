@@ -73,6 +73,53 @@ fn start_up_home_and_run_from_the_page() {
     assert!(state(&mut h).homed.iter().all(|(_, homed)| *homed));
     h.get_by_label("Ready");
 
+    // Jog X+ by the selected 1 mm step: X moves 1 mm radially (Reference: ISO 841, X
+    // radial; LinuxCNC jogs machine X, which the sim reports in radius).
+    let x0 = state(&mut h).machine_position[0].1;
+    press(&mut h, "X+");
+    sleep(Duration::from_millis(600));
+    h.step();
+    let x1 = state(&mut h).machine_position[0].1;
+    assert!(
+        (x1 - x0 - 1.0).abs() < 1e-9,
+        "jog X+ 1 mm moved {}",
+        x1 - x0
+    );
+
+    // Spindle forward at the typed speed, sent as ISO 6983 words (S800 M3).
+    press(&mut h, "Forward");
+    sleep(Duration::from_millis(50));
+    h.step();
+    let sp = state(&mut h).spindles[0].clone();
+    assert_eq!(sp.direction, intuigui_protocol::SpindleDirection::Clockwise);
+    assert_eq!(sp.commanded_rpm, Some(800.0));
+    press(&mut h, "Coolant on");
+    assert!(state(&mut h).flood);
+
+    // A typed command, then the same again from the history.
+    h.get_by_label("Command").focus();
+    h.get_by_label("Command").type_text("G0 X10 Z5");
+    h.step();
+    press(&mut h, "Run command");
+    sleep(Duration::from_millis(800));
+    h.step();
+    let s = state(&mut h);
+    assert!((s.machine_position[0].1 - 10.0).abs() < 1e-9, "{s:?}");
+    assert_eq!(h.state().machine.history(), ["G0 X10 Z5".to_string()]);
+    {
+        let c = h.state_mut().machine.controller_mut();
+        c.command(&Command::ManualDataInput("G0 X12 Z5".into()))
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
+    sleep(Duration::from_millis(300));
+    h.step();
+    press(&mut h, "G0 X10 Z5");
+    sleep(Duration::from_millis(300));
+    h.step();
+    assert!((state(&mut h).machine_position[0].1 - 10.0).abs() < 1e-9);
+    press(&mut h, "Stop");
+    press(&mut h, "Coolant off");
+
     // Move somewhere and run the conformance program, as the program page will later.
     let program = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../intuigui-controller/tests/reference/conformance/turn.ngc")
