@@ -13,3 +13,4 @@ workspace = true
 
 [dependencies]
 intuigui-protocol.workspace = true
+intuicam-job.workspace = true

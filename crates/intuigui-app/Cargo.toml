@@ -26,6 +26,8 @@ intuicam-project.workspace = true
 intuicam-nc.workspace = true
 eframe.workspace = true
 web-time.workspace = true
+intuigui-core.workspace = true
+intuicam-job.workspace = true
 
 # LinuxCNC runs beside the app (linuxcncrsh, halcmd): not in the browser.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -41,3 +43,4 @@ wasm-bindgen.workspace = true
 egui_kittest.workspace = true
 image.workspace = true
 serde_json.workspace = true
+intuicam-project.workspace = true

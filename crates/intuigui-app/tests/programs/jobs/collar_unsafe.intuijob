@@ -1,0 +1,81 @@
+{
+  "format": "intuicam-job",
+  "version": 1,
+  "generator": "IntuiCAM 0.1.0",
+  "part": "collar_shaft",
+  "machine": "Bench-MM",
+  "material": "Carbon steel C45 (1.0503), normalized",
+  "findings": [],
+  "setups": [
+    {
+      "number": 1,
+      "work_offset": null,
+      "program": {
+        "file": "collar_unsafe.ngc",
+        "sha256": "8e7ffc155dbea8e5937ed7d36dd2ec9cd3b3df5c0b8bc93728a308498518b5a6",
+        "bytes": 3547,
+        "dialect": "linuxcnc"
+      },
+      "blank": "Ø32.0 mm bar, part 60.0 mm long",
+      "tools": [
+        {
+          "number": 1,
+          "name": "SCLCR1212-06 right, turning, facing, chamfering",
+          "nose_radius_mm": 0.4,
+          "orientation": 2
+        },
+        {
+          "number": 2,
+          "name": "SDJCR1212-07 right, turning",
+          "nose_radius_mm": 0.4,
+          "orientation": 2
+        },
+        {
+          "number": 7,
+          "name": "QA1212R-03 parting and grooving, CK3",
+          "nose_radius_mm": 0.1,
+          "orientation": 2
+        }
+      ],
+      "cycle_time_s": 92.23160382669893,
+      "released_unverified": true,
+      "findings": [
+        {
+          "source": "plan",
+          "severity": "incomplete",
+          "message": "no drill in the library opens the Ø12.000 bore; it is not machined"
+        },
+        {
+          "source": "plan",
+          "severity": "incomplete",
+          "message": "no grooving blade fits the 3.00 mm groove at z -21.00"
+        },
+        {
+          "source": "plan",
+          "severity": "incomplete",
+          "message": "PARTIAL PARTING: tool qa-1212 reaches 10.8 mm, the bar needs 16.0 mm; a web of Ø10.4 mm remains at z −60.00 (3.5 mm cut width). Cut it off by hand (saw) after the program."
+        },
+        {
+          "source": "plan",
+          "severity": "incomplete",
+          "message": "bore Ø12.000 z 0.00…-10.00: 60.0 mm² left (not machined: no matching drill: none of Ø12.000 ± 0.200, and no bar can open it)"
+        },
+        {
+          "source": "plan",
+          "severity": "info",
+          "message": "edges: 3 sharp edge(s) broken 0.2 × 45° (ISO 13715 −0.1 / −0.3)"
+        },
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "1 sharp edge(s) of the back face are left as parted off: break them in a second setup or by hand (ISO 13715 −0.1 / −0.3)"
+        },
+        {
+          "source": "readback",
+          "severity": "critical",
+          "message": "tool-change position Z=40.000 mm lies outside Z soft limits [-250.000, 20.000] mm"
+        }
+      ]
+    }
+  ]
+}

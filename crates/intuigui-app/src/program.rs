@@ -3,10 +3,15 @@
 //!
 //! Controller-agnostic like the machine page: it sends `OpenProgram`, `Run`, `Pause`,
 //! `Resume`, `Step` and `Abort` and reads the program line from the status.
+//!
+//! When IntuiCAM posted the program, its job file (`<name>.intuijob`) lies in the same
+//! folder; the page shows what IntuiCAM's checks found and does not start the program
+//! while they block it ([`intuigui_core::job`], issue #53).
 
 use std::path::{Path, PathBuf};
 
 use egui::{Button, Frame, RichText, ScrollArea, Ui};
+use intuigui_core::job::{self, JobCheck};
 use intuigui_protocol::{Command, MachineState, MachineStatus, ProgramState};
 
 use crate::design::{self, Role, space, text};
@@ -52,6 +57,8 @@ pub struct ProgramPage {
     dir: Option<PathBuf>,
     files: Vec<PathBuf>,
     selected: Option<(PathBuf, Vec<String>)>,
+    /// IntuiCAM's check of the selected program.
+    check: JobCheck,
     /// The file picked in the list (a project's program is run from another path).
     picked: Option<PathBuf>,
     project: Option<OpenProject>,
@@ -94,16 +101,19 @@ pub struct RunControls {
     /// Stop the program.
     pub stop: bool,
     /// Why Run is not possible, if it is not.
-    pub why_not: Option<&'static str>,
+    pub why_not: Option<String>,
 }
 
-/// The run controls for a state. Reference for the order: LinuxCNC refuses to run a
-/// program before homing and while not in a running-capable state (observed on the sim).
-pub fn run_controls(s: &MachineStatus, has_program: bool) -> RunControls {
+/// The run controls for a state and IntuiCAM's check of the picked program. Reference
+/// for the order: LinuxCNC refuses to run a program before homing and while not in a
+/// running-capable state (observed on the sim). A program IntuiCAM's check blocks does
+/// not start, neither with Run nor with One line; once running, it can still be held,
+/// continued, stepped and stopped.
+pub fn run_controls(s: &MachineStatus, has_program: bool, check: &JobCheck) -> RunControls {
     let on = s.state == MachineState::On;
     let homed = !s.homed.is_empty() && s.homed.iter().all(|(_, h)| *h);
     let idle = s.program_state == ProgramState::Idle;
-    let why_not = if !on {
+    let machine_not = if !on {
         Some("Switch the machine on first.")
     } else if !homed {
         Some("Home the machine first.")
@@ -112,13 +122,16 @@ pub fn run_controls(s: &MachineStatus, has_program: bool) -> RunControls {
     } else {
         None
     };
+    let why_not = machine_not
+        .map(str::to_string)
+        .or_else(|| check.why_not().map(str::to_string));
     RunControls {
         run: idle && why_not.is_none(),
         pause: s.program_state == ProgramState::Running,
         resume: s.program_state == ProgramState::Paused,
         // A running program can be switched to single block too (LinuxCNC accepts
-        // `set step` while running, observed).
-        step: why_not.is_none(),
+        // `set step` while running, observed); from idle, One line starts it.
+        step: machine_not.is_none() && (!idle || check.may_start()),
         stop: s.program_state != ProgramState::Idle,
         why_not,
     }
@@ -134,6 +147,7 @@ impl ProgramPage {
             dir,
             files,
             selected: None,
+            check: JobCheck::NotChecked,
             picked: None,
             project: None,
             error: None,
@@ -146,12 +160,17 @@ impl ProgramPage {
     /// the browser, which has no file system. The controller must hold the same
     /// programs under the same paths (the mock's `add_program`).
     pub fn in_memory(dir: PathBuf, programs: Vec<(PathBuf, String)>) -> ProgramPage {
-        let mut files: Vec<PathBuf> = programs.iter().map(|(p, _)| p.clone()).collect();
+        let mut files: Vec<PathBuf> = programs
+            .iter()
+            .map(|(p, _)| p.clone())
+            .filter(|p| !is_job_file(p))
+            .collect();
         files.sort();
         ProgramPage {
             dir: Some(dir),
             files,
             selected: None,
+            check: JobCheck::NotChecked,
             picked: None,
             project: None,
             error: None,
@@ -160,7 +179,9 @@ impl ProgramPage {
         }
     }
 
-    fn select(&mut self, path: &Path) {
+    /// Reads `path` (a program, or an IntuiCAM project posted here) and IntuiCAM's
+    /// check of it; `false` when it cannot be read.
+    fn select(&mut self, path: &Path) -> bool {
         self.picked = Some(path.to_path_buf());
         self.project = None;
         let is_project = path
@@ -168,21 +189,83 @@ impl ProgramPage {
             .and_then(|e| e.to_str())
             .is_some_and(|e| PROJECTS.contains(&e.to_ascii_lowercase().as_str()));
         if is_project {
-            self.select_project(path);
-            return;
+            return self.select_project(path);
         }
         let held = self.memory.iter().find(|(p, _)| p == path);
-        match held.map_or_else(|| std::fs::read_to_string(path), |(_, t)| Ok(t.clone())) {
-            Ok(t) => {
-                self.backplot = Some(crate::backplot::Backplot::read(&t));
-                self.selected = Some((path.to_path_buf(), t.lines().map(String::from).collect()));
+        match held.map_or_else(|| std::fs::read(path), |(_, t)| Ok(t.clone().into_bytes())) {
+            Ok(bytes) => {
+                let text = String::from_utf8_lossy(&bytes);
+                self.backplot = Some(crate::backplot::Backplot::read(&text));
+                self.selected =
+                    Some((path.to_path_buf(), text.lines().map(String::from).collect()));
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                self.check = job::check_program(name, &bytes, &self.job_files(path));
                 self.error = None;
+                true
             }
-            Err(e) => self.error = Some(format!("{}: {e}", path.display())),
+            Err(e) => {
+                self.selected = None;
+                self.check = JobCheck::NotChecked;
+                self.error = Some(format!("{}: {e}", path.display()));
+                false
+            }
         }
     }
 
-    fn select_project(&mut self, path: &Path) {
+    /// The job files beside `program`, as `(file name, text)`.
+    fn job_files(&self, program: &Path) -> Vec<(String, String)> {
+        let dir = program.parent();
+        let name = |p: &Path| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string()
+        };
+        let mut v: Vec<(String, String)> = self
+            .memory
+            .iter()
+            .filter(|(p, _)| is_job_file(p) && p.parent() == dir)
+            .map(|(p, t)| (name(p), t.clone()))
+            .collect();
+        if let Some(d) = dir
+            && let Ok(rd) = std::fs::read_dir(d)
+        {
+            let mut paths: Vec<PathBuf> = rd
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| is_job_file(p))
+                .collect();
+            paths.sort();
+            for p in paths {
+                match std::fs::read_to_string(&p) {
+                    Ok(t) => v.push((name(&p), t)),
+                    // unreadable: blocks the program if it names it (as job::check_program)
+                    Err(e) => v.push((name(&p), format!("unreadable: {e}"))),
+                }
+            }
+        }
+        v
+    }
+
+    /// Reads the picked program again just before it starts, so a file changed since it
+    /// was picked is checked as it is now. `false` when it may not start.
+    fn recheck(&mut self) -> bool {
+        let Some(path) = self.picked.clone() else {
+            return false;
+        };
+        if !self.select(&path) {
+            return false;
+        }
+        if let Some(why) = self.check.why_not() {
+            self.error = Some(why.to_string());
+            return false;
+        }
+        true
+    }
+
+    /// Posts the IntuiCAM project at `path` and checks the program as IntuiCAM's job
+    /// hand-off would ([`intuicam_project::Job::manifest`], the same gate as a
+    /// `.intuijob` beside a posted program).
+    fn select_project(&mut self, path: &Path) -> bool {
         let opened = std::fs::read_to_string(path)
             .map_err(|e| e.to_string())
             .and_then(|t| open_project(&t))
@@ -200,7 +283,30 @@ impl ProgramPage {
                 Ok((job, program, out))
             });
         match opened {
-            Ok((job, program, out)) => {
+            Ok((mut job, program, out)) => {
+                let name = out
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("")
+                    .to_string();
+                self.check = match job.manifest(&name) {
+                    Ok(m) => job::check_program(
+                        &name,
+                        program.as_bytes(),
+                        &[(
+                            path.file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("")
+                                .to_string(),
+                            m.to_json(),
+                        )],
+                    ),
+                    Err(e) => JobCheck::Blocked {
+                        job: name.clone(),
+                        reasons: vec![format!("IntuiCAM did not release this program: {e}")],
+                        findings: Vec::new(),
+                    },
+                };
                 self.backplot = Some(crate::backplot::Backplot::read(&program));
                 self.selected = Some((out, program.lines().map(String::from).collect()));
                 self.project = Some(OpenProject {
@@ -210,11 +316,14 @@ impl ProgramPage {
                     show_plan: true,
                 });
                 self.error = None;
+                true
             }
             Err(e) => {
                 self.selected = None;
+                self.check = JobCheck::NotChecked;
                 self.backplot = None;
                 self.error = Some(format!("{}: {e}", path.display()));
+                false
             }
         }
     }
@@ -252,7 +361,7 @@ impl ProgramPage {
     ) {
         let loaded = status.program.as_deref();
         let selected_path = self.selected.as_ref().map(|(p, _)| p.display().to_string());
-        let controls = run_controls(status, self.selected.is_some());
+        let controls = run_controls(status, self.selected.is_some(), &self.check);
         let gap = space::M;
         let total = ui.available_width() - 2.0 * gap;
         let widths = [total * 0.24, total * 0.50, total * 0.26];
@@ -469,7 +578,10 @@ impl ProgramPage {
             }
             v
         };
-        if let Some(why) = controls.why_not {
+        // A block by IntuiCAM's check is said in the check card below.
+        if let Some(why) = &controls.why_not
+            && self.check.why_not() != Some(why.as_str())
+        {
             ui.label(RichText::new(why).color(design::palette(ui.ctx()).ink_muted));
         }
         if controls.resume {
@@ -480,18 +592,17 @@ impl ProgramPage {
             if big(ui, "Pause", Role::Mandatory, true).clicked() {
                 out.push(("Pause".into(), vec![Command::Pause]));
             }
-        } else if big(ui, "Run program", Role::Mandatory, controls.run).clicked() {
+        } else if big(ui, "Run program", Role::Mandatory, controls.run).clicked() && self.recheck()
+        {
             let mut v = open_first(&sel);
             v.push(Command::Run { from_line: None });
             out.push(("Run program".into(), v));
         }
         ui.add_space(space::S);
-        if big(ui, "One line", Role::Neutral, controls.step).clicked() {
-            let mut v = if status.program_state == ProgramState::Idle {
-                open_first(&sel)
-            } else {
-                Vec::new()
-            };
+        let idle = status.program_state == ProgramState::Idle;
+        if big(ui, "One line", Role::Neutral, controls.step).clicked() && (!idle || self.recheck())
+        {
+            let mut v = if idle { open_first(&sel) } else { Vec::new() };
             v.push(Command::Step);
             out.push(("One line".into(), v));
         }
@@ -503,7 +614,93 @@ impl ProgramPage {
             ui.add_space(space::M);
             ui.label(RichText::new(e).color(Role::Emergency.swatch(ui.ctx()).fill));
         }
+        if self.selected.is_some() {
+            ui.add_space(space::M);
+            check_card(ui, &self.check);
+        }
     }
+}
+
+fn is_job_file(p: &Path) -> bool {
+    p.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case(job::EXTENSION))
+}
+
+/// What IntuiCAM's check says, in IEC 60073 colours: red when it blocks the start
+/// (a hazard), yellow when parts of the job will not be as modelled, green when clean,
+/// grey for a program IntuiCAM did not check.
+fn check_card(ui: &mut Ui, check: &JobCheck) {
+    use intuicam_job::Severity;
+    let (role, headline, findings): (Role, String, &[intuicam_job::Finding]) = match check {
+        JobCheck::NotChecked => (Role::Neutral, "Not checked by IntuiCAM".into(), &[]),
+        JobCheck::Blocked {
+            reasons, findings, ..
+        } => (
+            Role::Emergency,
+            format!("Blocked: {}", reasons.join(" ")),
+            findings,
+        ),
+        JobCheck::Clear {
+            worst,
+            findings,
+            setup,
+            work_offset,
+            ..
+        } => {
+            let at = work_offset
+                .as_deref()
+                .map(|w| format!(", {w}"))
+                .unwrap_or_default();
+            match worst {
+                Some(Severity::Quality | Severity::Incomplete) => (
+                    Role::Abnormal,
+                    format!("Checked by IntuiCAM (setup {setup}{at}): read the notes"),
+                    findings,
+                ),
+                _ => (
+                    Role::Normal,
+                    format!("Checked by IntuiCAM (setup {setup}{at})"),
+                    findings,
+                ),
+            }
+        }
+    };
+    card(ui, "IntuiCAM check", |ui| {
+        let s = role.swatch(ui.ctx());
+        Frame::new()
+            .fill(s.fill)
+            .inner_margin(space::S)
+            .corner_radius(4.0)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(headline).font(text::body()).color(s.text));
+            });
+        let mut sorted: Vec<&intuicam_job::Finding> = findings.iter().collect();
+        sorted.sort_by_key(|f| std::cmp::Reverse(f.severity));
+        ScrollArea::vertical()
+            .id_salt("job-findings")
+            .max_height((ui.available_height() - space::M).max(48.0))
+            .show(ui, |ui| {
+                for f in sorted {
+                    let colour = match f.severity {
+                        Severity::Critical => Role::Emergency.swatch(ui.ctx()).fill,
+                        _ => design::palette(ui.ctx()).ink,
+                    };
+                    ui.add_space(space::S);
+                    ui.label(
+                        RichText::new(f.severity.label().to_uppercase())
+                            .font(text::small())
+                            .color(colour),
+                    );
+                    ui.label(
+                        RichText::new(&f.message)
+                            .font(text::small())
+                            .color(design::palette(ui.ctx()).ink),
+                    );
+                }
+            });
+    });
 }
 
 fn big(ui: &mut Ui, label: &str, role: Role, enabled: bool) -> egui::Response {
@@ -562,16 +759,39 @@ mod tests {
     // observed on the sim) and while not on; the page must not offer it then.
     #[test]
     fn run_only_when_on_homed_and_picked() {
+        let ok = JobCheck::NotChecked;
         let s = status(MachineState::On, false, ProgramState::Idle);
-        assert!(!run_controls(&s, true).run);
+        assert!(!run_controls(&s, true, &ok).run);
         let s = status(MachineState::Off, true, ProgramState::Idle);
-        assert!(!run_controls(&s, true).run);
+        assert!(!run_controls(&s, true, &ok).run);
         let s = status(MachineState::On, true, ProgramState::Idle);
-        assert!(!run_controls(&s, false).run);
-        assert!(run_controls(&s, true).run);
+        assert!(!run_controls(&s, false, &ok).run);
+        assert!(run_controls(&s, true, &ok).run);
         let s = status(MachineState::On, true, ProgramState::Running);
-        let c = run_controls(&s, true);
+        let c = run_controls(&s, true, &ok);
         assert!(!c.run && c.pause && c.stop && c.step);
+    }
+
+    // Reference: IntuiCAM's release gate (roadmap 3.3, "cycle start blocked on critical
+    // readback findings"): a blocked program does not start by Run or One line, but a
+    // run already going can still be held, stepped and stopped.
+    #[test]
+    fn a_blocked_program_does_not_start() {
+        let blocked = JobCheck::Blocked {
+            job: "p.intuijob".into(),
+            reasons: vec!["IntuiCAM found a critical problem in this program.".into()],
+            findings: Vec::new(),
+        };
+        let s = status(MachineState::On, true, ProgramState::Idle);
+        let c = run_controls(&s, true, &blocked);
+        assert!(!c.run && !c.step);
+        assert_eq!(
+            c.why_not.as_deref(),
+            Some("IntuiCAM found a critical problem in this program.")
+        );
+        let s = status(MachineState::On, true, ProgramState::Paused);
+        let c = run_controls(&s, true, &blocked);
+        assert!(c.resume && c.step && c.stop);
     }
 
     // Reference: ISO 6983 program files by their usual extensions; regression test of
