@@ -29,6 +29,11 @@ cargo run -p intuigui-app              # on the mock controller
 cargo run -p intuigui-app -- --linuxcnc   # on a running LinuxCNC (linuxcncrsh on port 5007)
 ```
 
+IntuiGUI must be the only program that reads LinuxCNC's errors. LinuxCNC keeps one
+error queue and each reader takes the errors it reads, so do not run AXIS, another
+`linuxcncrsh` client that sends `get error`, or linuxcnc-grpc with its error channel on
+alongside it, or IntuiGUI will miss errors (issue #18). Status-only clients are fine.
+
 Screenshots are regenerated with `INTUIGUI_SCREENSHOTS=1 cargo test -p intuigui-app`.
 
 ## Principles
