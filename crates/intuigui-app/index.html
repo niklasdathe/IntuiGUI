@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IntuiGUI demo</title>
+  <link data-trunk rel="rust" data-bin="intuigui" data-cargo-profile="wasm-release" data-wasm-opt="z">
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #f4f5f7;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    canvas { width: 100%; height: 100%; display: block; }
+    #loading {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      padding: 1.5rem;
+      text-align: center;
+      color: #1f2328;
+      background: #f4f5f7;
+      z-index: 10;
+    }
+    #loading strong { font-size: 1.1rem; }
+    #loading span { font-size: 0.9rem; color: #57606a; max-width: 34rem; }
+  </style>
+</head>
+<body>
+  <canvas id="intuigui"></canvas>
+  <div id="loading">
+    <strong>Loading the IntuiGUI demo…</strong>
+    <span>A demo on a stand-in lathe, not connected to any machine. It runs in your browser via WebAssembly.</span>
+    <noscript><span>JavaScript and WebAssembly are required to run the IntuiGUI demo.</span></noscript>
+  </div>
+</body>
+</html>

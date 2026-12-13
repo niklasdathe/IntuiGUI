@@ -23,6 +23,8 @@ pub struct ProgramPage {
     files: Vec<PathBuf>,
     selected: Option<(PathBuf, Vec<String>)>,
     error: Option<String>,
+    /// Programs held in memory, read before the file system (the browser demo).
+    memory: Vec<(PathBuf, String)>,
 }
 
 /// List the program files of a folder, sorted by name.
@@ -97,11 +99,28 @@ impl ProgramPage {
             files,
             selected: None,
             error: None,
+            memory: Vec::new(),
+        }
+    }
+
+    /// A page listing programs held in memory as if they were the folder `dir`, for
+    /// the browser, which has no file system. The controller must hold the same
+    /// programs under the same paths (the mock's `add_program`).
+    pub fn in_memory(dir: PathBuf, programs: Vec<(PathBuf, String)>) -> ProgramPage {
+        let mut files: Vec<PathBuf> = programs.iter().map(|(p, _)| p.clone()).collect();
+        files.sort();
+        ProgramPage {
+            dir: Some(dir),
+            files,
+            selected: None,
+            error: None,
+            memory: programs,
         }
     }
 
     fn select(&mut self, path: &Path) {
-        match std::fs::read_to_string(path) {
+        let held = self.memory.iter().find(|(p, _)| p == path);
+        match held.map_or_else(|| std::fs::read_to_string(path), |(_, t)| Ok(t.clone())) {
             Ok(t) => {
                 self.selected = Some((path.to_path_buf(), t.lines().map(String::from).collect()));
                 self.error = None;

@@ -1,0 +1,32 @@
+; IntuiGUI browser demo: a stepped shaft from 30 mm bar.
+; Metric, lathe plane, diameter mode. Inside the ModuLathe v2 soft limits.
+G21 G18 G90 G7 G94
+S900 M3
+M8
+G0 X34 Z3
+; face
+G1 Z0 F150
+G1 X-0.8 F90
+G0 Z2
+; rough to 26 mm
+G0 X26
+G1 Z-40 F180
+G1 X31
+G0 Z2
+; rough to 22 mm
+G0 X22
+G1 Z-24 F180
+G1 X27
+G0 Z2
+; finish 20 mm with a 1 mm chamfer
+G0 X17
+G1 Z0 F100
+G1 X20 Z-1.5
+G1 Z-24
+G1 X26
+G1 Z-40
+G1 X31
+G0 X40 Z10
+M9
+M5
+M30

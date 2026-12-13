@@ -16,7 +16,11 @@
 
 #![forbid(unsafe_code)]
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+// `std::time::Instant` panics in the browser (wasm32-unknown-unknown); `web_time::Instant`
+// is the same type on native targets and `performance.now()` in the browser.
+use web_time::Instant;
 
 use intuigui_controller::Controller;
 use intuigui_protocol::{
@@ -129,6 +133,9 @@ pub struct MockLathe {
     /// line (LinuxCNC moves nothing on it, observed).
     read_ahead_done: bool,
     events: Vec<Event>,
+    /// Programs held in memory, by path, opened before the file system is asked (the
+    /// browser demo has no file system).
+    files: Vec<(String, String)>,
 }
 
 impl MockLathe {
@@ -184,7 +191,16 @@ impl MockLathe {
             single_block: false,
             read_ahead_done: false,
             events: Vec::new(),
+            files: Vec::new(),
         }
+    }
+
+    /// Hold a program in memory under `path`: `OpenProgram(path)` then reads `text`
+    /// instead of the file system (for the browser demo, which has none).
+    pub fn add_program(&mut self, path: impl Into<String>, text: impl Into<String>) {
+        let path = path.into();
+        self.files.retain(|(p, _)| *p != path);
+        self.files.push((path, text.into()));
     }
 
     /// Move simulated time on (manual clock only; ignored for the wall clock).
@@ -602,8 +618,11 @@ impl Controller for MockLathe {
             Command::OpenProgram(path) => {
                 self.require_idle()?;
                 self.require_mode(OperatingMode::Automatic)?;
-                let text = std::fs::read_to_string(path)
-                    .map_err(|e| CommandError::Refused(format!("{path}: {e}")))?;
+                let text = match self.files.iter().find(|(p, _)| p == path) {
+                    Some((_, t)) => t.clone(),
+                    None => std::fs::read_to_string(path)
+                        .map_err(|e| CommandError::Refused(format!("{path}: {e}")))?,
+                };
                 let keep = (self.diameter_mode, self.position.clone());
                 let moves = self.interpret(&text);
                 self.diameter_mode = keep.0;

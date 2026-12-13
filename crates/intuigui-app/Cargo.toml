@@ -19,10 +19,20 @@ path = "src/main.rs"
 intuigui-controller.workspace = true
 intuigui-protocol.workspace = true
 intuigui-backend-mock.workspace = true
-intuigui-backend-linuxcnc.workspace = true
 egui.workspace = true
 intuicam-theme.workspace = true
 eframe.workspace = true
+web-time.workspace = true
+
+# LinuxCNC runs beside the app (linuxcncrsh, halcmd): not in the browser.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+intuigui-backend-linuxcnc.workspace = true
+
+# The browser demo (index.html, built with trunk; .github/workflows/pages.yml).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = ["Window", "Document", "HtmlCanvasElement", "Element"] }
+wasm-bindgen.workspace = true
 
 [dev-dependencies]
 egui_kittest.workspace = true

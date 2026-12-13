@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod demo;
 pub mod design;
 pub mod log;
 pub mod machine;
@@ -9,12 +10,32 @@ pub mod program;
 
 use intuigui_controller::Controller;
 
+/// The user's theme file (IntuiCAM's `docs/theme.md`).
+#[cfg(not(target_arch = "wasm32"))]
+type ThemeFile = intuicam_theme::file::Watcher;
+
+/// In the browser there is no theme file: the built-in theme only.
+#[cfg(target_arch = "wasm32")]
+type ThemeFile = NoThemeFile;
+
+/// Stands for the theme file in the browser, where there is none.
+#[cfg(target_arch = "wasm32")]
+struct NoThemeFile {
+    error: Option<String>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl NoThemeFile {
+    fn poll(&mut self, _ctx: &egui::Context) {}
+    fn save_preference(&mut self, _p: intuicam_theme::Preference) {}
+}
+
 /// The application: for now one page, the machine page.
 pub struct IntuiGui {
     /// The machine page.
     pub machine: machine::MachinePage,
     /// The user's theme file, shared with IntuiCAM, when the app reads one.
-    theme: Option<intuicam_theme::file::Watcher>,
+    theme: Option<ThemeFile>,
 }
 
 impl IntuiGui {
@@ -30,6 +51,7 @@ impl IntuiGui {
     /// The app on a controller with the user's theme file (IntuiCAM's `docs/theme.md`):
     /// installs it on the context and follows changes to it, so IntuiGUI and IntuiCAM
     /// look the same.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn with_theme_file(controller: Box<dyn Controller>, ctx: &egui::Context) -> IntuiGui {
         let watcher = intuicam_theme::file::Watcher::install(
             ctx,
