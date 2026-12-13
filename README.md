@@ -29,10 +29,21 @@ program text with the line the controller reports highlighted, and Continue, One
 Stop. The live test does the same on LinuxCNC and checks state, file and line against
 `linuxcnc.stat` ([render on LinuxCNC](docs/images/program-page-linuxcnc.png)).*
 
+![IntuiGUI program page drawing the toolpath while LinuxCNC runs it](docs/images/program-toolpath.png)
+
+*The program page on LinuxCNC during the second turning pass of `turn.ngc`. Above the
+text is the toolpath, read with IntuiCAM's G-code reader: red dashed rapids, blue
+feeds, the moves already done faded, and the current line in bold. The tool's trace
+from the status is drawn in grey, and the ring marks where the tool is now. Every move
+drawn is checked against LinuxCNC's own interpreter (`rs274`) to within 1 µm. The
+recorded trace is checked against the sim's `trace_check.py` and stays within 2 µm of
+LinuxCNC's path.*
+
 ![IntuiGUI program page with an IntuiCAM project](docs/images/project-page.png)
 
 *An IntuiCAM project opened on the program page: the part, the bar and the chuck in
-IntuiCAM's own lathe view (shared crate `intuicam-view`). The program IntuiGUI posts from
+IntuiCAM's own lathe view (shared crate `intuicam-view`). Toolpath switches to the
+posted program's toolpath. The program IntuiGUI posts from
 the project is checked to equal the one IntuiCAM posts, byte for byte.*
 
 ![IntuiGUI messages page on LinuxCNC](docs/images/messages-page-linuxcnc.png)

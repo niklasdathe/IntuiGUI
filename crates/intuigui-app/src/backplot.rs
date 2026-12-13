@@ -1,0 +1,299 @@
+//! The toolpath of the picked program and the live tool trace (roadmap phase 2.3).
+//!
+//! The program is read with IntuiCAM's G-code reader (`intuicam-nc`), which IntuiCAM
+//! compares motion for motion with LinuxCNC's own interpreter (`rs274`); IntuiGUI's
+//! `backplot` test holds the moves drawn here against `rs274`'s canonical moves for the
+//! same programs. The trace is the tool position from the controller's status
+//! (`work_position`, the program's coordinates), so it lies on the drawn path.
+//!
+//! Drawn in the lathe's Z/X plane per ISO 841: Z to the right, X (a radius) up.
+
+use egui::{Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
+use intuicam_nc::{Motion, MotionKind, NcProgram};
+use intuigui_protocol::{Axis, AxisValues, MachineStatus, ProgramState};
+
+use crate::design::{self, Role};
+
+/// Most points the trace keeps (at the 10 ms poll about 80 minutes of motion).
+pub const TRACE_CAPACITY: usize = 500_000;
+
+/// One recorded tool position.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TracePoint {
+    /// In the program's coordinates (z, radius), from the status's `work_position`.
+    pub work: (f64, f64),
+    /// In machine coordinates (z, radius), from the status's `machine_position`.
+    pub machine: (f64, f64),
+    /// Program line the controller reported with it.
+    pub line: u32,
+}
+
+/// The read program, the trace, and the view's pan and zoom.
+pub struct Backplot {
+    program: Result<NcProgram, String>,
+    trace: Vec<TracePoint>,
+    was_running: bool,
+    centre: (f64, f64),
+    scale: f64,
+    fitted: bool,
+}
+
+/// `text` without its `;` comments. In LinuxCNC a `;` outside parentheses starts a
+/// comment that runs to the end of the line (LinuxCNC documentation, "G-code overview",
+/// section "Comments"); IntuiCAM's reader refuses them (IntuiCAM issue 348), so they
+/// are taken out here, keeping every line in its place.
+pub fn strip_semicolon_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (i, line) in text.split('\n').enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        let mut inside = false;
+        let mut end = line.len();
+        for (k, c) in line.char_indices() {
+            match c {
+                '(' => inside = true,
+                ')' => inside = false,
+                ';' if !inside => {
+                    end = k;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        out.push_str(&line[..end]);
+    }
+    out
+}
+
+fn axis(v: &AxisValues, a: Axis) -> Option<f64> {
+    v.iter().find(|(x, _)| *x == a).map(|(_, v)| *v)
+}
+
+impl Backplot {
+    /// Reads `text` as a LinuxCNC (RS274NGC) lathe program.
+    pub fn read(text: &str) -> Backplot {
+        Backplot {
+            program: intuicam_nc::read(
+                &strip_semicolon_comments(text),
+                intuicam_nc::Dialect::LinuxCnc,
+            )
+            .map_err(|e| e.to_string()),
+            trace: Vec::new(),
+            was_running: false,
+            centre: (0.0, 0.0),
+            scale: 1.0,
+            fitted: false,
+        }
+    }
+
+    /// The motions read, or why the program could not be read.
+    pub fn motions(&self) -> Result<&[Motion], &str> {
+        match &self.program {
+            Ok(p) => Ok(&p.motions),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The trace recorded since the last run started.
+    pub fn trace(&self) -> &[TracePoint] {
+        &self.trace
+    }
+
+    /// Records the tool position while this program runs. A new run clears the trace;
+    /// the trace stays after the run ends.
+    pub fn observe(&mut self, s: &MachineStatus) {
+        let running = s.program_state != ProgramState::Idle;
+        if running && !self.was_running {
+            self.trace.clear();
+        }
+        self.was_running = running;
+        if !running {
+            return;
+        }
+        let (Some(wz), Some(wx), Some(mz), Some(mx)) = (
+            axis(&s.work_position, Axis::Z),
+            axis(&s.work_position, Axis::X),
+            axis(&s.machine_position, Axis::Z),
+            axis(&s.machine_position, Axis::X),
+        ) else {
+            return;
+        };
+        let p = TracePoint {
+            work: (wz, wx),
+            machine: (mz, mx),
+            line: s.program_line,
+        };
+        if self
+            .trace
+            .last()
+            .is_some_and(|l| l.work == p.work && l.line == p.line)
+        {
+            return;
+        }
+        if self.trace.len() >= TRACE_CAPACITY {
+            self.trace.remove(0);
+        }
+        self.trace.push(p);
+    }
+
+    /// Points along a motion in (z, radius), arcs in steps of at most 3°.
+    pub fn points(m: &Motion) -> Vec<(f64, f64)> {
+        match m.kind {
+            MotionKind::Arc {
+                clockwise, centre, ..
+            } => {
+                let (cz, cr) = (centre.z, centre.r);
+                let a0 = (m.from.r - cr).atan2(m.from.z - cz);
+                let a1 = (m.to.r - cr).atan2(m.to.z - cz);
+                let tau = std::f64::consts::TAU;
+                // In the Z/X plane seen from +Y (ISO 841, G18), G2 runs clockwise: the
+                // angle measured from +Z towards +X decreases.
+                let mut sweep = if clockwise {
+                    -((a0 - a1).rem_euclid(tau))
+                } else {
+                    (a1 - a0).rem_euclid(tau)
+                };
+                if sweep.abs() < 1e-12 {
+                    sweep = if clockwise { -tau } else { tau };
+                }
+                let r = (m.from.z - cz).hypot(m.from.r - cr);
+                let n = ((sweep.abs() / 3f64.to_radians()).ceil() as usize).max(1);
+                (0..=n)
+                    .map(|i| {
+                        let a = a0 + sweep * i as f64 / n as f64;
+                        (cz + r * a.cos(), cr + r * a.sin())
+                    })
+                    .collect()
+            }
+            _ => vec![(m.from.z, m.from.r), (m.to.z, m.to.r)],
+        }
+    }
+
+    fn fit(&mut self, rect: Rect) {
+        let mut lo = (f64::MAX, f64::MAX);
+        let mut hi = (f64::MIN, f64::MIN);
+        if let Ok(p) = &self.program {
+            for m in &p.motions {
+                for (z, r) in Self::points(m) {
+                    lo = (lo.0.min(z), lo.1.min(r));
+                    hi = (hi.0.max(z), hi.1.max(r));
+                }
+            }
+        }
+        if lo.0 > hi.0 {
+            lo = (-10.0, 0.0);
+            hi = (10.0, 10.0);
+        }
+        // The spindle axis is always in view.
+        lo.1 = lo.1.min(0.0);
+        let (w, h) = ((hi.0 - lo.0).max(1.0), (hi.1 - lo.1).max(1.0));
+        self.scale = (f64::from(rect.width()) / w).min(f64::from(rect.height()) / h) * 0.85;
+        self.centre = ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0);
+        self.fitted = true;
+    }
+
+    /// Draws the toolpath and the trace in the space left in `ui`. `line` is the
+    /// controller's program line while this program is loaded (0: none).
+    pub fn ui(&mut self, ui: &mut Ui, line: u32) {
+        let size = ui.available_size().max(Vec2::splat(64.0));
+        let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        if !self.fitted || resp.double_clicked() {
+            self.fit(rect);
+        }
+        if resp.dragged() {
+            let d = resp.drag_delta();
+            self.centre.0 -= f64::from(d.x) / self.scale;
+            self.centre.1 += f64::from(d.y) / self.scale;
+        }
+        if resp.hovered() {
+            let s = ui.input(|i| i.smooth_scroll_delta.y + (i.zoom_delta() - 1.0) * 200.0);
+            if s != 0.0 {
+                self.scale = (self.scale * (1.0 + f64::from(s) * 0.002)).clamp(0.05, 2000.0);
+            }
+        }
+        let th = intuicam_theme::current(ui.ctx()).view;
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 0.0, th.background.c());
+        let (c, k) = (self.centre, self.scale);
+        let at = |z: f64, r: f64| -> Pos2 {
+            Pos2::new(
+                rect.center().x + ((z - c.0) * k) as f32,
+                rect.center().y - ((r - c.1) * k) as f32,
+            )
+        };
+        // The spindle axis (X = 0).
+        let (z0, z1) = (
+            c.0 - f64::from(rect.width()) / k,
+            c.0 + f64::from(rect.width()) / k,
+        );
+        painter.add(Shape::dashed_line(
+            &[at(z0, 0.0), at(z1, 0.0)],
+            Stroke::new(1.0, th.axis.c()),
+            8.0,
+            4.0,
+        ));
+        let program = match &self.program {
+            Ok(p) => p,
+            Err(e) => {
+                painter.text(
+                    rect.left_top() + Vec2::new(12.0, 12.0),
+                    egui::Align2::LEFT_TOP,
+                    format!("Cannot draw this program: {e}"),
+                    crate::design::text::body(),
+                    design::palette(ui.ctx()).ink,
+                );
+                return;
+            }
+        };
+        let current = Role::Mandatory.swatch(ui.ctx()).fill;
+        for m in &program.motions {
+            let pts: Vec<Pos2> = Self::points(m).into_iter().map(|(z, r)| at(z, r)).collect();
+            let rapid = matches!(m.kind, MotionKind::Rapid);
+            let base = if rapid { th.rapid.c() } else { th.feed.c() };
+            let line_no = m.line as u32;
+            let (color, width) = if line > 0 && line_no == line {
+                (current, 3.0)
+            } else if line > 0 && line_no < line {
+                (base.gamma_multiply(0.35), 1.5)
+            } else {
+                (base, 1.5)
+            };
+            if rapid {
+                painter.add(Shape::dashed_line(
+                    &pts,
+                    Stroke::new(width, color),
+                    6.0,
+                    4.0,
+                ));
+            } else {
+                painter.add(Shape::line(pts, Stroke::new(width, color)));
+            }
+        }
+        if self.trace.len() > 1 {
+            let pts: Vec<Pos2> = self.trace.iter().map(|p| at(p.work.0, p.work.1)).collect();
+            painter.add(Shape::line(
+                pts,
+                Stroke::new(1.5, design::palette(ui.ctx()).ink.gamma_multiply(0.8)),
+            ));
+        }
+        if let Some(p) = self.trace.last() {
+            let q = at(p.work.0, p.work.1);
+            painter.circle_stroke(q, 7.0, Stroke::new(2.5, current));
+            painter.circle_filled(q, 2.5, current);
+        }
+        // Axis directions (ISO 841): +Z to the right, +X up.
+        let o = rect.left_bottom() + Vec2::new(18.0, -18.0);
+        let ink = th.caption.c();
+        for (dir, name) in [(Vec2::new(36.0, 0.0), "Z"), (Vec2::new(0.0, -36.0), "X")] {
+            painter.arrow(o, dir, Stroke::new(1.5, ink));
+            painter.text(
+                o + dir * 1.25,
+                egui::Align2::CENTER_CENTER,
+                name,
+                crate::design::text::small(),
+                ink,
+            );
+        }
+    }
+}

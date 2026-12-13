@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod backplot;
 pub mod demo;
 pub mod design;
 pub mod log;

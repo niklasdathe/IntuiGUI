@@ -31,6 +31,7 @@ intuicam-view = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "0a6739
 intuicam-project = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "0a67392c01774e9329eabf91f752076b138f93eb" }
 # The job hand-off from IntuiCAM (IntuiCAM docs/job-handoff.md): the manifest and its gate.
 intuicam-job = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "0a67392c01774e9329eabf91f752076b138f93eb" }
+intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "0a67392c01774e9329eabf91f752076b138f93eb" }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland", "accesskit"] }
 egui_kittest = { version = "0.38", features = ["wgpu"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
