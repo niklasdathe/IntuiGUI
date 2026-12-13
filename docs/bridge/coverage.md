@@ -39,7 +39,7 @@ linuxcnc-grpc, both on the simulator, in CI only.
 | Coolant flood / mist | `flood`, `mist` | rsh `get flood`, `get mist` | |
 | Tool in spindle | `tool_in_spindle` | rsh `get tool` | |
 | Tool offset in use | `tool_offset` | rsh `get tool_offset` | |
-| Tool table | `tool_table` | **gap** (rsh loads, does not list) | read the `.tbl` file named in the ini (IntuiCAM's tool-table reader) |
+| Tool table | `tool_table` | the `.tbl` file named by rsh `get inifile` and `get ini TOOL_TABLE EMCIO` (`parse::tool_table`, #59) | |
 | Program file | `file` | rsh `get program` | |
 | Program line (executing) | `motion_line`, `current_line` | HAL `motion.program-line`; rsh `get program_line` | |
 | Active G codes / M codes | `gcodes`, `mcodes` | rsh `get program_codes` | |

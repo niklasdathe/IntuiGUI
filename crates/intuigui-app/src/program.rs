@@ -11,8 +11,8 @@
 use std::path::{Path, PathBuf};
 
 use egui::{Button, Frame, RichText, ScrollArea, Ui};
-use intuigui_core::job::{self, JobCheck};
-use intuigui_protocol::{Command, MachineState, MachineStatus, ProgramState};
+use intuigui_core::job::{self, JobCheck, ToolProblem};
+use intuigui_protocol::{Command, MachineState, MachineStatus, ProgramState, ToolEntry};
 
 use crate::design::{self, Role, space, text};
 
@@ -67,6 +67,9 @@ pub struct ProgramPage {
     memory: Vec<(PathBuf, String)>,
     /// The picked program's toolpath and the live trace (roadmap 2.3).
     backplot: Option<crate::backplot::Backplot>,
+    /// The controller's tool table as last read (issue #59); `None` before the first
+    /// read.
+    tool_table: Option<Result<Vec<ToolEntry>, String>>,
 }
 
 /// List the program files of a folder, sorted by name.
@@ -153,6 +156,7 @@ impl ProgramPage {
             error: None,
             memory: Vec::new(),
             backplot: None,
+            tool_table: None,
         }
     }
 
@@ -176,6 +180,7 @@ impl ProgramPage {
             error: None,
             memory: programs,
             backplot: None,
+            tool_table: None,
         }
     }
 
@@ -255,11 +260,50 @@ impl ProgramPage {
         if !self.select(&path) {
             return false;
         }
-        if let Some(why) = self.check.why_not() {
+        if let Some(why) = self.effective_check().why_not() {
             self.error = Some(why.to_string());
             return false;
         }
         true
+    }
+
+    /// Takes the controller's tool table, read by the machine page.
+    pub fn set_tool_table(&mut self, table: Result<Vec<ToolEntry>, String>) {
+        self.tool_table = Some(table);
+    }
+
+    /// What is wrong with the job's tools in the controller's table (roadmap 5.2,
+    /// issue #59): nothing for a program without a job, or before the table was read.
+    pub fn tool_problems(&self) -> Vec<ToolProblem> {
+        let tools = self.check.tools();
+        if tools.is_empty() {
+            return Vec::new();
+        }
+        match &self.tool_table {
+            None => Vec::new(),
+            Some(Ok(table)) => job::check_tools(tools, table),
+            Some(Err(e)) => vec![ToolProblem::NoTable(e.clone())],
+        }
+    }
+
+    /// IntuiCAM's check, blocked as well when the job's tools are not in the
+    /// controller's table as IntuiCAM planned them.
+    fn effective_check(&self) -> JobCheck {
+        let problems = self.tool_problems();
+        match &self.check {
+            JobCheck::Clear { job, findings, .. } if !problems.is_empty() => JobCheck::Blocked {
+                job: job.clone(),
+                reasons: vec![match problems.as_slice() {
+                    [ToolProblem::NoTable(_)] | [_] => problems[0].to_string(),
+                    _ => format!(
+                        "{} tools differ from the machine's tool table.",
+                        problems.len()
+                    ),
+                }],
+                findings: findings.clone(),
+            },
+            other => other.clone(),
+        }
     }
 
     /// Posts the IntuiCAM project at `path` and checks the program as IntuiCAM's job
@@ -361,7 +405,8 @@ impl ProgramPage {
     ) {
         let loaded = status.program.as_deref();
         let selected_path = self.selected.as_ref().map(|(p, _)| p.display().to_string());
-        let controls = run_controls(status, self.selected.is_some(), &self.check);
+        let check = self.effective_check();
+        let controls = run_controls(status, self.selected.is_some(), &check);
         let gap = space::M;
         let total = ui.available_width() - 2.0 * gap;
         let widths = [total * 0.24, total * 0.50, total * 0.26];
@@ -580,7 +625,7 @@ impl ProgramPage {
         };
         // A block by IntuiCAM's check is said in the check card below.
         if let Some(why) = &controls.why_not
-            && self.check.why_not() != Some(why.as_str())
+            && check.why_not() != Some(why.as_str())
         {
             ui.label(RichText::new(why).color(design::palette(ui.ctx()).ink_muted));
         }
@@ -616,7 +661,7 @@ impl ProgramPage {
         }
         if self.selected.is_some() {
             ui.add_space(space::M);
-            check_card(ui, &self.check);
+            check_card(ui, &check, self.check.tools(), &self.tool_problems());
         }
     }
 }
@@ -630,7 +675,12 @@ fn is_job_file(p: &Path) -> bool {
 /// What IntuiCAM's check says, in IEC 60073 colours: red when it blocks the start
 /// (a hazard), yellow when parts of the job will not be as modelled, green when clean,
 /// grey for a program IntuiCAM did not check.
-fn check_card(ui: &mut Ui, check: &JobCheck) {
+fn check_card(
+    ui: &mut Ui,
+    check: &JobCheck,
+    tools: &[intuicam_job::Tool],
+    problems: &[ToolProblem],
+) {
     use intuicam_job::Severity;
     let (role, headline, findings): (Role, String, &[intuicam_job::Finding]) = match check {
         JobCheck::NotChecked => (Role::Neutral, "Not checked by IntuiCAM".into(), &[]),
@@ -678,10 +728,15 @@ fn check_card(ui: &mut Ui, check: &JobCheck) {
             });
         let mut sorted: Vec<&intuicam_job::Finding> = findings.iter().collect();
         sorted.sort_by_key(|f| std::cmp::Reverse(f.severity));
+        // tools and findings scroll together inside the card, so the card ends at the
+        // foot of the column
         ScrollArea::vertical()
             .id_salt("job-findings")
             .max_height((ui.available_height() - space::M).max(48.0))
             .show(ui, |ui| {
+                if !tools.is_empty() {
+                    tools_list(ui, tools, problems);
+                }
                 for f in sorted {
                     let colour = match f.severity {
                         Severity::Critical => Role::Emergency.swatch(ui.ctx()).fill,
@@ -701,6 +756,58 @@ fn check_card(ui: &mut Ui, check: &JobCheck) {
                 }
             });
     });
+}
+
+/// The job's tools beside the controller's table: each in the table as planned, or what
+/// differs, in IEC 60073 red.
+fn tools_list(ui: &mut Ui, tools: &[intuicam_job::Tool], problems: &[ToolProblem]) {
+    ui.add_space(space::S);
+    ui.label(
+        RichText::new("TOOLS IN THE MACHINE'S TABLE")
+            .font(text::small())
+            .color(design::palette(ui.ctx()).ink_muted),
+    );
+    if let Some(e) = problems
+        .iter()
+        .find(|p| matches!(p, ToolProblem::NoTable(_)))
+    {
+        ui.label(
+            RichText::new(e.to_string())
+                .font(text::small())
+                .color(Role::Emergency.swatch(ui.ctx()).fill),
+        );
+        return;
+    }
+    for t in tools {
+        let own: Vec<&ToolProblem> = problems
+            .iter()
+            .filter(|p| match p {
+                ToolProblem::Missing { number, .. }
+                | ToolProblem::Radius { number, .. }
+                | ToolProblem::Orientation { number, .. } => *number == t.number,
+                ToolProblem::NoTable(_) => false,
+            })
+            .collect();
+        let head = format!(
+            "T{}  r {} mm, orientation {}  {}",
+            t.number, t.nose_radius_mm, t.orientation, t.name
+        );
+        if own.is_empty() {
+            ui.label(
+                RichText::new(format!("{head}: as planned"))
+                    .font(text::small())
+                    .color(design::palette(ui.ctx()).ink),
+            );
+        } else {
+            for p in own {
+                ui.label(
+                    RichText::new(p.to_string())
+                        .font(text::small())
+                        .color(Role::Emergency.swatch(ui.ctx()).fill),
+                );
+            }
+        }
+    }
 }
 
 fn big(ui: &mut Ui, label: &str, role: Role, enabled: bool) -> egui::Response {

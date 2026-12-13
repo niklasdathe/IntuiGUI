@@ -6,8 +6,14 @@
 //! `collar_unsafe` is refused by it (one critical finding). A program edited after the
 //! check no longer matches the SHA-256 in its job file (FIPS 180-4).
 //!
-//! With `INTUIGUI_SCREENSHOTS=1` it also writes `docs/images/program-page-checked.png` and
-//! `program-page-blocked.png`.
+//! The job's tools are also matched to the controller's tool table (issue #59, roadmap
+//! 5.2). Reference: the tools the job file names (written by IntuiCAM) and the sim's
+//! ModuLathe v2 table (`linuxcnc-lathe-sim` `configs/modulathe_v2/tool.tbl`, which the
+//! mock holds by default). Unless a test says otherwise, the controller holds the job's
+//! own tools, as an operator who loaded IntuiCAM's tool table would.
+//!
+//! With `INTUIGUI_SCREENSHOTS=1` it also writes `docs/images/program-page-checked.png`,
+//! `program-page-blocked.png` and `program-page-tools.png`.
 
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
@@ -17,7 +23,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_mock::{MockConfig, MockLathe};
-use intuigui_protocol::{Command, MachineStatus, ProgramState};
+use intuigui_protocol::{Command, MachineStatus, ProgramState, ToolEntry};
 
 type H = Harness<'static, IntuiGui>;
 
@@ -43,8 +49,35 @@ fn enabled(h: &H, label: &str) -> bool {
     !h.get_by_label(label).accesskit_node().is_disabled()
 }
 
+/// The tools the collar job names, as a controller's table holding them.
+fn collar_tools() -> Vec<ToolEntry> {
+    let text = std::fs::read_to_string(jobs().join("collar.intuijob")).unwrap_or_default();
+    let m = intuicam_job::Manifest::from_json(&text).unwrap_or_else(|e| panic!("{e}"));
+    m.setups[0]
+        .tools
+        .iter()
+        .map(|t| ToolEntry {
+            number: t.number,
+            pocket: Some(t.number),
+            x_offset: 0.0,
+            z_offset: 0.0,
+            nose_radius: t.nose_radius_mm,
+            orientation: Some(t.orientation),
+            comment: t.name.clone(),
+        })
+        .collect()
+}
+
 fn page(dir: PathBuf) -> H {
-    let mut gui = IntuiGui::new(Box::new(MockLathe::new(MockConfig::modulathe_v2())));
+    page_with(dir, collar_tools())
+}
+
+fn page_with(dir: PathBuf, tools: Vec<ToolEntry>) -> H {
+    let cfg = MockConfig {
+        tools,
+        ..MockConfig::modulathe_v2()
+    };
+    let mut gui = IntuiGui::new(Box::new(MockLathe::new(cfg)));
     gui.machine.set_program_dir(dir);
     let mut h = Harness::builder()
         .with_size(egui::vec2(1280.0, 800.0))
@@ -152,4 +185,28 @@ fn an_intuicam_project_is_checked_like_a_job() {
     press(&mut h, "collar_shaft.intuicam");
     h.get_by_label("Checked by IntuiCAM (setup 1): read the notes");
     assert!(enabled(&h, "Run program"));
+}
+
+// Reference: the collar job's tools (T1 r 0.4, T2 r 0.4, T7 r 0.1, all orientation 2;
+// written by IntuiCAM) against the sim's ModuLathe v2 table, where T2 is a 0.2 mm
+// finisher and there is no T7. The start is blocked and both are named; once the
+// controller holds the job's tools, the program may run.
+#[test]
+fn tools_not_in_the_machines_table_block_the_start() {
+    let mut h = page_with(jobs(), MockConfig::modulathe_v2().tools);
+    press(&mut h, "collar.ngc");
+    sleep(Duration::from_millis(1100));
+    h.step();
+    h.step();
+    h.get_by_label("Blocked: 2 tools differ from the machine's tool table.");
+    h.get_by_label(
+        "T2 has nose radius 0.2 mm in the machine's tool table; IntuiCAM planned with 0.4 mm.",
+    );
+    h.get_by_label("T7 (QA1212R-03 parting and grooving, CK3) is not in the machine's tool table.");
+    h.get_by_label(
+        "T1  r 0.4 mm, orientation 2  SCLCR1212-06 right, turning, facing, chamfering: as planned",
+    );
+    assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
+    shot(&mut h, "program-page-tools.png");
+    assert_eq!(state(&mut h).program_state, ProgramState::Idle);
 }

@@ -15,7 +15,8 @@
 //! This is an operator aid, not a safety function: limits, E-stop and feed hold stay
 //! with the controller and the hardware (roadmap, "Never in the safety chain").
 
-use intuicam_job::{Block, Finding, Gate, Manifest, Severity};
+use intuicam_job::{Block, Finding, Gate, Manifest, Severity, Tool};
+use intuigui_protocol::ToolEntry;
 
 pub use intuicam_job::EXTENSION;
 
@@ -38,6 +39,8 @@ pub enum JobCheck {
         worst: Option<Severity>,
         /// The findings for this program and for the whole job.
         findings: Vec<Finding>,
+        /// The tools the program calls, as IntuiCAM planned them.
+        tools: Vec<Tool>,
     },
     /// It may not start.
     Blocked {
@@ -55,6 +58,15 @@ impl JobCheck {
     #[must_use]
     pub fn may_start(&self) -> bool {
         !matches!(self, JobCheck::Blocked { .. })
+    }
+
+    /// The tools the program calls, for a program IntuiCAM cleared.
+    #[must_use]
+    pub fn tools(&self) -> &[Tool] {
+        match self {
+            JobCheck::Clear { tools, .. } => tools,
+            _ => &[],
+        }
     }
 
     /// The first reason the start is blocked, for the run button.
@@ -103,6 +115,7 @@ pub fn check_program(file: &str, program: &[u8], jobs: &[(String, String)]) -> J
                 work_offset: setup.work_offset.clone(),
                 worst,
                 findings,
+                tools: setup.tools.clone(),
             },
             Gate::Blocked(blocks) => JobCheck::Blocked {
                 job: name.clone(),
@@ -129,6 +142,109 @@ pub fn check_program(file: &str, program: &[u8], jobs: &[(String, String)]) -> J
         };
     }
     JobCheck::NotChecked
+}
+
+/// Nose radii closer than this are the same: LinuxCNC's tool table file keeps six
+/// decimals of the diameter (LinuxCNC documentation, "Tool Table Format"; observed in the
+/// sim's `tool.tbl`), and IntuiCAM writes the radius it planned with.
+pub const RADIUS_TOLERANCE_MM: f64 = 0.001;
+
+/// A tool of the job that the controller does not hold as IntuiCAM planned it (roadmap
+/// 5.2, issue #59).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ToolProblem {
+    /// The controller's table has no tool of this number.
+    Missing {
+        /// Tool number.
+        number: u32,
+        /// The job's name for it.
+        name: String,
+    },
+    /// The nose radius differs.
+    Radius {
+        /// Tool number.
+        number: u32,
+        /// The radius IntuiCAM planned with, mm.
+        job_mm: f64,
+        /// The radius in the controller's table, mm.
+        table_mm: f64,
+    },
+    /// The tip orientation differs, or the table has none.
+    Orientation {
+        /// Tool number.
+        number: u32,
+        /// The orientation IntuiCAM planned with (LinuxCNC numbering 0–9).
+        job: u8,
+        /// The table's, if it has one.
+        table: Option<u8>,
+    },
+    /// The controller's table could not be read.
+    NoTable(String),
+}
+
+impl core::fmt::Display for ToolProblem {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            ToolProblem::Missing { number, name } => {
+                write!(f, "T{number} ({name}) is not in the machine's tool table.")
+            }
+            ToolProblem::Radius {
+                number,
+                job_mm,
+                table_mm,
+            } => write!(
+                f,
+                "T{number} has nose radius {table_mm} mm in the machine's tool table; \
+                 IntuiCAM planned with {job_mm} mm."
+            ),
+            ToolProblem::Orientation { number, job, table } => match table {
+                Some(t) => write!(
+                    f,
+                    "T{number} has orientation {t} in the machine's tool table; \
+                     IntuiCAM planned with {job}."
+                ),
+                None => write!(
+                    f,
+                    "T{number} has no orientation in the machine's tool table; \
+                     IntuiCAM planned with {job}."
+                ),
+            },
+            ToolProblem::NoTable(e) => write!(f, "The machine's tool table cannot be read: {e}"),
+        }
+    }
+}
+
+/// Compares the job's tools with the controller's table: each tool must be there with
+/// the nose radius (within [`RADIUS_TOLERANCE_MM`]) and orientation IntuiCAM planned
+/// with, because the controller's nose radius compensation and the tool's cutting edge
+/// both follow the table. Any problem blocks the start, as IntuiCAM's own gate would.
+#[must_use]
+pub fn check_tools(job: &[Tool], table: &[ToolEntry]) -> Vec<ToolProblem> {
+    let mut out = Vec::new();
+    for t in job {
+        let Some(e) = table.iter().find(|e| e.number == t.number) else {
+            out.push(ToolProblem::Missing {
+                number: t.number,
+                name: t.name.clone(),
+            });
+            continue;
+        };
+        if (e.nose_radius - t.nose_radius_mm).abs() > RADIUS_TOLERANCE_MM {
+            out.push(ToolProblem::Radius {
+                number: t.number,
+                job_mm: t.nose_radius_mm,
+                table_mm: e.nose_radius,
+            });
+        }
+        if e.orientation != Some(t.orientation) {
+            out.push(ToolProblem::Orientation {
+                number: t.number,
+                job: t.orientation,
+                table: e.orientation,
+            });
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -184,5 +300,68 @@ mod tests {
         );
         assert!(!check_program("pin.ngc", PROGRAM, std::slice::from_ref(&broken)).may_start());
         assert!(check_program("other.ngc", PROGRAM, &[broken]).may_start());
+    }
+
+    fn entry(number: u32, r: f64, q: Option<u8>) -> ToolEntry {
+        ToolEntry {
+            number,
+            pocket: Some(number),
+            x_offset: 0.0,
+            z_offset: 0.0,
+            nose_radius: r,
+            orientation: q,
+            comment: String::new(),
+        }
+    }
+
+    // Reference: the job IntuiCAM's CLI wrote for the collar shaft
+    // (`intuigui-app/tests/programs/jobs/collar.intuijob`: T1 r 0.4 Q2, T2 r 0.4 Q2,
+    // T7 r 0.1 Q2) against the sim's ModuLathe v2 tool table (`configs/modulathe_v2/
+    // tool.tbl`: T1 D0.8 Q2, T2 D0.4 Q2, no T7), read as LinuxCNC reads it.
+    #[test]
+    fn the_collar_job_against_the_sims_table() {
+        let tool = |number, name: &str, r| Tool {
+            number,
+            name: name.into(),
+            nose_radius_mm: r,
+            orientation: 2,
+        };
+        let job = [
+            tool(1, "SCLCR1212-06", 0.4),
+            tool(2, "SDJCR1212-07", 0.4),
+            tool(7, "QA1212R-03", 0.1),
+        ];
+        let table = [
+            entry(1, 0.4, Some(2)),
+            entry(2, 0.2, Some(2)),
+            entry(3, 0.1, Some(8)),
+        ];
+        assert_eq!(
+            check_tools(&job, &table),
+            [
+                ToolProblem::Radius {
+                    number: 2,
+                    job_mm: 0.4,
+                    table_mm: 0.2
+                },
+                ToolProblem::Missing {
+                    number: 7,
+                    name: "QA1212R-03".into()
+                },
+            ]
+        );
+        // within the file's rounding, and the same orientation: nothing to say
+        let fine = [
+            entry(1, 0.4004, Some(2)),
+            entry(2, 0.4, Some(2)),
+            entry(7, 0.1, Some(2)),
+        ];
+        assert!(check_tools(&job, &fine).is_empty());
+        let turned = [
+            entry(1, 0.4, Some(3)),
+            entry(2, 0.4, None),
+            entry(7, 0.1, Some(2)),
+        ];
+        assert_eq!(check_tools(&job, &turned).len(), 2);
     }
 }

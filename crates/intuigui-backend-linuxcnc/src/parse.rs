@@ -150,6 +150,53 @@ pub fn is_ack(line: &str) -> bool {
     line.trim_end().ends_with("ACK")
 }
 
+/// LinuxCNC's tool table file, as its documentation describes the format ("Tool
+/// Compensation", "Tool Table Format"): one tool per line, words of a letter and a number
+/// separated by spaces, a remark after `;`. `T` is the tool number (a line without one is
+/// skipped, and the first line of a number is the one used), `P` the pocket, `X` and `Z`
+/// the offsets, `D` the tool diameter (the nose diameter on a lathe) and `Q` the lathe
+/// orientation. Lines that begin with `;` are comments. Lengths in machine units.
+pub fn tool_table(text: &str) -> Vec<intuigui_protocol::ToolEntry> {
+    let mut out: Vec<intuigui_protocol::ToolEntry> = Vec::new();
+    for line in text.lines() {
+        let (words, comment) = match line.split_once(';') {
+            Some((w, c)) => (w, c.trim()),
+            None => (line, ""),
+        };
+        let mut number = None;
+        let mut entry = intuigui_protocol::ToolEntry {
+            number: 0,
+            pocket: None,
+            x_offset: 0.0,
+            z_offset: 0.0,
+            nose_radius: 0.0,
+            orientation: None,
+            comment: comment.to_string(),
+        };
+        for w in words.split_whitespace() {
+            let mut chars = w.chars();
+            let Some(letter) = chars.next() else { continue };
+            let value = chars.as_str();
+            match letter.to_ascii_uppercase() {
+                'T' => number = value.parse::<u32>().ok(),
+                'P' => entry.pocket = value.parse().ok(),
+                'X' => entry.x_offset = value.parse().unwrap_or(0.0),
+                'Z' => entry.z_offset = value.parse().unwrap_or(0.0),
+                'D' => entry.nose_radius = value.parse::<f64>().map_or(0.0, |d| d.abs() / 2.0),
+                'Q' => entry.orientation = value.parse().ok(),
+                _ => {}
+            }
+        }
+        let Some(n) = number else { continue };
+        if out.iter().any(|t| t.number == n) {
+            continue;
+        }
+        entry.number = n;
+        out.push(entry);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,6 +236,31 @@ mod tests {
         );
         assert_eq!(on_off("YES"), Some(true));
         assert_eq!(on_off("NO"), Some(false));
+    }
+
+    // Reference: LinuxCNC documentation, "Tool Compensation", "Tool Table Format" (the
+    // table, the rules for comment lines, duplicate numbers and lines without T), and the
+    // sim's own tool.tbl line for T1 (`configs/modulathe_v2/tool.tbl`).
+    #[test]
+    fn tool_table_as_documented() {
+        let text = "; a comment line\n\
+            T1 P1 D0.800000 I+95.000000 J+15.000000 Q2 ; OD Rougher (CNMG 120408)\n\
+              ; indented comment\n\
+            T2 P5 X0.5 Y0 Z-1.25 A0 B0 C0 U0 V0 W0 D0 I0 J0 Q0 ;rem\n\
+            P7 D1 ; no tool number\n\
+            T1 P9 D3 ; same number again\n\
+            T3\n";
+        let t = tool_table(text);
+        assert_eq!(t.iter().map(|e| e.number).collect::<Vec<_>>(), [1, 2, 3]);
+        assert_eq!(t[0].pocket, Some(1));
+        assert!((t[0].nose_radius - 0.4).abs() < 1e-12);
+        assert_eq!(t[0].orientation, Some(2));
+        assert_eq!(t[0].comment, "OD Rougher (CNMG 120408)");
+        assert_eq!((t[1].x_offset, t[1].z_offset), (0.5, -1.25));
+        assert_eq!(t[1].pocket, Some(5));
+        assert_eq!(t[1].orientation, Some(0));
+        assert_eq!(t[1].comment, "rem");
+        assert_eq!((t[2].pocket, t[2].orientation), (None, None));
     }
 
     #[test]

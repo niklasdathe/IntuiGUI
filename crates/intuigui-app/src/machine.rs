@@ -134,6 +134,9 @@ pub const JOG_SPEEDS: [f64; 3] = [1.0, 5.0, 20.0];
 /// How many typed commands the history keeps.
 pub const HISTORY: usize = 8;
 
+/// How often the program page reads the controller's tool table.
+const TOOL_TABLE_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// What the operator may do now, and if not, why.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Allowed {
@@ -184,6 +187,8 @@ pub struct MachinePage {
     log: crate::log::Log,
     // `web_time`: `std::time::Instant` panics in the browser.
     started: web_time::Instant,
+    /// When the controller's tool table was last read for the program page.
+    tools_read: Option<web_time::Instant>,
     jog_step: Option<f64>,
     jog_speed: f64,
     jog_held: Option<(Axis, f64)>,
@@ -216,6 +221,7 @@ impl MachinePage {
             status: Err("not read yet".into()),
             log: crate::log::Log::default(),
             started: web_time::Instant::now(),
+            tools_read: None,
             notice: None,
             jog_step: Some(1.0),
             jog_speed: 5.0,
@@ -278,6 +284,17 @@ impl MachinePage {
         self.status = self.controller.status().map_err(|e| e.to_string());
         if let Ok(s) = &self.status {
             self.program.observe(s);
+        }
+        // The program page compares the job's tools with the controller's table; read
+        // it while that page shows, once a second (a G10 L1 or an edited file shows up).
+        if self.view == View::Program
+            && self
+                .tools_read
+                .is_none_or(|t| t.elapsed() >= TOOL_TABLE_EVERY)
+        {
+            self.tools_read = Some(web_time::Instant::now());
+            let table = self.controller.tool_table().map_err(|e| e.to_string());
+            self.program.set_tool_table(table);
         }
         if let Ok(events) = self.controller.events() {
             let at = self.started.elapsed();

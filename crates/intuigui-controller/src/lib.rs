@@ -14,7 +14,7 @@
 pub mod conformance;
 
 pub use intuigui_protocol::{
-    Axis, Capabilities, Command, CommandError, Event, IoValue, MachineStatus,
+    Axis, Capabilities, Command, CommandError, Event, IoValue, MachineStatus, ToolEntry,
 };
 
 /// A machine controller, as IntuiGUI sees it.
@@ -40,4 +40,7 @@ pub trait Controller {
 
     /// Write a named I/O signal the controller allows writing.
     fn write_io(&mut self, name: &str, value: &IoValue) -> Result<(), CommandError>;
+
+    /// The tools the controller knows (its tool table), in the controller's order.
+    fn tool_table(&mut self) -> Result<Vec<ToolEntry>, CommandError>;
 }
