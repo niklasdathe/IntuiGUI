@@ -6,16 +6,18 @@ being rewritten from scratch in Rust, on the same 3D viewport, machine twin and 
 reader as [IntuiCAM](https://github.com/niklasdathe/IntuiCAM), and tested against the
 virtual lathes of [linuxcnc-lathe-sim](https://github.com/niklasdathe/linuxcnc-lathe-sim).
 
-![IntuiGUI machine page, running a program](docs/images/machine-page-running.png)
+![IntuiGUI machine page on LinuxCNC](docs/images/machine-page-linuxcnc.png)
 
-*The machine page, first prototype: the machine state on top in its IEC 60073 colour,
-the tool position with X as a diameter, and the one obvious next step as the blue button.
-Rendered by the test suite on the mock controller; the same page runs on LinuxCNC with
-`intuigui --linuxcnc`.*
+*The machine page on LinuxCNC 2.10 (the ModuLathe v2 of linuxcnc-lathe-sim), rendered by
+the live test after it pressed the buttons and checked each result against LinuxCNC's own
+status. On top, the machine state in its IEC 60073 colour; left, the tool position (X as a
+diameter) and jogging laid out as the axes lie on the lathe; middle, the next step,
+spindle, coolant and overrides; right, typed G-code with its history.*
 
 > **Status:** early. The controller interface is done and tested: our own LinuxCNC
 > backend is checked live against LinuxCNC (`linuxcnc.stat`) and linuxcnc-grpc on the
-> virtual lathes. The first screen is a prototype for the usability tests. The plan and its
+> virtual lathes. The machine page (jog, typed commands, spindle, coolant, overrides) is a prototype for
+> the usability tests, written after the [task analysis](docs/usability/task-analysis.md). The plan and its
 > order are in [`docs/roadmap.md`](docs/roadmap.md), the design rules in
 > [`docs/design-system.md`](docs/design-system.md). The 2025 Python/QtVCP screen was
 > removed and is kept only in the git history.

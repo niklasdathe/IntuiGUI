@@ -156,6 +156,9 @@ pub fn install(ctx: &egui::Context) {
         s.spacing.interact_size.y = TOUCH_MIN;
         s.spacing.button_padding = egui::vec2(space::M, space::S);
         s.spacing.item_spacing = egui::vec2(space::S, space::S);
+        // Fields need a visible edge on white cards.
+        s.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, LINE);
+        s.visuals.extreme_bg_color = PAGE;
         s.text_styles.insert(egui::TextStyle::Body, text::body());
         s.text_styles.insert(egui::TextStyle::Button, text::body());
         s.text_styles.insert(egui::TextStyle::Small, text::small());

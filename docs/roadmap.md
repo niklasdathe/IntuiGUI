@@ -374,8 +374,8 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
 | Inventory and roadmap | this file (#1) |
 | Phase 0 | 0.1 and 0.2 done (PR 10, PR 12); 0.3 (IntuiCAM view split) when phase 2 starts |
 | Phase 1 | 1.1 coverage table done ([`bridge/coverage.md`](bridge/coverage.md)); 1.2 interface types and trait done; 1.3–1.4 LinuxCNC backend matches `linuxcnc.stat` (`live_sim`) and linuxcnc-grpc 1.1.0 (`grpc_oracle`: status field by field, and the conformance session sent through gRPC gives the recorded checkpoints) on the sim, CI job `linuxcnc-live`; 1.5 mock backend passes the conformance suite, whose expected states are recorded from LinuxCNC (`conformance_reference`, re-checked in CI); 1.6 status age 1–2 ms on the sim (p95 2 ms, `latency` test in CI, [`bridge/linuxcnc-observed.md`](bridge/linuxcnc-observed.md)), so no native HAL binding |
-| Phase U | U.3 design system v0 ([`design-system.md`](design-system.md): IEC 60073 roles with WCAG contrast tests, Roboto, touch sizes); U.1 task analysis and U.2 tests with people not started; the first machine page is the prototype for U.2 |
-| Phase 3 | prototype of 3.1/3.2: machine page with the always-visible state, position (X Ø), next-step button, start-up/home/pause/stop, on the mock and on LinuxCNC (`intuigui --linuxcnc`); jog, MDI, spindle, overrides and the portrait layout to come |
+| Phase U | U.1 task analysis drafted for review ([`usability/task-analysis.md`](usability/task-analysis.md)); U.3 design system v0 ([`design-system.md`](design-system.md): IEC 60073 roles with WCAG contrast tests, Roboto, touch sizes); U.2 tests with people not started; the machine page is the prototype for U.2 |
+| Phase 3 | 3.1/3.2 prototype: machine page with the always-visible state, position (X Ø), next-step button, jog (hold and 0.001–1 mm steps), typed commands with history, spindle (S/M3/M4/M5), coolant, feed and spindle overrides; on LinuxCNC every page action is checked against `linuxcnc.stat` (`machine_page_live`, CI). Portrait layout, on-screen keypad and MDI history persistence to come |
 | Phases 2, 4–9 | not started |
 
 ## Backlog (outside the phases, in rough order)

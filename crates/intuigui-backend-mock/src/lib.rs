@@ -82,6 +82,17 @@ struct Move {
     target: Vec<f64>,
     velocity: f64,
     line: u32,
+    /// Spindle and coolant words of the block, applied when the block starts.
+    effects: Vec<Effect>,
+}
+
+/// A non-motion word of a block (ISO 6983-1 S and M functions).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Effect {
+    Speed(f64),
+    Spindle(SpindleDirection),
+    Flood(bool),
+    Mist(bool),
 }
 
 /// The stand-in lathe.
@@ -98,6 +109,9 @@ pub struct MockLathe {
     homing_left: Option<Duration>,
     position: Vec<f64>,
     queue: Vec<Move>,
+    /// Continuous jog: axis index and signed velocity, mm/s.
+    jog: Option<(usize, f64)>,
+    spindle_speed: f64,
     velocity: f64,
     diameter_mode: bool,
     feed_override: f64,
@@ -142,6 +156,8 @@ impl MockLathe {
             homed: false,
             homing_left: None,
             queue: Vec::new(),
+            jog: None,
+            spindle_speed: 0.0,
             velocity: 0.0,
             diameter_mode: false,
             feed_override: 100.0,
@@ -194,10 +210,28 @@ impl MockLathe {
             return;
         }
         self.velocity = 0.0;
+        if let Some((i, v)) = self.jog {
+            let a = &self.cfg.axes[i];
+            let mut p = self.position[i] + v * dt;
+            if self.homed && (p < a.min || p > a.max) {
+                // Like a controller, a jog stops at the soft limit.
+                p = p.clamp(a.min, a.max);
+                self.jog = None;
+            }
+            self.position[i] = p;
+            self.velocity = v.abs();
+            return;
+        }
         if self.program_state == ProgramState::Paused {
             return;
         }
         while dt > 0.0 {
+            if let Some(head) = self.queue.first_mut() {
+                let effects = std::mem::take(&mut head.effects);
+                for e in effects {
+                    self.apply(e);
+                }
+            }
             let Some(m) = self.queue.first().cloned() else {
                 break;
             };
@@ -213,7 +247,7 @@ impl MockLathe {
             if v <= 0.0 {
                 break;
             }
-            let need = dist / v;
+            let need = if dist > 0.0 { dist / v } else { 0.0 };
             self.velocity = v;
             if need <= dt {
                 self.position = m.target;
@@ -233,6 +267,15 @@ impl MockLathe {
         }
     }
 
+    fn apply(&mut self, e: Effect) {
+        match e {
+            Effect::Speed(s) => self.spindle_speed = s,
+            Effect::Spindle(d) => self.spindle.direction = d,
+            Effect::Flood(on) => self.flood = on,
+            Effect::Mist(on) => self.mist = on,
+        }
+    }
+
     fn require_on(&self) -> Result<(), CommandError> {
         if self.state == MachineState::On {
             Ok(())
@@ -244,6 +287,7 @@ impl MockLathe {
     fn require_idle(&self) -> Result<(), CommandError> {
         if self.program_state == ProgramState::Idle
             && self.queue.is_empty()
+            && self.jog.is_none()
             && self.homing_left.is_none()
         {
             Ok(())
@@ -265,6 +309,7 @@ impl MockLathe {
     /// Stop everything, as an E-stop or drives-off does.
     fn halt(&mut self) {
         self.queue.clear();
+        self.jog = None;
         self.homing_left = None;
         self.program_state = ProgramState::Idle;
         self.velocity = 0.0;
@@ -321,6 +366,7 @@ impl MockLathe {
             let mut target = pos.clone();
             let mut has_axis = false;
             let mut end = false;
+            let mut effects = Vec::new();
             for (letter, value) in &words {
                 // Codes in tenths, so G7 is 70 and a G-code like G33.1 stays distinct.
                 let code = (value * 10.0).round() as i64;
@@ -332,6 +378,16 @@ impl MockLathe {
                     ('G', 940) => per_minute = true,
                     ('G', 950) => per_minute = false,
                     ('M', 20) | ('M', 300) => end = true,
+                    ('M', 30) => effects.push(Effect::Spindle(SpindleDirection::Clockwise)),
+                    ('M', 40) => effects.push(Effect::Spindle(SpindleDirection::CounterClockwise)),
+                    ('M', 50) => effects.push(Effect::Spindle(SpindleDirection::Stopped)),
+                    ('M', 70) => effects.push(Effect::Mist(true)),
+                    ('M', 80) => effects.push(Effect::Flood(true)),
+                    ('M', 90) => {
+                        effects.push(Effect::Mist(false));
+                        effects.push(Effect::Flood(false));
+                    }
+                    ('S', _) if *value >= 0.0 => effects.push(Effect::Speed(*value)),
                     ('F', _) if per_minute && *value > 0.0 => feed = value / 60.0,
                     _ => {}
                 }
@@ -355,8 +411,16 @@ impl MockLathe {
                     target: target.clone(),
                     velocity: if rapid { rapid_v } else { feed },
                     line: n as u32 + 1,
+                    effects,
                 });
                 pos = target;
+            } else if !effects.is_empty() {
+                moves.push(Move {
+                    target: pos.clone(),
+                    velocity: rapid_v,
+                    line: n as u32 + 1,
+                    effects,
+                });
             }
             if end {
                 break;
@@ -379,7 +443,17 @@ impl MockLathe {
             velocity: Some(self.velocity),
             feed_override_percent: self.feed_override,
             rapid_override_percent: None,
-            spindles: vec![self.spindle.clone()],
+            spindles: vec![{
+                let mut sp = self.spindle.clone();
+                let turning = sp.direction != SpindleDirection::Stopped;
+                sp.commanded_rpm = Some(if turning { self.spindle_speed } else { 0.0 });
+                sp.actual_rpm = Some(if turning {
+                    self.spindle_speed * sp.override_percent / 100.0
+                } else {
+                    0.0
+                });
+                sp
+            }],
             flood: self.flood,
             mist: self.mist,
             tool: Some(0),
@@ -471,10 +545,28 @@ impl Controller for MockLathe {
                     target,
                     velocity: velocity.abs(),
                     line: 0,
+                    effects: Vec::new(),
                 });
             }
-            Command::JogContinuous { .. } => return Err(CommandError::Unsupported),
-            Command::JogStop(_) => self.queue.clear(),
+            Command::JogContinuous { axis, velocity } => {
+                self.require_on()?;
+                self.require_mode(OperatingMode::Manual)?;
+                self.require_idle()?;
+                let i = self
+                    .cfg
+                    .axes
+                    .iter()
+                    .position(|a| a.axis == *axis)
+                    .ok_or(CommandError::Unsupported)?;
+                let max = self.cfg.axes[i].max_velocity;
+                self.jog = Some((i, velocity.clamp(-max, max)));
+            }
+            Command::JogStop(_) => {
+                self.jog = None;
+                if self.program_state == ProgramState::Idle {
+                    self.queue.clear();
+                }
+            }
             Command::ManualDataInput(block) => {
                 self.require_on()?;
                 self.require_mode(OperatingMode::ManualDataInput)?;
@@ -591,6 +683,67 @@ mod tests {
             .unwrap_or_default();
         assert_eq!(m[0].target, vec![10.0, -1.0]);
         assert_eq!(m[1].target, vec![20.0, -1.0]);
+    }
+
+    // Reference: ISO 6983-1 miscellaneous functions M03/M04/M05 (spindle clockwise,
+    // counter-clockwise, stop), M07/M08/M09 (coolant) and the S word (spindle speed).
+    #[test]
+    fn spindle_and_coolant_words() {
+        let mut s = MockLathe::with_manual_clock(MockConfig::modulathe_v2());
+        for c in [
+            Command::ResetEmergencyStop,
+            Command::PowerOn,
+            Command::HomeAll,
+        ] {
+            assert_eq!(s.command(&c), Ok(()));
+        }
+        s.advance(Duration::from_secs(1));
+        assert_eq!(
+            s.command(&Command::SetMode(OperatingMode::ManualDataInput)),
+            Ok(())
+        );
+        assert_eq!(
+            s.command(&Command::ManualDataInput("S800 M3 M8".into())),
+            Ok(())
+        );
+        s.advance(Duration::from_millis(10));
+        let st = s.snapshot();
+        assert_eq!(st.spindles[0].direction, SpindleDirection::Clockwise);
+        assert_eq!(st.spindles[0].actual_rpm, Some(800.0));
+        assert!(st.flood);
+        assert_eq!(s.command(&Command::ManualDataInput("M5 M9".into())), Ok(()));
+        s.advance(Duration::from_millis(10));
+        let st = s.snapshot();
+        assert_eq!(st.spindles[0].direction, SpindleDirection::Stopped);
+        assert!(!st.flood);
+    }
+
+    // No outside reference: the model's own jog timing (LinuxCNC's is checked in the
+    // LinuxCNC backend's live jog test). Regression test.
+    #[test]
+    fn continuous_jog_runs_until_stopped_and_stops_at_the_limit() {
+        let mut s = MockLathe::with_manual_clock(MockConfig::modulathe_v2());
+        for c in [
+            Command::ResetEmergencyStop,
+            Command::PowerOn,
+            Command::HomeAll,
+        ] {
+            assert_eq!(s.command(&c), Ok(()));
+        }
+        s.advance(Duration::from_secs(1));
+        let jog = Command::JogContinuous {
+            axis: Axis::X,
+            velocity: 10.0,
+        };
+        assert_eq!(s.command(&jog), Ok(()));
+        s.advance(Duration::from_millis(500));
+        assert!((s.snapshot().machine_position[0].1 - 5.0).abs() < 1e-9);
+        assert_eq!(s.command(&Command::JogStop(Axis::X)), Ok(()));
+        s.advance(Duration::from_millis(500));
+        assert!((s.snapshot().machine_position[0].1 - 5.0).abs() < 1e-9);
+        assert_eq!(s.command(&jog), Ok(()));
+        s.advance(Duration::from_secs(60));
+        assert!((s.snapshot().machine_position[0].1 - 67.0).abs() < 1e-9);
     }
 
     // No outside reference: timing of the model itself. Regression test.
