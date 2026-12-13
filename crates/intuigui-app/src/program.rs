@@ -23,7 +23,8 @@ pub struct OpenProject {
     job: Box<intuicam_project::Job>,
     view: intuicam_view::lathe::View2,
     cache: intuicam_view::lathe::MaterialCache,
-    show_part: bool,
+    /// Show IntuiCAM's plan view; otherwise the toolpath.
+    show_plan: bool,
 }
 
 impl OpenProject {
@@ -57,6 +58,8 @@ pub struct ProgramPage {
     error: Option<String>,
     /// Programs held in memory, read before the file system (the browser demo).
     memory: Vec<(PathBuf, String)>,
+    /// The picked program's toolpath and the live trace (roadmap 2.3).
+    backplot: Option<crate::backplot::Backplot>,
 }
 
 /// List the program files of a folder, sorted by name.
@@ -135,6 +138,7 @@ impl ProgramPage {
             project: None,
             error: None,
             memory: Vec::new(),
+            backplot: None,
         }
     }
 
@@ -152,6 +156,7 @@ impl ProgramPage {
             project: None,
             error: None,
             memory: programs,
+            backplot: None,
         }
     }
 
@@ -169,6 +174,7 @@ impl ProgramPage {
         let held = self.memory.iter().find(|(p, _)| p == path);
         match held.map_or_else(|| std::fs::read_to_string(path), |(_, t)| Ok(t.clone())) {
             Ok(t) => {
+                self.backplot = Some(crate::backplot::Backplot::read(&t));
                 self.selected = Some((path.to_path_buf(), t.lines().map(String::from).collect()));
                 self.error = None;
             }
@@ -195,19 +201,38 @@ impl ProgramPage {
             });
         match opened {
             Ok((job, program, out)) => {
+                self.backplot = Some(crate::backplot::Backplot::read(&program));
                 self.selected = Some((out, program.lines().map(String::from).collect()));
                 self.project = Some(OpenProject {
                     job: Box::new(job),
                     view: intuicam_view::lathe::View2::default(),
                     cache: intuicam_view::lathe::MaterialCache::default(),
-                    show_part: true,
+                    show_plan: true,
                 });
                 self.error = None;
             }
             Err(e) => {
                 self.selected = None;
+                self.backplot = None;
                 self.error = Some(format!("{}: {e}", path.display()));
             }
+        }
+    }
+
+    /// The picked program's toolpath and trace.
+    pub fn backplot(&self) -> Option<&crate::backplot::Backplot> {
+        self.backplot.as_ref()
+    }
+
+    /// Feed a status read to the toolpath's trace, while the picked program is the one
+    /// the controller has loaded.
+    pub fn observe(&mut self, status: &MachineStatus) {
+        let picked = self.selected.as_ref().map(|(p, _)| p.display().to_string());
+        if picked.is_some()
+            && status.program == picked
+            && let Some(b) = &mut self.backplot
+        {
+            b.observe(status);
         }
     }
 
@@ -292,24 +317,27 @@ impl ProgramPage {
             }
         });
 
-        // Middle: the program text, the machine's line highlighted.
+        // Middle: the toolpath (or the project's plan) above, the program text below,
+        // the machine's line highlighted in both.
         let line = status.program_line as usize;
         let running_this = loaded.is_some() && loaded == selected_path.as_deref();
         let title = if self.project.is_some() {
             "Part and program"
         } else {
-            "Program text"
+            "Program"
         };
         let project = &mut self.project;
+        let backplot = &mut self.backplot;
         card(&mut cols[1], title, |ui| {
             let Some((path, lines)) = &self.selected else {
                 ui.label("Pick a program on the left.");
                 return;
             };
+            let view_h = (ui.available_height() * 0.55).max(160.0);
             if let Some(p) = project {
                 ui.horizontal(|ui| {
-                    for (part, label) in [(true, "Part"), (false, "Program text")] {
-                        let on = p.show_part == part;
+                    for (plan, label) in [(true, "Plan"), (false, "Toolpath")] {
+                        let on = p.show_plan == plan;
                         let s = if on {
                             Role::Mandatory.swatch(ui.ctx())
                         } else {
@@ -319,44 +347,50 @@ impl ProgramPage {
                             .fill(s.fill)
                             .min_size(egui::vec2(140.0, design::TOUCH_MIN));
                         if ui.add(b).clicked() {
-                            p.show_part = part;
+                            p.show_plan = plan;
                         }
                     }
-                });
-                if p.show_part {
                     let name = p.job.part_name().to_string();
-                    match p.job.plan() {
-                        Ok(plan) => {
-                            ui.label(
-                                RichText::new(format!(
-                                    "{}  ·  {} operations  ·  IntuiCAM plan",
-                                    name,
-                                    plan.operations.len()
-                                ))
-                                .font(text::small())
-                                .color(design::palette(ui.ctx()).ink_muted),
+                    let what = match p.job.plan() {
+                        Ok(plan) => format!("{name}  ·  {} operations", plan.operations.len()),
+                        Err(e) => e.to_string(),
+                    };
+                    ui.label(
+                        RichText::new(what)
+                            .font(text::small())
+                            .color(design::palette(ui.ctx()).ink_muted),
+                    );
+                });
+            }
+            let view_rect = egui::Rect::from_min_size(
+                ui.cursor().min,
+                egui::vec2(ui.available_width(), view_h),
+            );
+            ui.scope_builder(
+                egui::UiBuilder::new().max_rect(view_rect),
+                |ui| match project.as_mut().filter(|p| p.show_plan) {
+                    Some(p) => {
+                        if let Ok(plan) = p.job.plan() {
+                            intuicam_view::lathe::show(
+                                ui,
+                                &mut p.view,
+                                &mut p.cache,
+                                &intuicam_view::lathe::Scene {
+                                    plan,
+                                    selected: None,
+                                    scrub: 0.0,
+                                },
                             );
                         }
-                        Err(e) => {
-                            ui.label(e.to_string());
-                            return;
+                    }
+                    None => {
+                        if let Some(b) = backplot {
+                            b.ui(ui, if running_this { line as u32 } else { 0 });
                         }
                     }
-                    if let Ok(plan) = p.job.plan() {
-                        intuicam_view::lathe::show(
-                            ui,
-                            &mut p.view,
-                            &mut p.cache,
-                            &intuicam_view::lathe::Scene {
-                                plan,
-                                selected: None,
-                                scrub: 0.0,
-                            },
-                        );
-                    }
-                    return;
-                }
-            }
+                },
+            );
+            ui.add_space(space::S);
             ui.label(
                 RichText::new(format!(
                     "{}  ·  {} lines{}",
@@ -373,7 +407,7 @@ impl ProgramPage {
             );
             ScrollArea::vertical()
                 .id_salt("program-text")
-                .max_height(height - 80.0)
+                .max_height(ui.available_height() - space::M)
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;

@@ -228,6 +228,11 @@ impl MachinePage {
         }
     }
 
+    /// The program page.
+    pub fn program_page(&self) -> &crate::program::ProgramPage {
+        &self.program
+    }
+
     /// Where the program page lists programs from.
     pub fn set_program_dir(&mut self, dir: std::path::PathBuf) {
         self.program = crate::program::ProgramPage::new(Some(dir));
@@ -271,6 +276,9 @@ impl MachinePage {
     /// Read status and events from the controller.
     pub fn poll(&mut self) {
         self.status = self.controller.status().map_err(|e| e.to_string());
+        if let Ok(s) = &self.status {
+            self.program.observe(s);
+        }
         if let Ok(events) = self.controller.events() {
             let at = self.started.elapsed();
             for e in events {
