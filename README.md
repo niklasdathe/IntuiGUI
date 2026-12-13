@@ -29,6 +29,12 @@ program text with the line the controller reports highlighted, and Continue, One
 Stop. The live test does the same on LinuxCNC and checks state, file and line against
 `linuxcnc.stat` ([render on LinuxCNC](docs/images/program-page-linuxcnc.png)).*
 
+![IntuiGUI program page with an IntuiCAM project](docs/images/project-page.png)
+
+*An IntuiCAM project opened on the program page: the part, the bar and the chuck in
+IntuiCAM's own lathe view (shared crate `intuicam-view`). The program IntuiGUI posts from
+the project is checked to equal the one IntuiCAM posts, byte for byte.*
+
 ![IntuiGUI messages page on LinuxCNC](docs/images/messages-page-linuxcnc.png)
 
 *The messages page on LinuxCNC after the live test ran four faulty programs from the
