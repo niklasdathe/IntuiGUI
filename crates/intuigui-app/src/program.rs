@@ -533,6 +533,7 @@ impl ProgramPage {
                                     plan,
                                     selected: None,
                                     scrub: 0.0,
+                                    playback: None,
                                 },
                             );
                         }
