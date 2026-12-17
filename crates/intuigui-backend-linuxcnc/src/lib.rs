@@ -39,21 +39,94 @@ pub struct LinuxCncConfig {
 const RESUME_WAIT: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// HAL pins read for every status snapshot (names from the `motion(9)` man page).
-const STATUS_PINS: [&str; 4] = [
+const STATUS_PINS: [&str; 5] = [
     "motion.current-vel",
     "spindle.0.speed-out",
     "spindle.0.speed-in",
     "spindle.0.revs",
+    "motion.program-line",
 ];
+
+/// Tracks whether an executing program has reached a motion line yet so `program_line`
+/// agrees with `linuxcnc.stat.motion_line` (issues #39, #40, #43).
+#[derive(Debug, Default, Clone, PartialEq)]
+struct LineTracker {
+    /// The last program command was `Abort` (`docs/bridge/linuxcnc-observed.md`, issue #40).
+    aborted: bool,
+    /// Commanded axis positions captured right before starting from idle (`Run` or
+    /// `Step`). While `Some`, `get program_line` can still name a previous run's last line
+    /// or a read-ahead line (or a zero-length motion line) before any tool motion, while
+    /// `linuxcnc.stat.motion_line` remains `0` (issue #43).
+    awaiting_motion: Option<Vec<(Axis, f64)>>,
+}
+
+impl LineTracker {
+    fn on_start(&mut self, start_cmd_pos: Vec<(Axis, f64)>) {
+        self.aborted = false;
+        self.awaiting_motion = Some(start_cmd_pos);
+    }
+
+    fn on_continue(&mut self) {
+        self.aborted = false;
+    }
+
+    fn on_abort(&mut self) {
+        self.aborted = true;
+        self.awaiting_motion = None;
+    }
+
+    fn on_open(&mut self) {
+        self.awaiting_motion = None;
+    }
+
+    fn is_aborted_idle(&self, program_state: ProgramState) -> bool {
+        self.aborted && program_state == ProgramState::Idle
+    }
+
+    fn needs_cmd_pos(&self, program_state: ProgramState) -> bool {
+        self.awaiting_motion.is_some() && !self.is_aborted_idle(program_state)
+    }
+
+    fn resolve(
+        &mut self,
+        program_state: ProgramState,
+        raw_line: u32,
+        cmd_pos: Option<&[(Axis, f64)]>,
+        velocity: Option<f64>,
+        hal_motion_line: Option<i64>,
+    ) -> u32 {
+        if self.is_aborted_idle(program_state) {
+            return 0;
+        }
+        if let Some(start) = &self.awaiting_motion {
+            let moved = cmd_pos.is_some_and(|cur| {
+                cur.len() == start.len()
+                    && cur
+                        .iter()
+                        .zip(start)
+                        .any(|((a1, p1), (a2, p2))| a1 == a2 && (p1 - p2).abs() > 1e-9)
+            });
+            let moving = velocity.is_some_and(|v| v.abs() > 0.0);
+            let hal_line = hal_motion_line
+                .and_then(|l| u32::try_from(l).ok())
+                .filter(|&l| l > 0);
+            if moved || moving || hal_line.is_some() {
+                self.awaiting_motion = None;
+                hal_line.unwrap_or(raw_line)
+            } else {
+                0
+            }
+        } else {
+            raw_line
+        }
+    }
+}
 
 /// A LinuxCNC machine, reached through `linuxcncrsh` and `halcmd`.
 pub struct LinuxCnc {
     rsh: Rsh,
-    /// The last program command was `Abort` (see [`LinuxCnc::status`], issue #40).
-    aborted: bool,
-    /// `get program_line` when a program was started: it keeps the previous run's last
-    /// line until the first motion line starts (observed, issue #39).
-    stale_line: Option<u32>,
+    /// Tracks abort and pre-motion program line state (issues #40, #43).
+    line: LineTracker,
     /// A `set step` was sent and no run, resume or abort since (issue #39).
     single_block: bool,
     hal: HalCmd,
@@ -100,8 +173,7 @@ impl LinuxCnc {
             .unwrap_or(1);
         let mut me = LinuxCnc {
             rsh,
-            aborted: false,
-            stale_line: None,
+            line: LineTracker::default(),
             single_block: false,
             hal,
             capabilities: Capabilities {
@@ -247,30 +319,38 @@ impl Controller for LinuxCnc {
         let mist = self.flag("mist")?;
         let tool = self.number("tool", 0)? as u32;
         let program = self.rsh.get_text("program").map_err(rsh_err)?;
-        // After `set abort`, `get program_line` keeps the last line read while
-        // `linuxcnc.stat.motion_line` is 0 (observed, issue #40): no line is executing.
-        let program_line = if self.aborted && program_state == ProgramState::Idle {
-            0
-        } else {
-            let raw = self.number("program_line", 0)? as u32;
-            match self.stale_line {
-                // Started, but no motion line yet: `stat.motion_line` is 0.
-                // (It also reads 0 in between, observed.)
-                Some(v) if (raw == v || raw == 0) && program_state != ProgramState::Idle => 0,
-                _ => {
-                    self.stale_line = None;
-                    raw
-                }
-            }
-        };
-        let active_codes = self.values("program_codes")?;
-
         let pins = self.hal.getp(&STATUS_PINS).map_err(io_err)?;
         let pin = |i: usize| -> Option<f64> {
             pins.get(i)
                 .and_then(|v| v.as_deref())
                 .and_then(|s| s.parse().ok())
         };
+        let velocity = pin(0);
+        #[allow(clippy::cast_possible_truncation)]
+        let hal_motion_line = pin(4).map(|v| v.round() as i64);
+        // After `set abort`, `get program_line` keeps the last line read while
+        // `linuxcnc.stat.motion_line` is 0 (observed, issue #40). Similarly, after `set run`
+        // or `set step` from idle, `get program_line` can report a prior run's last line, a
+        // read-ahead line, or a zero-length move before motion begins while `stat.motion_line`
+        // stays 0 (issue #43).
+        let program_line = if self.line.is_aborted_idle(program_state) {
+            0
+        } else {
+            let raw = self.number("program_line", 0)? as u32;
+            let cmd_pos = if self.line.needs_cmd_pos(program_state) {
+                Some(self.axis_values("abs_cmd_pos")?)
+            } else {
+                None
+            };
+            self.line.resolve(
+                program_state,
+                raw,
+                cmd_pos.as_deref(),
+                velocity,
+                hal_motion_line,
+            )
+        };
+        let active_codes = self.values("program_codes")?;
         Ok(MachineStatus {
             state: parse::machine_state(estop, machine),
             mode,
@@ -279,7 +359,7 @@ impl Controller for LinuxCnc {
             machine_position,
             work_position,
             work_offset,
-            velocity: pin(0),
+            velocity,
             feed_override_percent,
             rapid_override_percent: None,
             spindles: vec![SpindleStatus {
@@ -330,35 +410,46 @@ impl Controller for LinuxCnc {
                 self.set(&format!("jog_stop {t}"))
             }
             Command::ManualDataInput(block) => self.set(&format!("mdi {block}")),
-            Command::OpenProgram(path) => self.set(&format!("open {path}")),
+            Command::OpenProgram(path) => {
+                self.set(&format!("open {path}"))?;
+                self.line.on_open();
+                Ok(())
+            }
             Command::Run { from_line } => {
-                self.aborted = false;
-                self.single_block = false;
-                self.stale_line = Some(self.number("program_line", 0)? as u32);
+                let start_cmd = self.axis_values("abs_cmd_pos")?;
                 match from_line {
-                    Some(l) => self.set(&format!("run {l}")),
-                    None => self.set("run"),
+                    Some(l) => self.set(&format!("run {l}"))?,
+                    None => self.set("run")?,
                 }
+                self.single_block = false;
+                self.line.on_start(start_cmd);
+                Ok(())
             }
             Command::Pause => self.set("pause"),
             Command::Resume => {
                 self.single_block = false;
+                self.line.on_continue();
                 self.resume()
             }
             Command::Step => {
                 let idle =
                     parse::program_state(&self.word("program_status")?) == Some(ProgramState::Idle);
                 if idle {
-                    self.stale_line = Some(self.number("program_line", 0)? as u32);
+                    let start_cmd = self.axis_values("abs_cmd_pos")?;
+                    self.set("step")?;
+                    self.line.on_start(start_cmd);
+                } else {
+                    self.set("step")?;
+                    self.line.on_continue();
                 }
-                self.aborted = false;
                 self.single_block = true;
-                self.set("step")
+                Ok(())
             }
             Command::Abort => {
-                self.aborted = true;
+                self.set("abort")?;
                 self.single_block = false;
-                self.set("abort")
+                self.line.on_abort();
+                Ok(())
             }
             Command::SetFeedOverride(p) => self.set(&format!("feed_override {p}")),
             Command::SetRapidOverride(_) => Err(CommandError::Unsupported),
@@ -453,5 +544,167 @@ impl Controller for LinuxCnc {
         let text = std::fs::read_to_string(&path)
             .map_err(|e| CommandError::Refused(format!("{}: {e}", path.display())))?;
         Ok(parse::tool_table(&text))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn xz(x: f64, z: f64) -> Vec<(Axis, f64)> {
+        vec![(Axis::X, x), (Axis::Z, z)]
+    }
+
+    // Reference: observed ModuLathe v2 behaviour on turn.ngc from X34 Z5 (radius 17, Z 5),
+    // docs/bridge/linuxcnc-observed.md and issue #43: press 1 holds before line 1, press 2
+    // reads ahead, press 3 runs line 4 `G0 X34 Z5` with zero motion (while `get program_line`
+    // can already read 5), and press 4 moves on line 5 (`stat.motion_line` becomes 5).
+    #[test]
+    fn single_step_already_at_first_target_holds_zero_until_tool_moves() {
+        let mut t = LineTracker::default();
+        t.on_start(xz(17.0, 5.0));
+        assert!(t.needs_cmd_pos(ProgramState::Paused));
+        // Press 1: stale line 13 from previous run, no motion.
+        assert_eq!(
+            t.resolve(
+                ProgramState::Paused,
+                13,
+                Some(&xz(17.0, 5.0)),
+                Some(0.0),
+                Some(0)
+            ),
+            0
+        );
+        // Press 2: read-ahead line 0/4, no motion.
+        assert_eq!(
+            t.resolve(
+                ProgramState::Paused,
+                0,
+                Some(&xz(17.0, 5.0)),
+                Some(0.0),
+                Some(0)
+            ),
+            0
+        );
+        // Press 3: zero-length G0 X34 Z5; `get program_line` jumps to 5, `motion_line` stays 0.
+        assert_eq!(
+            t.resolve(
+                ProgramState::Paused,
+                5,
+                Some(&xz(17.0, 5.0)),
+                Some(0.0),
+                Some(0)
+            ),
+            0
+        );
+        // Press 4: G1 Z0.2 moves Z to 0.2; after settling, `motion.program-line` is 0 again,
+        // `cmd_pos` moved, and `raw_line` (5) is reported.
+        assert_eq!(
+            t.resolve(
+                ProgramState::Paused,
+                5,
+                Some(&xz(17.0, 0.2)),
+                Some(0.0),
+                Some(0)
+            ),
+            5
+        );
+        assert!(!t.needs_cmd_pos(ProgramState::Paused));
+    }
+
+    // Reference: observed ModuLathe v2 behaviour on turn.ngc starting at X40 Z20 (issue #43):
+    // read-ahead presses keep `stat.motion_line` at 0 even when `get program_line` already
+    // names 4, and the first move to X34 Z5 reports line 4.
+    #[test]
+    fn single_step_from_away_ignores_read_ahead_until_motion() {
+        let mut t = LineTracker::default();
+        t.on_start(xz(20.0, 20.0));
+        assert_eq!(
+            t.resolve(
+                ProgramState::Paused,
+                0,
+                Some(&xz(20.0, 20.0)),
+                Some(0.0),
+                Some(0)
+            ),
+            0
+        );
+        assert_eq!(
+            t.resolve(
+                ProgramState::Paused,
+                4,
+                Some(&xz(20.0, 20.0)),
+                Some(0.0),
+                Some(0)
+            ),
+            0
+        );
+        assert_eq!(
+            t.resolve(
+                ProgramState::Paused,
+                4,
+                Some(&xz(17.0, 5.0)),
+                Some(0.0),
+                Some(0)
+            ),
+            4
+        );
+    }
+
+    // Reference: motion(9) `motion.program-line` and `motion.current-vel`: while a move is in
+    // flight (including a closed move returning to the start point), HAL reports execution
+    // immediately even before final position changes.
+    #[test]
+    fn hal_motion_line_or_velocity_releases_tracker_mid_move() {
+        let mut t = LineTracker::default();
+        t.on_start(xz(17.0, 5.0));
+        assert_eq!(
+            t.resolve(
+                ProgramState::Paused,
+                5,
+                Some(&xz(17.0, 5.0)),
+                Some(20.0),
+                Some(4)
+            ),
+            4
+        );
+        assert!(!t.needs_cmd_pos(ProgramState::Paused));
+    }
+
+    // Reference: docs/bridge/linuxcnc-observed.md (issue #40) and zero-motion program ending
+    // in idle: abort suppresses the last read line while idle, and a program with no motion
+    // keeps line 0 even after finishing to idle.
+    #[test]
+    fn abort_and_zero_motion_idle_keep_zero() {
+        let mut t = LineTracker::default();
+        t.on_start(xz(17.0, 5.0));
+        assert_eq!(
+            t.resolve(
+                ProgramState::Idle,
+                13,
+                Some(&xz(17.0, 5.0)),
+                Some(0.0),
+                Some(0)
+            ),
+            0
+        );
+        t.on_abort();
+        assert!(!t.needs_cmd_pos(ProgramState::Idle));
+        assert_eq!(
+            t.resolve(ProgramState::Idle, 13, None, Some(0.0), Some(0)),
+            0
+        );
+        // Re-starting with a 1-line move that finishes to idle before first poll still reports.
+        t.on_start(xz(17.0, 5.0));
+        assert_eq!(
+            t.resolve(
+                ProgramState::Idle,
+                4,
+                Some(&xz(17.0, 0.2)),
+                Some(0.0),
+                Some(0)
+            ),
+            4
+        );
     }
 }
