@@ -291,7 +291,6 @@ impl MockLathe {
             let Some(m) = self.queue.first().cloned() else {
                 break;
             };
-            self.program_line = m.line;
             let dist: f64 = m
                 .target
                 .iter()
@@ -299,6 +298,9 @@ impl MockLathe {
                 .map(|(t, p)| (t - p).powi(2))
                 .sum::<f64>()
                 .sqrt();
+            if dist > 1e-9 {
+                self.program_line = m.line;
+            }
             let v = m.velocity * self.feed_override / 100.0;
             if v <= 0.0 {
                 break;
@@ -854,6 +856,47 @@ mod tests {
             lines.push(st.program_line);
         }
         assert_eq!(lines, vec![0, 0, 4, 5]);
+    }
+
+    // Reference: issue #43 on ModuLathe v2 after turn.ngc ends at X34 Z5 (radius 17, Z 5):
+    // line 4 `G0 X34 Z5` makes no motion, so `stat.motion_line` stays 0 through press 3 and
+    // becomes 5 on press 4 (`G1 Z0.2`).
+    #[test]
+    fn single_block_from_first_target_keeps_zero_until_motion() {
+        let mut s = MockLathe::with_manual_clock(MockConfig::modulathe_v2());
+        for c in [
+            Command::ResetEmergencyStop,
+            Command::PowerOn,
+            Command::HomeAll,
+        ] {
+            assert_eq!(s.command(&c), Ok(()));
+        }
+        s.advance(Duration::from_secs(1));
+        let program = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../intuigui-controller/tests/reference/conformance/turn.ngc"
+        );
+        for c in [
+            Command::SetMode(OperatingMode::Automatic),
+            Command::OpenProgram(program.into()),
+            Command::Run { from_line: None },
+        ] {
+            assert_eq!(s.command(&c), Ok(()));
+        }
+        s.advance(Duration::from_secs(120));
+        assert_eq!(s.snapshot().program_state, ProgramState::Idle);
+        assert_eq!(s.command(&Command::Step), Ok(()));
+        let mut lines = Vec::new();
+        for i in 0..4 {
+            if i > 0 {
+                assert_eq!(s.command(&Command::Step), Ok(()));
+            }
+            s.advance(Duration::from_secs(30));
+            let st = s.snapshot();
+            assert_eq!(st.program_state, ProgramState::Paused);
+            lines.push(st.program_line);
+        }
+        assert_eq!(lines, vec![0, 0, 0, 5]);
     }
 
     // No outside reference: the model's own jog timing (LinuxCNC's is checked in the
