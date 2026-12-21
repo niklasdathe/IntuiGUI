@@ -317,7 +317,7 @@ mod tests {
     // Reference: the job IntuiCAM's CLI wrote for the collar shaft
     // (`intuigui-app/tests/programs/jobs/collar.intuijob`: T1 r 0.4 Q2, T2 r 0.4 Q2,
     // T7 r 0.1 Q2) against the sim's ModuLathe v2 tool table (`configs/modulathe_v2/
-    // tool.tbl`: T1 D0.8 Q2, T2 D0.4 Q2, no T7), read as LinuxCNC reads it.
+    // tool.tbl` at f45808c: T1 D0.8 Q2, T2 D0.4 Q2, no T7), read as LinuxCNC reads it.
     #[test]
     fn the_collar_job_against_the_sims_table() {
         let tool = |number, name: &str, r| Tool {
