@@ -404,6 +404,52 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
    information" above). Every drawing is tested against its reference (LinuxCNC on the
    sim for overrides and offsets, closed forms otherwise); the wording is part of the
    phase U usability tests (ISO 9241-11). After IntuiCAM's phase T0.
+8. **Scan, edit, machine** (proposed, owner's idea, 2026-12-21, #67): clamp a part that
+   already exists, scan it on the lathe, edit its real, measured features on the screen,
+   and machine the result. Details below; the planning side is IntuiCAM backlog 15 (IntuiCAM #411).
+
+### Backlog 8: scan, edit, machine
+
+**Goal.** Someone with a part and no drawing or CAD model puts it in the chuck of the
+[IntuiLATHE](https://github.com/niklasdathe/IntuiLATHE), presses *Scan*, sees the part as
+features with their measured sizes, taps one and changes it (a smaller diameter, a new
+groove, a chamfer), and runs the program. Uses: rework, repair, fitting one part to
+another.
+
+![Scan, edit, machine in four steps](images/scan-edit-machine.png)
+
+*Concept drawing with invented numbers. Neither the scanner nor the lathe has been built.*
+
+**Who does what.** [IntuiSCAN](https://github.com/niklasdathe/IntuiSCAN) measures the
+profile (`profile-v1.json`). IntuiCAM turns it into features and stock, plans, simulates
+and posts. IntuiGUI runs the scan, shows and edits the features, and runs the program
+through the usual release gate. The part stays clamped from the first scan to the last, so
+scan and cut share one spindle axis.
+
+| # | Step | Verified against |
+|---|------|------------------|
+| 8.1 | *Scan* on the machine page: spindle and carriage move only after the operator confirms the shown path; progress, then the measured profile over the lathe view. | Profiles from IntuiSCAN's end-to-end simulation, whose true contour is known; motion on the sim against `linuxcnc.stat`. |
+| 8.2 | The profile as features (IntuiCAM backlog 15): each with its measured size, uncertainty and runout; unseen or flagged regions drawn as such, never filled in by guess. | The simulated part's true features; sizes within the scan's stated uncertainty (k = 2). |
+| 8.3 | Edit on the screen: tap a feature, change diameter, length, fit, chamfer or radius; add a groove, chamfer or thread; undo. What will be cut off is shown. An edit that needs material the part does not have is refused, with the reason. | Removed volume against Pappus on closed-form parts; ISO 286 limits for fits; phase U usability test (ISO 9241-11). |
+| 8.4 | Plan from the scanned stock, simulate, release gate, run. | The program run on the sim, with the cut part compared with the edited contour as in IntuiCAM's closed loop (backlog 9). |
+| 8.5 | Scan again and compare with the edit (`compare-scan`, IntuiCAM #405). | ISO 14253-1 decision rules with the scan's uncertainty. |
+| 8.6 | The same on the real lathe. | Diameters checked with a calibrated micrometer. |
+
+**Limits to design for**
+
+- The scanner sees the outside silhouette only. Bores, the front face and whatever is in
+  the jaws are not measured: the operator enters them, or a probe measures them (4.4).
+- Turning only removes material, and only round features can be edited. Flats, hexagons
+  and keyways have to be recognised from the profile's change over a turn and kept clear of.
+- A part put back in a chuck does not run true. The scan shows the runout; new surfaces are
+  true to the spindle, not to the old ones. The screen says so before the cut and warns
+  when the runout is larger than the material to be removed.
+- The scanner does not share the X slide with the tool, so the tool's X and Z have to be
+  tied to the scan (touch-off, or a test cut that is then scanned) before a size can be
+  trusted.
+
+**Needs first:** phases 4 and 5 here, IntuiCAM backlog 15. 8.1 to 8.5 can be built on
+simulated scans and the virtual lathe; 8.6 waits for a built scanner and lathe.
 
 ## Verification rules (same as IntuiCAM)
 
