@@ -125,6 +125,27 @@ and operator message the runner reports appeared in IntuiGUI's log with the same
 for a soft-limit move (3 errors), an unknown G code, `G1` without a feed rate and a
 `(MSG, …)` before `M0`.
 
+### One entry of any kind per read (issues #66, #71)
+
+Measured on the ModuLathe v2 with MDI blocks and a bare `linuxcncrsh` session:
+
+- `get error`, `get operator_display` and `get operator_text` each take **one entry of any
+  kind** from the queue, keep it as the newest of its kind, then answer (and clear) the
+  newest of the kind asked for. Other `get`s and the `set`s tried take nothing.
+- So `get error` can answer `OK` with errors still queued (it took a message), and
+  `get operator_display` can take an error. The next `get error` then takes the following
+  error and overwrites the first: after one `get operator_display`, a soft-limit move
+  gives two errors instead of three.
+- Reading errors until the first `OK`, then messages, lost 8 of 120 errors when a
+  `(MSG, …)` came just before a soft-limit move, and 1 of 120 without a message (a small
+  test client). The backend therefore reads errors until two `OK`s running, again after
+  every message read, and reads messages only from 100 ms after a command, since a refused
+  command queues its errors a moment later. That lost 0 of 600 errors (`tests/events.rs`,
+  five runs). An error can still be lost if a burst starts by itself, mid-program, in the
+  instant between the last `get error` and a message read.
+- Two messages in the queue at once always lose the first (40 of 40), in either order:
+  the first `get error` takes one and the next read overwrites it (issue #71, open).
+
 ## Tool table (issue #59)
 
 - `get inifile` → `INIFILE <absolute path of the staged ini>`; `get ini TOOL_TABLE EMCIO` →

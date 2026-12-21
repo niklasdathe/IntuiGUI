@@ -380,6 +380,7 @@ impl MachinePage {
             &format!("{} · {caps}", mode_words(status.mode)),
         );
         ui.add_space(space::S);
+        let mut beside = true;
         ui.horizontal(|ui| {
             for (v, label) in [
                 (View::Machine, "Machine"),
@@ -425,11 +426,19 @@ impl MachinePage {
                     });
             }
             if let Some(n) = &self.notice {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    notice(ui, n);
-                });
+                // Beside the tabs where it fits; never over them.
+                beside = notice_width(ui, n) + ui.spacing().item_spacing.x <= ui.available_width();
+                if beside {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        notice(ui, n);
+                    });
+                }
             }
         });
+        if let Some(n) = self.notice.as_ref().filter(|_| !beside) {
+            ui.add_space(space::S);
+            notice(ui, n);
+        }
         ui.add_space(space::S);
         let allow = allowed(&status);
         let mut out: Vec<(String, Vec<Command>)> = Vec::new();
@@ -939,6 +948,14 @@ fn machine_values(ui: &mut Ui, s: &MachineStatus) {
         let name = p.rsplit('/').next().unwrap_or(p);
         row(ui, "Program", format!("{name}, line {}", s.program_line));
     }
+}
+
+/// Width of [`notice`] with `text` on one line.
+fn notice_width(ui: &Ui, text: &str) -> f32 {
+    let text =
+        ui.painter()
+            .layout_no_wrap(text.to_string(), text::small(), egui::Color32::PLACEHOLDER);
+    text.size().x + 2.0 * space::S
 }
 
 /// A notice: information, so the neutral role of IEC 60073 (unverified clause), not a
