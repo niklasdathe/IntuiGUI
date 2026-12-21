@@ -117,3 +117,23 @@ fn twin_opens_without_a_program_and_keeps_the_controller_state_visible() {
         intuigui_app::machine::View::Machine
     );
 }
+
+/// No outside reference for where the notice goes: a regression test (issue #70). At the
+/// demo's 1280 px it used to cover the end of the last tab.
+#[test]
+fn the_demo_notice_never_covers_a_tab() {
+    for width in [1024.0, 1280.0, 1600.0] {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(width, 800.0))
+            .with_context_setup(design::install)
+            .build_ui_state(|ui, app: &mut IntuiGui| app.ui(ui), demo::demo_app());
+        h.step();
+        h.step();
+        let note = h.get_by_label(demo::NOTICE).rect();
+        assert!(note.right() <= width, "{width}: {note:?}");
+        for tab in ["Machine", "Program", "Messages", "3D twin"] {
+            let r = h.get_by_label(tab).rect();
+            assert!(!r.intersects(note), "{width}: {tab} {r:?} under {note:?}");
+        }
+    }
+}

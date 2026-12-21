@@ -38,6 +38,13 @@ pub struct LinuxCncConfig {
 /// How long `set resume` waits for LinuxCNC before `linuxcncrsh` answers.
 const RESUME_WAIT: std::time::Duration = std::time::Duration::from_millis(200);
 
+/// Most reads of one kind in a row, so that a flood of errors cannot stall a status poll.
+const MAX_EVENTS: usize = 32;
+
+/// How long after a command only errors are read: a refused command queues several errors
+/// a moment later, and a message read between two of them loses one (observed, issue #66).
+const MESSAGE_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// HAL pins read for every status snapshot (names from the `motion(9)` man page).
 const STATUS_PINS: [&str; 5] = [
     "motion.current-vel",
@@ -129,6 +136,8 @@ pub struct LinuxCnc {
     line: LineTracker,
     /// A `set step` was sent and no run, resume or abort since (issue #39).
     single_block: bool,
+    /// When the last command was sent (see [`MESSAGE_WAIT`]).
+    last_command: Option<std::time::Instant>,
     hal: HalCmd,
     capabilities: Capabilities,
     /// Axis driven by each joint, in joint order (identity kinematics, see
@@ -175,6 +184,7 @@ impl LinuxCnc {
             rsh,
             line: LineTracker::default(),
             single_block: false,
+            last_command: None,
             hal,
             capabilities: Capabilities {
                 controller: "LinuxCNC (linuxcncrsh)".into(),
@@ -255,12 +265,39 @@ impl LinuxCnc {
         let back = self
             .set("wait_mode received")
             .and_then(|()| self.set("timeout 0"));
+        // The resume itself waited; what it sets off comes after it.
+        self.last_command = Some(std::time::Instant::now());
         r?;
         back
     }
 
     fn set(&mut self, sub: &str) -> Result<(), CommandError> {
         self.rsh.set(sub).map_err(rsh_err)
+    }
+
+    /// `get error`, `get operator_display` or `get operator_text`: `OK` when there is none.
+    fn next_event(&mut self, sub: &str) -> Result<Option<String>, CommandError> {
+        let text = self.rsh.get_text(sub).map_err(rsh_err)?;
+        Ok((!text.is_empty() && !text.eq_ignore_ascii_case("OK")).then_some(text))
+    }
+
+    /// Read errors until `get error` finds none twice running: the first `OK` can also mean
+    /// that it took a message, with errors still queued behind it (observed).
+    fn read_errors(&mut self, out: &mut Vec<Event>) -> Result<(), CommandError> {
+        let mut none = 0;
+        for _ in 0..MAX_EVENTS {
+            match self.next_event("error")? {
+                Some(text) => {
+                    out.push(Event::Error(text));
+                    none = 0;
+                }
+                None => none += 1,
+            }
+            if none == 2 {
+                break;
+            }
+        }
+        Ok(())
     }
 
     /// Ask LinuxCNC to shut down (only when `linuxcncrsh` is its display).
@@ -380,6 +417,7 @@ impl Controller for LinuxCnc {
     }
 
     fn command(&mut self, command: &Command) -> Result<(), CommandError> {
+        self.last_command = Some(std::time::Instant::now());
         match command {
             Command::EmergencyStop => self.set("estop on"),
             Command::ResetEmergencyStop => self.set("estop off"),
@@ -469,27 +507,31 @@ impl Controller for LinuxCnc {
         }
     }
 
+    /// Reads are ordered so that no error is lost (issue #18: IntuiGUI is the queue's only
+    /// reader). Every `get error`, `get operator_display` and `get operator_text` takes one
+    /// entry of *any* kind from LinuxCNC's queue and keeps only the newest of each kind
+    /// (observed, `docs/bridge/linuxcnc-observed.md`), so an error taken by a message read
+    /// is overwritten by the next one. Errors are therefore read until the queue is empty
+    /// before a message is read, and again straight after it, and messages wait until
+    /// [`MESSAGE_WAIT`] after a command (LinuxCNC keeps the newest one meanwhile).
     fn events(&mut self) -> Result<Vec<Event>, CommandError> {
         let mut out = Vec::new();
-        // Each `get error` returns the next queued error, `OK` when none is left
-        // (observed). The queue is shared with every other reader, so this sees every
-        // error only while IntuiGUI is the only error reader (decision on issue #18). The loop is bounded so a flood of errors cannot stall a status poll.
-        for (sub, as_error) in [
-            ("error", true),
-            ("operator_display", false),
-            ("operator_text", false),
-        ] {
-            for _ in 0..32 {
-                let text = self.rsh.get_text(sub).map_err(rsh_err)?;
-                if text.eq_ignore_ascii_case("OK") || text.is_empty() {
+        self.read_errors(&mut out)?;
+        if self
+            .last_command
+            .is_some_and(|t| t.elapsed() < MESSAGE_WAIT)
+        {
+            return Ok(out);
+        }
+        for sub in ["operator_display", "operator_text"] {
+            for _ in 0..MAX_EVENTS {
+                let Some(text) = self.next_event(sub)? else {
                     break;
-                }
-                out.push(if as_error {
-                    Event::Error(text)
-                } else {
-                    Event::Message(text)
-                });
+                };
+                out.push(Event::Message(text));
+                self.read_errors(&mut out)?;
             }
+            self.read_errors(&mut out)?;
         }
         Ok(out)
     }
