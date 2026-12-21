@@ -94,7 +94,7 @@ fn tool_table_matches_linuxcnc_stat() {
     .unwrap_or_else(|e| panic!("connect: {e}"));
 
     let table = c.tool_table().unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(table.len(), 6, "{table:?}");
+    assert_eq!(table.len(), 16, "{table:?}");
     same("start", &table, &oracle(&lcnc));
 
     // G10 L1: T2's nose radius and X offset change; LinuxCNC writes the file.

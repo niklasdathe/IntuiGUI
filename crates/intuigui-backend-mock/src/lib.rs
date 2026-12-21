@@ -77,15 +77,31 @@ impl MockConfig {
 }
 
 /// The ModuLathe v2's tool table in `linuxcnc-lathe-sim` (`configs/modulathe_v2/tool.tbl`
-/// at the pinned commit): `D` is the nose diameter, `Q` the orientation; no offsets.
+/// at 284356f, IntuiCAM's Paulimot 12 mm set): `D` is the nose diameter, `Q` the
+/// orientation; no offsets.
 fn modulathe_v2_tools() -> Vec<ToolEntry> {
     [
-        (1, 0.8, 2, "OD Rougher (CNMG 120408)"),
-        (2, 0.4, 2, "OD Finisher (DCMT 11T304)"),
-        (3, 0.2, 8, "OD Parting / Grooving 3mm"),
-        (4, 0.1, 8, "OD 60-deg Threading"),
-        (5, 10.0, 9, "Axial Center/Twist Drill D10"),
-        (6, 0.2, 1, "ID Boring Bar"),
+        (1, 0.8, 2, "SCLCR1212-06 right, turning, facing, chamfering"),
+        (2, 0.8, 2, "SDJCR1212-07 right, turning"),
+        (3, 0.8, 2, "SDNCN1212-07 neutral, turning"),
+        (4, 0.8, 2, "SSSCR1215H09 right, facing and chamfering"),
+        (5, 0.8, 1, "SCLCL1212-06 left, turning"),
+        (6, 0.8, 3, "SWUCR1012J06 right, boring"),
+        (7, 0.2, 2, "QA1212R-03 parting and grooving, CK3"),
+        (8, 0.1, 2, "LW1212R-04 external metric threads, JCL15-120E"),
+        (9, 0.1, 3, "LN12R-04 internal metric threads, JCL15-120E"),
+        (10, 0.0, 0, "DIN 1897 stub drill D5 <MK2 chuck>"),
+        (11, 0.0, 0, "DIN 1897 stub drill D8.5 <MK2 chuck>"),
+        (12, 0.0, 0, "DIN 1897 stub drill D10 <MK2 chuck>"),
+        (13, 0.0, 0, "DIN 1897 stub drill D12 <MK2 chuck>"),
+        (14, 0.0, 0, "DIN 1897 stub drill D13 <ER20 toolpost>"),
+        (15, 0.0, 0, "ATORN stub drill D18 <ER32 axial, D25 shank>"),
+        (
+            16,
+            0.0,
+            0,
+            "DIN 1897 stub drill D16 <ER32 axial, D25 shank>",
+        ),
     ]
     .into_iter()
     .map(|(number, d, q, comment)| ToolEntry {
