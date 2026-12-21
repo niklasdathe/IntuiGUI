@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use egui::{Frame, RichText, ScrollArea, Ui};
+use egui::{RichText, ScrollArea, Ui};
 
 use crate::design::{self, Role, space, text};
 
@@ -129,22 +129,17 @@ impl Log {
 }
 
 fn entry(ui: &mut Ui, e: &Entry) {
-    let s = e.kind.role().swatch(ui.ctx());
-    Frame::new()
-        .fill(s.fill)
-        .inner_margin(space::S)
-        .corner_radius(4.0)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new(format!("{}  {}", clock(e.at), e.kind.word()))
-                        .font(text::small())
-                        .color(s.text),
-                );
-                ui.label(RichText::new(&e.text).color(s.text));
-            });
+    design::marked(ui, e.kind.role(), space::S, |ui, ink| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(format!("{}  {}", clock(e.at), e.kind.word()))
+                    .font(text::small())
+                    .color(ink),
+            );
+            ui.label(RichText::new(&e.text).color(ink));
         });
+    });
 }
 
 #[cfg(test)]

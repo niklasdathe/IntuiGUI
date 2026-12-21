@@ -451,14 +451,14 @@ impl ProgramPage {
                         let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("?");
                         let sel = self.picked.as_ref() == Some(f);
                         let b = Button::new(RichText::new(name).font(text::body()).color(if sel {
-                            Role::Mandatory.swatch(ui.ctx()).text
+                            design::selected(ui.ctx()).text
                         } else {
-                            design::palette(ui.ctx()).ink
+                            design::unselected(ui.ctx()).text
                         }))
                         .fill(if sel {
-                            Role::Mandatory.swatch(ui.ctx()).fill
+                            design::selected(ui.ctx()).fill
                         } else {
-                            design::palette(ui.ctx()).surface
+                            design::unselected(ui.ctx()).fill
                         })
                         .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
                         if ui.add(b).clicked() {
@@ -493,7 +493,7 @@ impl ProgramPage {
                     for (plan, label) in [(true, "Plan"), (false, "Toolpath")] {
                         let on = p.show_plan == plan;
                         let s = if on {
-                            Role::Mandatory.swatch(ui.ctx())
+                            design::selected(ui.ctx())
                         } else {
                             Role::Neutral.swatch(ui.ctx())
                         };
@@ -573,7 +573,7 @@ impl ProgramPage {
                         let n = i + 1;
                         let current = running_this && n == line;
                         let (fill, ink, muted) = if current {
-                            let s = Role::Mandatory.swatch(ui.ctx());
+                            let s = design::selected(ui.ctx());
                             (s.fill, s.text, s.text)
                         } else {
                             (
@@ -718,15 +718,10 @@ fn check_card(
         }
     };
     card(ui, "IntuiCAM check", |ui| {
-        let s = role.swatch(ui.ctx());
-        Frame::new()
-            .fill(s.fill)
-            .inner_margin(space::S)
-            .corner_radius(4.0)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(RichText::new(headline).font(text::body()).color(s.text));
-            });
+        design::marked(ui, role, space::S, |ui, ink| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(headline).font(text::body()).color(ink));
+        });
         let mut sorted: Vec<&intuicam_job::Finding> = findings.iter().collect();
         sorted.sort_by_key(|f| std::cmp::Reverse(f.severity));
         // tools and findings scroll together inside the card, so the card ends at the
@@ -812,9 +807,10 @@ fn tools_list(ui: &mut Ui, tools: &[intuicam_job::Tool], problems: &[ToolProblem
 }
 
 fn big(ui: &mut Ui, label: &str, role: Role, enabled: bool) -> egui::Response {
-    let s = role.swatch(ui.ctx());
+    let (s, stroke) = design::button_look(ui.ctx(), role);
     let b = Button::new(RichText::new(label).font(text::body()).color(s.text))
         .fill(s.fill)
+        .stroke(stroke)
         .min_size(egui::vec2(ui.available_width(), design::TOUCH_MOTION));
     ui.add_enabled(enabled, b)
 }

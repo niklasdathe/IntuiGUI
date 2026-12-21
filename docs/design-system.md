@@ -33,8 +33,24 @@ the text. Every text/fill pair in both variants meets WCAG 2.2 success criterion
 (4.5:1); unit tests in `intuicam-theme` and in `design.rs` compute the ratios with WCAG's
 formula and fail below 4.5:1.
 
-The one obvious next step on a page is the blue (mandatory) button; the machine state is
-the coloured banner at the top of every page.
+Colour is used sparingly, the way IntuiCAM uses it (owner, 2026-12-21: "less
+colorful"):
+
+- **State bar.** The machine state sits in a page-coloured bar at the top of every page,
+  with its role colour as a stripe on the left. Only an emergency (emergency stop, no
+  connection) fills the whole bar red.
+- **Next step.** The one obvious next step on a page is a grey button with an accent
+  outline (the mandatory role), not a solid blue one. Emergency buttons keep their red
+  fill.
+- **Picks.** Page tabs, step sizes, the chosen program, Plan/Toolpath and the current
+  program line use IntuiCAM's light selection colour (`#90D1FF` with `#00537D` text,
+  5.0:1). A pick should not look like a machine state.
+- **Messages and checks.** These are page-coloured boxes with a role stripe, and their
+  text stays in the body colour. "not homed" is warning-coloured text, as IntuiCAM writes
+  its warnings.
+
+`design::selected`, `design::button_look`, `design::marked` and `design::alarm` implement
+these rules, and unit tests check WCAG 1.4.3 contrast in both variants.
 
 ## Type
 

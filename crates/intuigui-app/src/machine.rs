@@ -392,15 +392,15 @@ impl MachinePage {
                     ui.add(
                         Button::new(RichText::new(label).font(text::body()).color(
                             if self.view == v {
-                                Role::Mandatory.swatch(ui.ctx()).text
+                                design::selected(ui.ctx()).text
                             } else {
-                                design::palette(ui.ctx()).ink
+                                design::unselected(ui.ctx()).text
                             },
                         ))
                         .fill(if self.view == v {
-                            Role::Mandatory.swatch(ui.ctx()).fill
+                            design::selected(ui.ctx()).fill
                         } else {
-                            design::palette(ui.ctx()).surface
+                            design::unselected(ui.ctx()).fill
                         })
                         .min_size(egui::vec2(160.0, design::TOUCH_MIN)),
                     );
@@ -795,9 +795,10 @@ fn card<R>(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui) -> R) -> R {
 }
 
 fn motion_button(ui: &mut Ui, label: &str, role: Role) -> egui::Response {
-    let s = role.swatch(ui.ctx());
+    let (s, stroke) = design::button_look(ui.ctx(), role);
     let b = Button::new(RichText::new(label).color(s.text).font(text::body()))
         .fill(s.fill)
+        .stroke(stroke)
         .min_size(egui::vec2(ui.available_width(), design::TOUCH_MOTION));
     ui.add(b)
 }
@@ -810,15 +811,12 @@ fn plain_button(ui: &mut Ui, label: &str, enabled: bool) -> egui::Response {
 }
 
 fn choice(ui: &mut Ui, label: &str, selected: bool) -> egui::Response {
-    let (fill, color) = if selected {
-        let s = Role::Mandatory.swatch(ui.ctx());
-        (s.fill, s.text)
+    let s = if selected {
+        design::selected(ui.ctx())
     } else {
-        (
-            design::palette(ui.ctx()).surface,
-            design::palette(ui.ctx()).ink,
-        )
+        design::unselected(ui.ctx())
     };
+    let (fill, color) = (s.fill, s.text);
     ui.add(
         Button::new(RichText::new(label).color(color))
             .fill(fill)
@@ -827,23 +825,25 @@ fn choice(ui: &mut Ui, label: &str, selected: bool) -> egui::Response {
 }
 
 /// The always-visible machine state.
+/// In IntuiCAM's quiet style: a page-coloured bar with the state's IEC 60073 colour
+/// as a stripe on the left; only an emergency fills the whole bar red.
 fn banner(ui: &mut Ui, h: &Headline, right: &str) {
-    let s = h.role.swatch(ui.ctx());
-    Frame::new()
-        .fill(s.fill)
-        .inner_margin(space::M)
-        .corner_radius(6.0)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(h.title).font(text::title()).color(s.text));
-                ui.add_space(space::M);
-                ui.label(RichText::new(h.detail).color(s.text));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(RichText::new(right).font(text::small()).color(s.text));
-                });
+    let show = |ui: &mut Ui, ink: egui::Color32| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(h.title).font(text::title()).color(ink));
+            ui.add_space(space::M);
+            ui.label(RichText::new(h.detail).color(ink));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new(right).font(text::small()).color(ink));
             });
         });
+    };
+    if h.role == Role::Emergency {
+        design::alarm(ui, space::M, show);
+    } else {
+        design::marked(ui, h.role, space::M, show);
+    }
 }
 
 /// Tool position in work coordinates; X as a diameter (ISO 841 axes; lathe G-code X is a
@@ -876,18 +876,12 @@ fn positions(ui: &mut Ui, s: &MachineStatus) {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(RichText::new(format!("{value:9.3}")).font(text::readout()));
                         if !homed {
-                            let w = Role::Abnormal.swatch(ui.ctx());
-                            Frame::new()
-                                .fill(w.fill)
-                                .inner_margin(4.0)
-                                .corner_radius(4.0)
-                                .show(ui, |ui| {
-                                    ui.label(
-                                        RichText::new("not homed")
-                                            .font(text::small())
-                                            .color(w.text),
-                                    );
-                                });
+                            // warning text, as IntuiCAM writes its warnings
+                            ui.label(
+                                RichText::new("not homed")
+                                    .font(text::small())
+                                    .color(intuicam_theme::current(ui.ctx()).ui.warning.c()),
+                            );
                         }
                     });
                 });
