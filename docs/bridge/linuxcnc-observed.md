@@ -106,7 +106,9 @@ Observed on the ModuLathe v2 with `turn.ngc`:
 - During those first steps, `get program_line` can name the line read ahead, or the
   previous run's last line, while `stat.motion_line` is still 0. A motion line that
   doesn't move leaves `motion_line` at 0 too. They agree again once a line has moved
-  the tool (issue #43).
+  the tool. The backend therefore holds `program_line` at 0 after `set run` or `set step`
+  from idle until `get abs_cmd_pos`, `motion.current-vel`, or `motion.program-line`
+  shows motion, matching `stat.motion_line` on every press (issue #43).
 - After `set abort`, `get program_line` keeps the last line read (13), while
   `stat.motion_line` is 0. During a run and after a program ends by itself they agree.
   The backend reports 0 after an abort until the next run or step (issue #40).
