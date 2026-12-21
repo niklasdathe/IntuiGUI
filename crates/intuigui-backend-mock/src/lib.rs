@@ -247,6 +247,19 @@ impl MockLathe {
         }
     }
 
+    // Integrate within each program block, including remaining wall time after
+    // motion stops. The virtual encoder follows the mock's instantaneous RPM.
+    fn turn_spindle(&mut self, seconds: f64) {
+        let sign = match self.spindle.direction {
+            SpindleDirection::Stopped => return,
+            SpindleDirection::Clockwise => 1.0,
+            SpindleDirection::CounterClockwise => -1.0,
+        };
+        if let Some(revs) = &mut self.spindle.revolutions {
+            *revs += sign * seconds * self.spindle_speed * self.spindle.override_percent / 6000.0;
+        }
+    }
+
     /// Bring the machine up to the present time.
     fn step(&mut self) {
         let now = self.now();
@@ -263,6 +276,7 @@ impl MockLathe {
             } else {
                 self.homing_left = Some(rest);
             }
+            self.turn_spindle(dt);
             return;
         }
         self.velocity = 0.0;
@@ -276,9 +290,11 @@ impl MockLathe {
             }
             self.position[i] = p;
             self.velocity = v.abs();
+            self.turn_spindle(dt);
             return;
         }
         if self.program_state == ProgramState::Paused && !self.stepping {
+            self.turn_spindle(dt);
             return;
         }
         while dt > 0.0 {
@@ -307,6 +323,7 @@ impl MockLathe {
             }
             let need = if dist > 0.0 { dist / v } else { 0.0 };
             self.velocity = v;
+            self.turn_spindle(need.min(dt));
             if need <= dt {
                 self.position = m.target;
                 self.queue.remove(0);
@@ -324,6 +341,7 @@ impl MockLathe {
                 dt = 0.0;
             }
         }
+        self.turn_spindle(dt);
         let stepped_to_end = self.single_block && self.read_ahead_done && !self.stepping;
         if self.queue.is_empty() && (self.program_state == ProgramState::Running || stepped_to_end)
         {
@@ -811,6 +829,18 @@ mod tests {
         let st = s.snapshot();
         assert_eq!(st.spindles[0].direction, SpindleDirection::Clockwise);
         assert_eq!(st.spindles[0].actual_rpm, Some(800.0));
+        assert!(
+            st.spindles[0]
+                .revolutions
+                .is_some_and(|r| (r - 8.0 / 60.0).abs() < 1e-10)
+        );
+        assert_eq!(s.command(&Command::ManualDataInput("M4".into())), Ok(()));
+        s.advance(Duration::from_millis(10));
+        assert!(
+            s.snapshot().spindles[0]
+                .revolutions
+                .is_some_and(|r| r.abs() < 1e-10)
+        );
         assert!(st.flood);
         assert_eq!(s.command(&Command::ManualDataInput("M5 M9".into())), Ok(()));
         s.advance(Duration::from_millis(10));
