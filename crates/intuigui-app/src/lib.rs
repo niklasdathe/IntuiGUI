@@ -8,6 +8,7 @@ pub mod design;
 pub mod log;
 pub mod machine;
 pub mod program;
+mod twin;
 
 use intuigui_controller::Controller;
 

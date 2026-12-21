@@ -92,3 +92,28 @@ fn the_demo_says_it_is_a_demo_and_lists_its_programs() {
             .unwrap_or_else(|e| panic!("save: {e}"));
     }
 }
+
+#[test]
+fn twin_opens_without_a_program_and_keeps_the_controller_state_visible() {
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280.0, 720.0))
+        .with_context_setup(design::install)
+        .build_ui_state(|ui, app: &mut IntuiGui| app.ui(ui), demo::demo_app());
+    h.step();
+    h.get_by_label("3D twin").click();
+    h.step();
+    h.step();
+    h.get_by_label(demo::NOTICE);
+    h.get_by_label("Axes not homed");
+    h.get_by_label("Ø16").click();
+    h.step();
+    h.step();
+    h.get_by_label("Reset view");
+    h.get_by_label("Machine").click();
+    h.step();
+    h.step();
+    assert_eq!(
+        h.state().machine.view(),
+        intuigui_app::machine::View::Machine
+    );
+}

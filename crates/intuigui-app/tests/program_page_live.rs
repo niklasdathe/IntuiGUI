@@ -158,38 +158,48 @@ fn program_page_matches_linuxcnc() {
     check("finished", &s, &oracle(&lcnc));
 
     // One line from idle: LinuxCNC holds before the first line, and the first presses
-    // may only read ahead; `stat.paused` throughout (issue #39). The state is checked on
-    // every press, the line once the tool has moved: before that `get program_line`
-    // can name the line read ahead while `stat.motion_line` is still 0 (issue #43).
-    // Start away from the program's first point so that its first motion line moves.
-    for cmd in [
-        Command::SetMode(OperatingMode::ManualDataInput),
-        Command::ManualDataInput("G7 G0 X40 Z20".into()),
-    ] {
-        let c = h.state_mut().machine.controller_mut();
-        c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
-    }
-    let start = settle(&mut h, "moved away", |s| {
-        (s.machine_position[1].1 - 20.0).abs() < 1e-3
-    });
-    let mut moved = false;
-    for i in 0..6 {
-        press(&mut h, "One line");
-        sleep(Duration::from_millis(500));
-        let s = settle(&mut h, "one line", |s| {
-            s.program_state == ProgramState::Paused
-        });
-        let o = oracle(&lcnc);
-        if s.machine_position != start.machine_position {
-            check(&format!("one line {i} from idle, moved"), &s, &o);
-            moved = true;
-            break;
+    // may only read ahead; `stat.paused` throughout (issue #39) and `stat.motion_line`
+    // stays 0 until the tool actually moves (issue #43). Check both state and program_line
+    // on every press: first directly after `turn.ngc` ended at X34 Z5 (so line 4
+    // `G0 X34 Z5` makes no motion), then from X40 Z20 (so line 4 moves).
+    for (tag, move_away) in [("at target", false), ("away", true)] {
+        if move_away {
+            for cmd in [
+                Command::SetMode(OperatingMode::ManualDataInput),
+                Command::ManualDataInput("G7 G0 X40 Z20".into()),
+            ] {
+                let c = h.state_mut().machine.controller_mut();
+                c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
+            }
+            settle(&mut h, "moved away", |s| {
+                (s.machine_position[1].1 - 20.0).abs() < 1e-3
+            });
+            let c = h.state_mut().machine.controller_mut();
+            c.command(&Command::SetMode(OperatingMode::Automatic))
+                .unwrap_or_else(|e| panic!("{e}"));
         }
-        compare(&format!("one line {i} from idle"), &s, &o);
+        let start = status(&mut h);
+        let mut moved = false;
+        for i in 0..6 {
+            press(&mut h, "One line");
+            sleep(Duration::from_millis(500));
+            let s = settle(&mut h, "one line", |s| {
+                s.program_state == ProgramState::Paused
+            });
+            let o = oracle(&lcnc);
+            check(&format!("one line {i} from idle ({tag})"), &s, &o);
+            if s.machine_position != start.machine_position {
+                moved = true;
+                break;
+            }
+        }
+        assert!(
+            moved,
+            "six single steps from idle ({tag}) never moved the tool"
+        );
+        h.get_by_label("Continue");
+        press(&mut h, "Stop program");
+        let s = settle(&mut h, "stopped", |s| s.program_state == ProgramState::Idle);
+        check(&format!("stopped ({tag})"), &s, &oracle(&lcnc));
     }
-    assert!(moved, "six single steps from idle never moved the tool");
-    h.get_by_label("Continue");
-    press(&mut h, "Stop program");
-    let s = settle(&mut h, "stopped", |s| s.program_state == ProgramState::Idle);
-    check("stopped", &s, &oracle(&lcnc));
 }

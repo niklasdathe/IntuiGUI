@@ -247,6 +247,19 @@ impl MockLathe {
         }
     }
 
+    // Integrate within each program block, including remaining wall time after
+    // motion stops. The virtual encoder follows the mock's instantaneous RPM.
+    fn turn_spindle(&mut self, seconds: f64) {
+        let sign = match self.spindle.direction {
+            SpindleDirection::Stopped => return,
+            SpindleDirection::Clockwise => 1.0,
+            SpindleDirection::CounterClockwise => -1.0,
+        };
+        if let Some(revs) = &mut self.spindle.revolutions {
+            *revs += sign * seconds * self.spindle_speed * self.spindle.override_percent / 6000.0;
+        }
+    }
+
     /// Bring the machine up to the present time.
     fn step(&mut self) {
         let now = self.now();
@@ -263,6 +276,7 @@ impl MockLathe {
             } else {
                 self.homing_left = Some(rest);
             }
+            self.turn_spindle(dt);
             return;
         }
         self.velocity = 0.0;
@@ -276,9 +290,11 @@ impl MockLathe {
             }
             self.position[i] = p;
             self.velocity = v.abs();
+            self.turn_spindle(dt);
             return;
         }
         if self.program_state == ProgramState::Paused && !self.stepping {
+            self.turn_spindle(dt);
             return;
         }
         while dt > 0.0 {
@@ -291,7 +307,6 @@ impl MockLathe {
             let Some(m) = self.queue.first().cloned() else {
                 break;
             };
-            self.program_line = m.line;
             let dist: f64 = m
                 .target
                 .iter()
@@ -299,12 +314,16 @@ impl MockLathe {
                 .map(|(t, p)| (t - p).powi(2))
                 .sum::<f64>()
                 .sqrt();
+            if dist > 1e-9 {
+                self.program_line = m.line;
+            }
             let v = m.velocity * self.feed_override / 100.0;
             if v <= 0.0 {
                 break;
             }
             let need = if dist > 0.0 { dist / v } else { 0.0 };
             self.velocity = v;
+            self.turn_spindle(need.min(dt));
             if need <= dt {
                 self.position = m.target;
                 self.queue.remove(0);
@@ -322,6 +341,7 @@ impl MockLathe {
                 dt = 0.0;
             }
         }
+        self.turn_spindle(dt);
         let stepped_to_end = self.single_block && self.read_ahead_done && !self.stepping;
         if self.queue.is_empty() && (self.program_state == ProgramState::Running || stepped_to_end)
         {
@@ -809,6 +829,18 @@ mod tests {
         let st = s.snapshot();
         assert_eq!(st.spindles[0].direction, SpindleDirection::Clockwise);
         assert_eq!(st.spindles[0].actual_rpm, Some(800.0));
+        assert!(
+            st.spindles[0]
+                .revolutions
+                .is_some_and(|r| (r - 8.0 / 60.0).abs() < 1e-10)
+        );
+        assert_eq!(s.command(&Command::ManualDataInput("M4".into())), Ok(()));
+        s.advance(Duration::from_millis(10));
+        assert!(
+            s.snapshot().spindles[0]
+                .revolutions
+                .is_some_and(|r| r.abs() < 1e-10)
+        );
         assert!(st.flood);
         assert_eq!(s.command(&Command::ManualDataInput("M5 M9".into())), Ok(()));
         s.advance(Duration::from_millis(10));
@@ -854,6 +886,47 @@ mod tests {
             lines.push(st.program_line);
         }
         assert_eq!(lines, vec![0, 0, 4, 5]);
+    }
+
+    // Reference: issue #43 on ModuLathe v2 after turn.ngc ends at X34 Z5 (radius 17, Z 5):
+    // line 4 `G0 X34 Z5` makes no motion, so `stat.motion_line` stays 0 through press 3 and
+    // becomes 5 on press 4 (`G1 Z0.2`).
+    #[test]
+    fn single_block_from_first_target_keeps_zero_until_motion() {
+        let mut s = MockLathe::with_manual_clock(MockConfig::modulathe_v2());
+        for c in [
+            Command::ResetEmergencyStop,
+            Command::PowerOn,
+            Command::HomeAll,
+        ] {
+            assert_eq!(s.command(&c), Ok(()));
+        }
+        s.advance(Duration::from_secs(1));
+        let program = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../intuigui-controller/tests/reference/conformance/turn.ngc"
+        );
+        for c in [
+            Command::SetMode(OperatingMode::Automatic),
+            Command::OpenProgram(program.into()),
+            Command::Run { from_line: None },
+        ] {
+            assert_eq!(s.command(&c), Ok(()));
+        }
+        s.advance(Duration::from_secs(120));
+        assert_eq!(s.snapshot().program_state, ProgramState::Idle);
+        assert_eq!(s.command(&Command::Step), Ok(()));
+        let mut lines = Vec::new();
+        for i in 0..4 {
+            if i > 0 {
+                assert_eq!(s.command(&Command::Step), Ok(()));
+            }
+            s.advance(Duration::from_secs(30));
+            let st = s.snapshot();
+            assert_eq!(st.program_state, ProgramState::Paused);
+            lines.push(st.program_line);
+        }
+        assert_eq!(lines, vec![0, 0, 0, 5]);
     }
 
     // No outside reference: the model's own jog timing (LinuxCNC's is checked in the

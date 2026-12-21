@@ -196,6 +196,7 @@ pub struct MachinePage {
     command: String,
     history: Vec<String>,
     view: View,
+    twin: crate::twin::Twin,
     program: crate::program::ProgramPage,
     /// A note at the end of the page tabs on every page, such as the browser demo's
     /// "not a machine" line.
@@ -211,6 +212,8 @@ pub enum View {
     Program,
     /// Every error and message, newest first.
     Messages,
+    /// Read-only ModuLathe simulation driven by the latest status.
+    Twin,
 }
 
 impl MachinePage {
@@ -230,6 +233,7 @@ impl MachinePage {
             command: String::new(),
             history: Vec::new(),
             view: View::Machine,
+            twin: crate::twin::Twin::new(),
             program: crate::program::ProgramPage::new(None),
         }
     }
@@ -381,6 +385,7 @@ impl MachinePage {
                 (View::Machine, "Machine"),
                 (View::Program, "Program"),
                 (View::Messages, "Messages"),
+                (View::Twin, "3D twin"),
             ] {
                 let r =
                     ui.add(
@@ -430,6 +435,8 @@ impl MachinePage {
         let mut out: Vec<(String, Vec<Command>)> = Vec::new();
         if self.view == View::Messages {
             self.log.ui(ui);
+        } else if self.view == View::Twin {
+            self.twin.show(ui, &status);
         } else if self.view == View::Program {
             let mode = self.in_mode(OperatingMode::Automatic, Vec::new());
             self.program.ui(ui, &status, mode, &mut out);
