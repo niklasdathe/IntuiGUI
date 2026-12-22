@@ -87,7 +87,7 @@ to "$lcnc" /home/lathe/lcnc.tar.gz
 to "$(dirname "$0")/linuxcnc-packages.txt" /home/lathe/packages.txt
 to "$sim" /home/lathe/sim
 on 'sudo apt-get update -qq
-    (cat packages.txt; echo xvfb imagemagick) | DEBIAN_FRONTEND=noninteractive xargs sudo -E apt-get install -y -qq --no-install-recommends >/dev/null
+    (cat packages.txt; echo xvfb xauth imagemagick) | DEBIAN_FRONTEND=noninteractive xargs sudo -E apt-get install -y -qq --no-install-recommends >/dev/null
     sudo tar -C /opt -xzf lcnc.tar.gz && cat /opt/lcnc/VERSION && mkdir "my lathe"'
 on 'python3 - ' <<'EOF'
 import shutil, sys
