@@ -152,6 +152,10 @@ on 'export DISPLAY="$(tr "\0" "\n" < /proc/$(pgrep -x intuigui)/environ | sed -n
     export XAUTHORITY="$(tr "\0" "\n" < /proc/$(pgrep -x intuigui)/environ | sed -n "s/^XAUTHORITY=//p")"
     import -window root /tmp/screen.png'
 on 'cat /tmp/screen.png' > "$out/installed-debian12.png"
+# Also in the log, for whoever can read only that: `base64 -d` gives the picture.
+echo "::group::Screenshot, 64 colours, base64"
+on 'convert /tmp/screen.png -colors 64 PNG8:- | base64 -w 1000'
+echo "::endgroup::"
 on 'pgrep -x intuigui >/dev/null' || fail "IntuiGUI closed again"
 
 step "Debian's own firewall service empties every table; the rule must come back"
