@@ -49,7 +49,7 @@ linuxcnc-grpc, both on the simulator, in CI only.
 | Optional stop, block delete | `optional_stop`, `block_delete` | rsh `get optional_stop`; block delete **gap** | |
 | Probe tripped / value | `probe_tripped`, `probe_val` | rsh `get probe_tripped`, `get probe_value` | |
 | Errors | `linuxcnc.error_channel` | rsh `get error` | polled; IntuiGUI must be the only error reader (owner decision on #18, 2026-12-13): a second reader takes errors away |
-| Operator messages (`MSG`, `DEBUG`) | `linuxcnc.error_channel` (text kinds) | rsh `get operator_display`, `get operator_text` | |
+| Operator messages (`MSG`, `DEBUG`) | `linuxcnc.error_channel` (text kinds) | rsh `get operator_display`, `get operator_text` | the kind of the next entry is looked up first on the message server, so none is lost (issue #71) |
 | Ini values | `ini_filename` + ini reader | rsh `get ini`, `get inifile` | |
 
 ## Commands
@@ -81,7 +81,7 @@ linuxcnc-grpc, both on the simulator, in CI only.
 Everything phase 3 needs is covered by rsh plus HAL, except: rapid override (through
 `halui` pins), distance to go (derived), block delete, and listing the tool table (read
 from the file). None needs NML, so the D2 fallback (a clean-room NML reader) is not
-started. To be confirmed by the field-by-field comparisons of phase 1.3.
+started, except for one read-only look at the kind of the next operator message (issue #71). To be confirmed by the field-by-field comparisons of phase 1.3.
 
 Things to measure in 1.3/1.5 before relying on rsh: its reply latency per request (done,
 1–2 ms). Errors: LinuxCNC has one error queue and every reader removes what it reads

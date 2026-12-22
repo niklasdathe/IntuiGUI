@@ -1,0 +1,8 @@
+; Two operator messages (MSG comments) one right after the other, then a program stop (M0).
+G21 G18 G90 G7 G94
+G0 X40 Z5
+(MSG, Check the stock is clamped)
+(MSG, Close the door)
+M0
+G0 X44 Z10
+M30

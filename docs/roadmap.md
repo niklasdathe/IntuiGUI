@@ -187,7 +187,7 @@ egui 0.38: reusing SolidCraft's egui crates needs the versions aligned first.
 | # | Decision | State |
 | --- | --- | --- |
 | D1 | Licence. | **Decided 2026-12-12: proprietary, all rights reserved, for now**, as all Intui repositories (supersedes the earlier `MIT OR Apache-2.0` choice). The 2025 QtVCP code stays under GPL-3.0 in its history (up to commit `3a306d2`). |
-| D2 | How IntuiGUI reaches LinuxCNC. | **Own Rust backend behind a controller-neutral interface** (owner: own implementations where possible; controller-agnostic): `linuxcncrsh` protocol + `halcmd` interactive mode (a native HAL binding only if latency needs it: the 2.10 HAL API uses opaque pin types with getters, so a binding would depend on header details), tested field by field against linuxcnc-grpc and LinuxCNC's Python module on the sim. If phase 1.1's coverage table shows status that neither path gives, the fallback is a clean-room reader of NML's TCP wire format (studied by observation, for interoperability), decided then. Linking LinuxCNC's GPL libraries is excluded by D1. |
+| D2 | How IntuiGUI reaches LinuxCNC. | **Own Rust backend behind a controller-neutral interface** (owner: own implementations where possible; controller-agnostic): `linuxcncrsh` protocol + `halcmd` interactive mode (a native HAL binding only if latency needs it: the 2.10 HAL API uses opaque pin types with getters, so a binding would depend on header details), tested field by field against linuxcnc-grpc and LinuxCNC's Python module on the sim. If phase 1.1's coverage table shows status that neither path gives, the fallback is a clean-room reader of NML's TCP wire format (studied by observation, for interoperability), decided then. Issue #71 needed a small part of it: a read-only look at the kind of the next operator message, whose text still comes from `linuxcncrsh`. Linking LinuxCNC's GPL libraries is excluded by D1. |
 | D3 | Where the bridge lives. | In IntuiGUI: `intuigui-controller` (trait + conformance suite), one crate per backend, `intuigui-bridge` hosting one of them; IntuiCAM phase 5 depends on `intuigui-protocol`. |
 | D4 | UI toolkit. | **Decided 2026-12-12: egui/wgpu as the base** (MIT OR Apache-2.0, notices shipped) for drawing, text and input; every screen, widget, the touch keypad and the design system are ours, tested against usability tests and, where behaviour should match, against egui's own widgets. egui's bundled fonts are not used (their licences include OFL-1.1 and the Ubuntu Font Licence); the design system picks fonts whose licences pass review. Slint stays excluded (its royalty-free licence excludes embedded systems). |
 
@@ -216,7 +216,9 @@ not legal advice, and should be checked by a lawyer before any commercial releas
 
 - LinuxCNC runs as its own program. IntuiGUI's LinuxCNC backend talks to it only
   through `linuxcncrsh` (a separate GPL program, over a local socket) and `halcmd` (a
-  separate GPL program, over a pipe). IntuiGUI never links `libnml`, `liblinuxcnc`,
+  separate GPL program, over a pipe), plus a read-only look at the kind of the next
+  operator message on LinuxCNC's message server (a local socket, written from observation,
+  issue #71). IntuiGUI never links `libnml`, `liblinuxcnc`,
   `librs274`, `liblinuxcnchal` or the `linuxcnc` Python module.
 - Should a native HAL binding ever be needed (phase 1.6), it would load the LGPL
   `hal_lib` unmodified at run time so the user can replace it (LGPL §6), and its notice

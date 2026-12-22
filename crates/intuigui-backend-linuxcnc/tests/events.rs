@@ -1,4 +1,5 @@
-//! No controller error is lost while the queue also holds an operator message (issue #66).
+//! No error and no operator message is lost when several are queued at once (issues #66,
+//! #71), and they arrive in LinuxCNC's order.
 //!
 //! Reference: LinuxCNC's Python interface (`linuxcnc.error_channel`, LinuxCNC manual,
 //! "Python Interface"), read by `tests/oracle/errors.py` for the same two MDI blocks. The
@@ -19,14 +20,22 @@ use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
 use intuigui_controller::Controller;
 use intuigui_protocol::{Command, Event, OperatingMode};
 
-/// Rounds against the backend. Polled this fast, the old read order lost an error by
-/// round 5.
+/// Rounds against the backend. Polled this fast, an earlier read order lost an error by
+/// round 5, and two messages back to back lost the first in every round.
 const ROUNDS: usize = 40;
 
-/// An operator message, then a move past the ModuLathe v2 X limit (several errors).
-fn provoke(c: &mut LinuxCnc) {
-    for block in ["(MSG,check the chuck)", "G7 G0 X200"] {
-        c.command(&Command::ManualDataInput(block.into()))
+/// Two operator messages back to back, a move past the ModuLathe v2 X limit (several
+/// errors), and one more message.
+const BLOCKS: [&str; 4] = [
+    "(MSG,check the chuck)",
+    "(MSG,close the door)",
+    "G7 G0 X200",
+    "(MSG,part done)",
+];
+
+fn provoke(c: &mut LinuxCnc, blocks: &[&str]) {
+    for block in blocks {
+        c.command(&Command::ManualDataInput((*block).into()))
             .unwrap_or_else(|e| panic!("{block}: {e}"));
     }
 }
@@ -52,18 +61,39 @@ fn texts(all: &[(String, String)], kind: &str) -> Vec<String> {
         .collect()
 }
 
+/// Provoke and poll as the screen does (status, then events), [`ROUNDS`] times.
+fn rounds(c: &mut LinuxCnc, blocks: &[&str]) -> Vec<Vec<(String, String)>> {
+    let mut all = Vec::new();
+    for _ in 0..ROUNDS {
+        provoke(c, blocks);
+        let mut got = Vec::new();
+        let t0 = Instant::now();
+        while t0.elapsed() < Duration::from_millis(250) {
+            c.status().unwrap_or_else(|e| panic!("{e}"));
+            for e in c.events().unwrap_or_else(|e| panic!("{e}")) {
+                got.push(match e {
+                    Event::Error(t) => ("error".to_string(), t.trim().to_string()),
+                    Event::Message(t) => ("message".to_string(), t.trim().to_string()),
+                });
+            }
+        }
+        all.push(got);
+    }
+    all
+}
+
 #[test]
-fn errors_behind_a_message_all_arrive() {
+fn errors_and_messages_all_arrive_in_order() {
     let Some((lcnc, sim)) = env_dirs() else {
         eprintln!("skipped: set LINUXCNC_DIR and LINUXCNC_LATHE_SIM_DIR");
         return;
     };
     let _sim = start_sim(&lcnc, &sim, &std::env::temp_dir().join("intuigui-events"));
-    let mut c = LinuxCnc::connect(&LinuxCncConfig {
+    let config = LinuxCncConfig {
         linuxcnc_bin: Some(lcnc.join("bin")),
         ..LinuxCncConfig::default()
-    })
-    .unwrap_or_else(|e| panic!("connect: {e}"));
+    };
+    let mut c = LinuxCnc::connect(&config).unwrap_or_else(|e| panic!("connect: {e}"));
     for cmd in [
         Command::ResetEmergencyStop,
         Command::PowerOn,
@@ -84,26 +114,23 @@ fn errors_behind_a_message_all_arrive() {
         .unwrap_or_else(|e| panic!("{e}"));
     sleep(Duration::from_millis(200));
 
-    provoke(&mut c);
+    provoke(&mut c, &BLOCKS);
     let reference = oracle(&lcnc);
     let (errors, messages) = (texts(&reference, "error"), texts(&reference, "message"));
-    assert!(errors.len() > 1 && messages.len() == 1, "{reference:?}");
+    assert!(errors.len() > 1 && messages.len() == 3, "{reference:?}");
+    for (round, got) in rounds(&mut c, &BLOCKS).iter().enumerate() {
+        assert_eq!(got, &reference, "round {round}");
+    }
+    drop(c);
 
-    for round in 0..ROUNDS {
-        provoke(&mut c);
-        let mut got = Vec::new();
-        // As the screen polls: status, then events.
-        let t0 = Instant::now();
-        while t0.elapsed() < Duration::from_millis(250) {
-            c.status().unwrap_or_else(|e| panic!("{e}"));
-            for e in c.events().unwrap_or_else(|e| panic!("{e}")) {
-                got.push(match e {
-                    Event::Error(t) => ("error".to_string(), t.trim().to_string()),
-                    Event::Message(t) => ("message".to_string(), t.trim().to_string()),
-                });
-            }
-        }
-        assert_eq!(texts(&got, "error"), errors, "round {round}");
-        assert_eq!(texts(&got, "message"), messages, "round {round}");
+    // Without the look at the queue: still no error lost, and a lone message arrives (#66).
+    let mut c = LinuxCnc::connect(&LinuxCncConfig {
+        queue_address: None,
+        ..config
+    })
+    .unwrap_or_else(|e| panic!("connect: {e}"));
+    for (round, got) in rounds(&mut c, &[BLOCKS[0], BLOCKS[2]]).iter().enumerate() {
+        assert_eq!(texts(got, "error"), errors, "round {round}");
+        assert_eq!(texts(got, "message"), messages[..1], "round {round}");
     }
 }
