@@ -173,6 +173,14 @@ between LinuxCNC's Python module (its `nmlfile` set to a remote configuration) a
   request that returns that kind with its text (`src/queue.rs`). Two messages, a soft-limit
   move (three errors) and another message arrive complete and in order, equal to
   `linuxcnc.error_channel`, in 40 of 40 rounds (`tests/events.rs`). One look takes under 3 ms.
+- **A block sent right after a refused move can run late** (issue #86, on GitHub's CI
+  machines). LinuxCNC accepts a message block after about 31 ms, and its message is mostly in
+  the queue at once. In 28 of 24 048 rounds it came more than 250 ms later, at most 1.6 s.
+  None was lost.
+- In 3 of 20 097 other rounds LinuxCNC refused that block (`SET MDI NAK`) and did not run it.
+  The refusal reaches the caller of `command`.
+
+![How late the message came](../images/bridge/message-delay.png)
 
 ## Control ports on the network (issue #78)
 
