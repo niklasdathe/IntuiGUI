@@ -261,8 +261,9 @@ impl MachinePage {
         &mut self,
         dir: std::path::PathBuf,
         programs: Vec<(std::path::PathBuf, String)>,
+        hand_over: crate::program::HandOver,
     ) {
-        self.program = crate::program::ProgramPage::in_memory(dir, programs);
+        self.program = crate::program::ProgramPage::in_memory(dir, programs, hand_over);
     }
 
     /// The page shown.

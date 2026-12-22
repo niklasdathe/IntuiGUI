@@ -17,6 +17,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 // `std::time::Instant` panics in the browser (wasm32-unknown-unknown); `web_time::Instant`
@@ -152,6 +153,8 @@ enum Effect {
     /// Active work offset, counted from 0.
     WorkOffset(usize),
     Inch(bool),
+    /// Program stop (M0): held until resumed.
+    Hold,
 }
 
 impl Effect {
@@ -214,7 +217,27 @@ pub struct MockLathe {
     events: Vec<Event>,
     /// Programs held in memory, by path, opened before the file system is asked (the
     /// browser demo has no file system).
-    files: Vec<(String, String)>,
+    files: Programs,
+}
+
+/// Programs held in memory, by path. A clone is a handle to the same programs, so a page
+/// without a file system can give the controller a program it made (the browser demo).
+#[derive(Debug, Clone, Default)]
+pub struct Programs(Arc<Mutex<Vec<(String, String)>>>);
+
+impl Programs {
+    /// Holds `text` under `path`, in place of an earlier program there.
+    pub fn add(&self, path: impl Into<String>, text: impl Into<String>) {
+        let path = path.into();
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        held.retain(|(p, _)| *p != path);
+        held.push((path, text.into()));
+    }
+
+    fn get(&self, path: &str) -> Option<String> {
+        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        held.iter().find(|(p, _)| p == path).map(|(_, t)| t.clone())
+    }
 }
 
 impl MockLathe {
@@ -278,16 +301,19 @@ impl MockLathe {
             single_block: false,
             read_ahead_done: false,
             events: Vec::new(),
-            files: Vec::new(),
+            files: Programs::default(),
         }
     }
 
     /// Hold a program in memory under `path`: `OpenProgram(path)` then reads `text`
     /// instead of the file system (for the browser demo, which has none).
     pub fn add_program(&mut self, path: impl Into<String>, text: impl Into<String>) {
-        let path = path.into();
-        self.files.retain(|(p, _)| *p != path);
-        self.files.push((path, text.into()));
+        self.files.add(path, text);
+    }
+
+    /// The programs held in memory, to add to them later.
+    pub fn programs(&self) -> Programs {
+        self.files.clone()
     }
 
     /// Move simulated time on (manual clock only; ignored for the wall clock).
@@ -358,8 +384,15 @@ impl MockLathe {
         while dt > 0.0 {
             if let Some(head) = self.queue.first_mut() {
                 let effects = std::mem::take(&mut head.effects);
+                let hold = effects.contains(&Effect::Hold);
                 for e in effects {
                     self.apply(e);
+                }
+                if hold {
+                    // the stop is a block of its own, without motion
+                    self.queue.remove(0);
+                    self.stepping = false;
+                    break;
                 }
             }
             let Some(m) = self.queue.first().cloned() else {
@@ -422,6 +455,11 @@ impl MockLathe {
             }
             Effect::WorkOffset(i) => self.work = i,
             Effect::Inch(on) => self.inch = on,
+            Effect::Hold => {
+                if self.program_state == ProgramState::Running {
+                    self.program_state = ProgramState::Paused;
+                }
+            }
         }
     }
 
@@ -535,6 +573,8 @@ impl MockLathe {
         let (mut tool, mut selected) = (self.tool, self.tool);
         let mut work = self.work_offsets[self.work].clone();
         let mut tool_offset = self.tool_offset.clone();
+        // Constant surface speed (G96): m/min and the highest speed (D), rpm.
+        let mut surface: Option<(f64, f64)> = None;
         let rapid_v = self
             .cfg
             .axes
@@ -547,6 +587,10 @@ impl MockLathe {
         let mut waiting: Vec<Effect> = Vec::new();
         for (n, raw) in text.lines().enumerate() {
             let line = strip_comments(raw).to_ascii_uppercase();
+            // the first and last line of a file may be a percent sign (ISO 6983-1)
+            if line.trim() == "%" {
+                continue;
+            }
             let mut words = Vec::new();
             let mut chars = line.chars().filter(|c| !c.is_whitespace()).peekable();
             while let Some(letter) = chars.next() {
@@ -607,15 +651,24 @@ impl MockLathe {
             }
             let sets_data = has('G', 100);
             let unit = if inch { 25.4 } else { 1.0 };
+            let mut hold = false;
+            let word = |w: char| words.iter().find(|(l, _)| *l == w).map(|(_, v)| *v);
+            if words.contains(&('G', 97.0)) {
+                surface = None;
+            } else if words.contains(&('G', 96.0)) {
+                surface = Some((0.0, word('D').unwrap_or(f64::INFINITY)));
+            }
             for (letter, value) in &words {
                 let code = tenths(*value);
                 match (letter, code) {
                     ('G', 0) => rapid = true,
-                    ('G', 10) => rapid = false,
+                    // an arc is cut short along its chord
+                    ('G', 10 | 20 | 30) => rapid = false,
                     ('G', 70) => self.diameter_mode = true,
                     ('G', 80) => self.diameter_mode = false,
                     ('G', 940) => per_minute = true,
                     ('G', 950) => per_minute = false,
+                    ('M', 0) => hold = true,
                     ('M', 20) | ('M', 300) => end = true,
                     ('M', 30) => effects.push(Effect::Spindle(SpindleDirection::Clockwise)),
                     ('M', 40) => effects.push(Effect::Spindle(SpindleDirection::CounterClockwise)),
@@ -625,6 +678,9 @@ impl MockLathe {
                     ('M', 90) => {
                         effects.push(Effect::Mist(false));
                         effects.push(Effect::Flood(false));
+                    }
+                    ('S', _) if *value >= 0.0 && surface.is_some() => {
+                        surface = surface.map(|(_, most)| (*value, most));
                     }
                     ('S', _) if *value >= 0.0 => effects.push(Effect::Speed(*value)),
                     ('F', _) if per_minute && *value > 0.0 => feed = value * unit / 60.0,
@@ -641,6 +697,18 @@ impl MockLathe {
                     };
                     target[i] = v * unit + work[i] + tool_offset[i];
                     has_axis = true;
+                }
+            }
+            let x = self.cfg.axes.iter().position(|a| a.axis == Axis::X);
+            if let (Some((speed, most)), Some(x)) = (surface, x)
+                && (has_axis || word('S').is_some())
+            {
+                // at the tool's tip, so without the offsets
+                let radius = target[x] - work[x] - tool_offset[x];
+                let around = 2.0 * std::f64::consts::PI * radius.abs();
+                let rpm = (speed * 1000.0 / around).min(most);
+                if rpm.is_finite() {
+                    effects.push(Effect::Speed(rpm));
                 }
             }
             if has_axis {
@@ -662,6 +730,14 @@ impl MockLathe {
                     velocity: rapid_v,
                     line: n as u32 + 1,
                     effects,
+                });
+            }
+            if hold {
+                moves.push(Move {
+                    target: pos.clone(),
+                    velocity: rapid_v,
+                    line: n as u32 + 1,
+                    effects: vec![Effect::Hold],
                 });
             }
             if end {
@@ -852,8 +928,8 @@ impl Controller for MockLathe {
             Command::OpenProgram(path) => {
                 self.require_idle()?;
                 self.require_mode(OperatingMode::Automatic)?;
-                let text = match self.files.iter().find(|(p, _)| p == path) {
-                    Some((_, t)) => t.clone(),
+                let text = match self.files.get(path) {
+                    Some(t) => t,
                     None => std::fs::read_to_string(path)
                         .map_err(|e| CommandError::Refused(format!("{path}: {e}")))?,
                 };
@@ -1086,6 +1162,48 @@ mod tests {
         let st = s.snapshot();
         assert_eq!(st.spindles[0].direction, SpindleDirection::Stopped);
         assert!(!st.flood);
+    }
+
+    // Reference: LinuxCNC's G-code documentation: M0 pauses the program until it is resumed;
+    // G96 Dmax S keeps S metres a minute at the tool, at most Dmax rpm; a file may start and
+    // end with a percent sign. Speed in closed form: n = 1000 v / (pi d).
+    #[test]
+    fn a_program_stop_waits_and_g96_follows_the_diameter() {
+        let mut c = MockLathe::with_manual_clock(MockConfig::modulathe_v2());
+        c.add_program(
+            "p.ngc",
+            "%\nG7 G95\nG96 D2000 S100 M3\nG0 X40 Z2\nM0\nG1 X1 F0.1\nM5\nM2\n%\n",
+        );
+        for cmd in [
+            Command::ResetEmergencyStop,
+            Command::PowerOn,
+            Command::HomeAll,
+        ] {
+            c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
+        }
+        c.advance(Duration::from_secs(1));
+        for cmd in [
+            Command::SetMode(OperatingMode::Automatic),
+            Command::OpenProgram("p.ngc".into()),
+            Command::Run { from_line: None },
+        ] {
+            c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
+        }
+        let rpm = |c: &MockLathe| c.snapshot().spindles[0].commanded_rpm.unwrap_or(0.0);
+        for _ in 0..3 {
+            c.advance(Duration::from_secs(5));
+            let s = c.status().unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(s.program_state, ProgramState::Paused);
+        }
+        let at_40 = 1000.0 * 100.0 / (std::f64::consts::PI * 40.0);
+        assert!((rpm(&c) - at_40).abs() < 1e-6, "{}", rpm(&c));
+        c.command(&Command::Resume)
+            .unwrap_or_else(|e| panic!("{e}"));
+        c.advance(Duration::from_millis(100));
+        assert_eq!(rpm(&c), 2000.0);
+        c.advance(Duration::from_secs(60));
+        let s = c.status().unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(s.program_state, ProgramState::Idle);
     }
 
     // Reference: LinuxCNC on the sim (docs/bridge/linuxcnc-observed.md, single block):
