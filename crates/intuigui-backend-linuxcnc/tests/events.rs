@@ -61,14 +61,18 @@ fn texts(all: &[(String, String)], kind: &str) -> Vec<String> {
         .collect()
 }
 
-/// Provoke and poll as the screen does (status, then events), [`ROUNDS`] times.
-fn rounds(c: &mut LinuxCnc, blocks: &[&str]) -> Vec<Vec<(String, String)>> {
+/// Provoke and poll as the screen does (status, then events), [`ROUNDS`] times. Each round
+/// waits for `expected` events, and at least 250 ms, so that one too many is seen as well; a
+/// busy machine may take longer than that to deliver the last one (issue #88).
+fn rounds(c: &mut LinuxCnc, blocks: &[&str], expected: usize) -> Vec<Vec<(String, String)>> {
     let mut all = Vec::new();
     for _ in 0..ROUNDS {
         provoke(c, blocks);
         let mut got = Vec::new();
         let t0 = Instant::now();
-        while t0.elapsed() < Duration::from_millis(250) {
+        while t0.elapsed() < Duration::from_millis(250)
+            || (got.len() < expected && t0.elapsed() < Duration::from_secs(5))
+        {
             c.status().unwrap_or_else(|e| panic!("{e}"));
             for e in c.events().unwrap_or_else(|e| panic!("{e}")) {
                 got.push(match e {
@@ -118,7 +122,7 @@ fn errors_and_messages_all_arrive_in_order() {
     let reference = oracle(&lcnc);
     let (errors, messages) = (texts(&reference, "error"), texts(&reference, "message"));
     assert!(errors.len() > 1 && messages.len() == 3, "{reference:?}");
-    for (round, got) in rounds(&mut c, &BLOCKS).iter().enumerate() {
+    for (round, got) in rounds(&mut c, &BLOCKS, reference.len()).iter().enumerate() {
         assert_eq!(got, &reference, "round {round}");
     }
     drop(c);
@@ -129,7 +133,10 @@ fn errors_and_messages_all_arrive_in_order() {
         ..config
     })
     .unwrap_or_else(|e| panic!("connect: {e}"));
-    for (round, got) in rounds(&mut c, &[BLOCKS[0], BLOCKS[2]]).iter().enumerate() {
+    for (round, got) in rounds(&mut c, &[BLOCKS[0], BLOCKS[2]], errors.len() + 1)
+        .iter()
+        .enumerate()
+    {
         assert_eq!(texts(got, "error"), errors, "round {round}");
         assert_eq!(texts(got, "message"), messages[..1], "round {round}");
     }

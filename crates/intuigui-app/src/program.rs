@@ -7,6 +7,8 @@
 //! When IntuiCAM posted the program, its job file (`<name>.intuijob`) lies in the same
 //! folder; the page shows what IntuiCAM's checks found and does not start the program
 //! while they block it ([`intuigui_core::job`], issue #53).
+//!
+//! A scan of an existing part (IntuiSCAN's profile) opens here too: see [`crate::scan`].
 
 use std::path::{Path, PathBuf};
 
@@ -15,6 +17,7 @@ use intuigui_core::job::{self, JobCheck, ToolProblem};
 use intuigui_protocol::{Command, MachineState, MachineStatus, ProgramState, ToolEntry};
 
 use crate::design::{self, Role, space, text};
+use crate::scan::{self, Made, OpenScan};
 
 /// Program files the page lists (ISO 6983 programs by their usual extensions).
 pub const EXTENSIONS: [&str; 4] = ["ngc", "nc", "tap", "gcode"];
@@ -62,6 +65,10 @@ pub struct ProgramPage {
     /// The file picked in the list (a project's program is run from another path).
     picked: Option<PathBuf>,
     project: Option<OpenProject>,
+    /// The scanned part being changed, and the manifest of the program made from it.
+    scan: Option<(OpenScan, String)>,
+    /// Changed scans left for another file, so their changes are there on return.
+    parked: Vec<OpenScan>,
     error: Option<String>,
     /// Programs held in memory, read before the file system (the browser demo).
     memory: Vec<(PathBuf, String)>,
@@ -72,7 +79,7 @@ pub struct ProgramPage {
     tool_table: Option<Result<Vec<ToolEntry>, String>>,
 }
 
-/// List the program files of a folder, sorted by name.
+/// List the program files, IntuiCAM projects and scans of a folder, sorted by name.
 pub fn list_programs(dir: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
         .map(|rd| {
@@ -81,7 +88,7 @@ pub fn list_programs(dir: &Path) -> Vec<PathBuf> {
                     p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
                         let e = e.to_ascii_lowercase();
                         EXTENSIONS.contains(&e.as_str()) || PROJECTS.contains(&e.as_str())
-                    })
+                    }) || scan::is_scan(p)
                 })
                 .collect()
         })
@@ -107,6 +114,9 @@ pub struct RunControls {
     pub why_not: Option<String>,
 }
 
+/// Why nothing can run before a program is picked.
+const PICK: &str = "Pick a program.";
+
 /// The run controls for a state and IntuiCAM's check of the picked program. Reference
 /// for the order: LinuxCNC refuses to run a program before homing and while not in a
 /// running-capable state (observed on the sim). A program IntuiCAM's check blocks does
@@ -121,7 +131,7 @@ pub fn run_controls(s: &MachineStatus, has_program: bool, check: &JobCheck) -> R
     } else if !homed {
         Some("Home the machine first.")
     } else if !has_program {
-        Some("Pick a program.")
+        Some(PICK)
     } else {
         None
     };
@@ -153,6 +163,8 @@ impl ProgramPage {
             check: JobCheck::NotChecked,
             picked: None,
             project: None,
+            scan: None,
+            parked: Vec::new(),
             error: None,
             memory: Vec::new(),
             backplot: None,
@@ -177,6 +189,8 @@ impl ProgramPage {
             check: JobCheck::NotChecked,
             picked: None,
             project: None,
+            scan: None,
+            parked: Vec::new(),
             error: None,
             memory: programs,
             backplot: None,
@@ -189,12 +203,18 @@ impl ProgramPage {
     fn select(&mut self, path: &Path) -> bool {
         self.picked = Some(path.to_path_buf());
         self.project = None;
+        if let Some((s, _)) = self.scan.take() {
+            self.parked.push(s);
+        }
         let is_project = path
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| PROJECTS.contains(&e.to_ascii_lowercase().as_str()));
         if is_project {
             return self.select_project(path);
+        }
+        if scan::is_scan(path) {
+            return self.select_scan(path);
         }
         let held = self.memory.iter().find(|(p, _)| p == path);
         match held.map_or_else(|| std::fs::read(path), |(_, t)| Ok(t.clone().into_bytes())) {
@@ -251,13 +271,85 @@ impl ProgramPage {
         v
     }
 
+    /// Opens the scan at `path`: there is no program until something is changed.
+    fn select_scan(&mut self, path: &Path) -> bool {
+        self.no_program();
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("scan");
+        let read = std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| match self.parked.iter().position(|s| s.is_of(&t)) {
+                Some(i) => Ok(self.parked.remove(i)),
+                None => OpenScan::read(stem, &t),
+            });
+        match read {
+            Ok(mut s) => {
+                self.error = None;
+                let made = s.remake();
+                self.scan = Some((s, String::new()));
+                self.take_made(made);
+                true
+            }
+            Err(e) => {
+                self.error = Some(format!("{}: {e}", path.display()));
+                false
+            }
+        }
+    }
+
+    fn no_program(&mut self) {
+        self.selected = None;
+        self.check = JobCheck::NotChecked;
+        self.backplot = None;
+    }
+
+    /// Takes the program made from a changed scan (`None`: every change was taken back).
+    /// The controller runs files, so it is written to the temporary folder.
+    fn take_made(&mut self, made: Option<Made>) {
+        self.no_program();
+        let Some(m) = made else { return };
+        let dir = std::env::temp_dir().join("intuigui-scans");
+        let path = dir.join(&m.file);
+        if let Err(e) = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, &m.text))
+        {
+            self.error = Some(format!("{}: {e}", path.display()));
+            return;
+        }
+        self.error = None;
+        self.check = check_made(&m.file, m.text.as_bytes(), &m.manifest);
+        self.backplot = Some(crate::backplot::Backplot::read(&m.text));
+        self.selected = Some((path, m.text.lines().map(String::from).collect()));
+        if let Some((_, manifest)) = &mut self.scan {
+            *manifest = m.manifest;
+        }
+    }
+
+    /// The program that would run: the picked file, or the one made from it.
+    pub fn selected_program(&self) -> Option<&Path> {
+        self.selected.as_ref().map(|(p, _)| p.as_path())
+    }
+
+    /// The scanned part being changed, if a scan was picked.
+    pub fn scan(&self) -> Option<&OpenScan> {
+        self.scan.as_ref().map(|(s, _)| s)
+    }
+
     /// Reads the picked program again just before it starts, so a file changed since it
     /// was picked is checked as it is now. `false` when it may not start.
     fn recheck(&mut self) -> bool {
         let Some(path) = self.picked.clone() else {
             return false;
         };
-        if !self.select(&path) {
+        if let (Some((_, manifest)), Some((made, _))) = (&self.scan, &self.selected) {
+            // the changes stay; only the program made from them is read again
+            let name = made.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            match std::fs::read(made) {
+                Ok(bytes) => self.check = check_made(name, &bytes, manifest),
+                Err(e) => {
+                    self.error = Some(format!("{}: {e}", made.display()));
+                    return false;
+                }
+            }
+        } else if !self.select(&path) {
             return false;
         }
         if let Some(why) = self.effective_check().why_not() {
@@ -406,7 +498,13 @@ impl ProgramPage {
         let loaded = status.program.as_deref();
         let selected_path = self.selected.as_ref().map(|(p, _)| p.display().to_string());
         let check = self.effective_check();
-        let controls = run_controls(status, self.selected.is_some(), &check);
+        let mut controls = run_controls(status, self.selected.is_some(), &check);
+        if self.selected.is_none()
+            && let Some((s, _)) = &self.scan
+            && controls.why_not.as_deref() == Some(PICK)
+        {
+            controls.why_not = Some(s.next_step().to_string());
+        }
         let gap = space::M;
         let total = ui.available_width() - 2.0 * gap;
         let widths = [total * 0.24, total * 0.50, total * 0.26];
@@ -427,7 +525,14 @@ impl ProgramPage {
             x += w + gap;
         }
 
-        // Left: the programs in the folder.
+        let idle = status.program_state == ProgramState::Idle;
+        let mut made = None;
+        // Left: the programs in the folder, and under them the changes to a scanned part.
+        let changes = self
+            .scan
+            .as_ref()
+            .is_some_and(|(s, _)| !s.edits().is_empty());
+        let list_h = if changes { height * 0.45 } else { height } - 120.0;
         card(&mut cols[0], "Programs", |ui| {
             match &self.dir {
                 Some(d) => {
@@ -445,7 +550,7 @@ impl ProgramPage {
             let mut pick = None;
             ScrollArea::vertical()
                 .id_salt("program-files")
-                .max_height(height - 120.0)
+                .max_height(list_h.max(96.0))
                 .show(ui, |ui| {
                     for f in &self.files {
                         let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("?");
@@ -470,45 +575,54 @@ impl ProgramPage {
                 self.select(&f);
             }
         });
+        if let Some((s, _)) = self.scan.as_mut().filter(|(s, _)| !s.edits().is_empty()) {
+            cols[0].add_space(space::S);
+            card(&mut cols[0], "Changes", |ui| {
+                ScrollArea::vertical()
+                    .id_salt("scan-changes")
+                    .max_height((ui.available_height() - space::M).max(96.0))
+                    .show(ui, |ui| made = s.changes(ui, idle));
+            });
+        }
 
         // Middle: the toolpath (or the project's plan) above, the program text below,
         // the machine's line highlighted in both.
         let line = status.program_line as usize;
         let running_this = loaded.is_some() && loaded == selected_path.as_deref();
-        let title = if self.project.is_some() {
+        let title = if self.scan.is_some() {
+            "Scanned part"
+        } else if self.project.is_some() {
             "Part and program"
         } else {
             "Program"
         };
         let project = &mut self.project;
         let backplot = &mut self.backplot;
+        let scan = &mut self.scan;
         card(&mut cols[1], title, |ui| {
+            if let Some((s, _)) = scan {
+                if self.selected.is_some() {
+                    two_views(ui, &mut s.show_part, "Part", |_| {});
+                } else {
+                    s.show_part = true;
+                }
+                if s.show_part {
+                    made = made.take().or(s.ui(ui, idle));
+                    return;
+                }
+            }
             let Some((path, lines)) = &self.selected else {
                 ui.label("Pick a program on the left.");
                 return;
             };
             let view_h = (ui.available_height() * 0.55).max(160.0);
             if let Some(p) = project {
-                ui.horizontal(|ui| {
-                    for (plan, label) in [(true, "Plan"), (false, "Toolpath")] {
-                        let on = p.show_plan == plan;
-                        let s = if on {
-                            design::selected(ui.ctx())
-                        } else {
-                            Role::Neutral.swatch(ui.ctx())
-                        };
-                        let b = Button::new(RichText::new(label).font(text::body()).color(s.text))
-                            .fill(s.fill)
-                            .min_size(egui::vec2(140.0, design::TOUCH_MIN));
-                        if ui.add(b).clicked() {
-                            p.show_plan = plan;
-                        }
-                    }
-                    let name = p.job.part_name().to_string();
-                    let what = match p.job.plan() {
-                        Ok(plan) => format!("{name}  ·  {} operations", plan.operations.len()),
-                        Err(e) => e.to_string(),
-                    };
+                let name = p.job.part_name().to_string();
+                let what = match p.job.plan() {
+                    Ok(plan) => format!("{name}  ·  {} operations", plan.operations.len()),
+                    Err(e) => e.to_string(),
+                };
+                two_views(ui, &mut p.show_plan, "Plan", |ui| {
                     ui.label(
                         RichText::new(what)
                             .font(text::small())
@@ -612,6 +726,10 @@ impl ProgramPage {
                 });
         });
 
+        if let Some(m) = made {
+            self.take_made(m);
+        }
+
         // Right: run controls.
         let ui = &mut cols[2];
         let sel = self.selected.as_ref().map(|(p, _)| p.display().to_string());
@@ -642,10 +760,12 @@ impl ProgramPage {
         {
             let mut v = open_first(&sel);
             v.push(Command::Run { from_line: None });
+            if let Some((s, _)) = &mut self.scan {
+                s.show_part = false;
+            }
             out.push(("Run program".into(), v));
         }
         ui.add_space(space::S);
-        let idle = status.program_state == ProgramState::Idle;
         if big(ui, "One line", Role::Neutral, controls.step).clicked() && (!idle || self.recheck())
         {
             let mut v = if idle { open_first(&sel) } else { Vec::new() };
@@ -665,6 +785,34 @@ impl ProgramPage {
             check_card(ui, &check, self.check.tools(), &self.tool_problems());
         }
     }
+}
+
+/// IntuiCAM's check of a program made from a scan, against its own manifest.
+fn check_made(file: &str, program: &[u8], manifest: &str) -> JobCheck {
+    let job = Path::new(file).with_extension(job::EXTENSION);
+    let job = job.display().to_string();
+    job::check_program(file, program, &[(job, manifest.to_string())])
+}
+
+/// Two buttons that switch between a first view (`first` true) and the toolpath, with
+/// room for more beside them.
+fn two_views(ui: &mut Ui, first: &mut bool, label: &str, beside: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        for (value, label) in [(true, label), (false, "Toolpath")] {
+            let s = if *first == value {
+                design::selected(ui.ctx())
+            } else {
+                Role::Neutral.swatch(ui.ctx())
+            };
+            let b = Button::new(RichText::new(label).font(text::body()).color(s.text))
+                .fill(s.fill)
+                .min_size(egui::vec2(140.0, design::TOUCH_MIN));
+            if ui.add(b).clicked() {
+                *first = value;
+            }
+        }
+        beside(ui);
+    });
 }
 
 fn is_job_file(p: &Path) -> bool {
