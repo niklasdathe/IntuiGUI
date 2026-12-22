@@ -12,6 +12,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod exposure;
 pub mod hal;
 pub mod parse;
 pub mod queue;
@@ -39,6 +40,19 @@ pub struct LinuxCncConfig {
     /// Host and port of LinuxCNC's message server, asked which kind of message is next;
     /// `None` to do without it (then only the last of several messages sent at once shows).
     pub queue_address: Option<String>,
+}
+
+impl LinuxCncConfig {
+    /// The ports IntuiGUI uses on this machine; empty when LinuxCNC runs elsewhere.
+    fn local_ports(&self) -> Vec<u16> {
+        [Some(&self.rsh.address), self.queue_address.as_ref()]
+            .into_iter()
+            .flatten()
+            .filter_map(|a| a.parse::<std::net::SocketAddr>().ok())
+            .filter(|a| a.ip().is_loopback())
+            .map(|a| a.port())
+            .collect()
+    }
 }
 
 impl Default for LinuxCncConfig {
@@ -155,6 +169,8 @@ pub struct LinuxCnc {
     single_block: bool,
     /// The look at the message queue; `None` when it is not available.
     queue: Option<Queue>,
+    /// Whether the control ports answer on the network (issue #78).
+    exposure: exposure::Watch,
     /// Why the queue cannot be looked at, until it is reported as a message.
     queue_notice: Option<String>,
     /// When the last command was sent (see [`MESSAGE_WAIT`]).
@@ -218,6 +234,7 @@ impl LinuxCnc {
             rsh,
             queue,
             queue_notice,
+            exposure: exposure::Watch::start(config.local_ports()),
             line: LineTracker::default(),
             single_block: false,
             last_command: None,
@@ -606,6 +623,13 @@ impl Controller for LinuxCnc {
             }
         }
         Ok(out)
+    }
+
+    /// Control ports that answer on the network (issue #78, see [`exposure`]).
+    fn warnings(&mut self) -> Vec<String> {
+        exposure::warning(&self.exposure.open())
+            .into_iter()
+            .collect()
     }
 
     fn read_io(&mut self, names: &[&str]) -> Result<Vec<IoValue>, CommandError> {

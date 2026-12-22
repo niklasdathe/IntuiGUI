@@ -19,7 +19,11 @@ use intuigui_backend_mock::{MockConfig, MockLathe};
 use intuigui_protocol::{Command, MachineState, OperatingMode, ProgramState};
 
 fn harness() -> Harness<'static, IntuiGui> {
-    let mock = MockLathe::new(MockConfig::modulathe_v2());
+    harness_with(MockConfig::modulathe_v2())
+}
+
+fn harness_with(config: MockConfig) -> Harness<'static, IntuiGui> {
+    let mock = MockLathe::new(config);
     Harness::builder()
         .with_size(egui::vec2(1280.0, 800.0))
         .with_context_setup(design::install)
@@ -54,6 +58,25 @@ fn shot(h: &mut Harness<'static, IntuiGui>, name: &str) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/images");
     img.save(dir.join(format!("{name}.png")))
         .unwrap_or_else(|e| panic!("save: {e}"));
+}
+
+// Reference: IEC 60073 (yellow for an abnormal condition, clause unverified) for the role;
+// no outside reference for the place: regression test that a standing warning shows on the
+// machine page, stays, and leaves the next step reachable (issue #78).
+#[test]
+fn a_standing_warning_shows_on_the_machine_page() {
+    let warning = "Other computers on the network may be able to control this machine \
+                   (open ports: 5005, 5007). Load IntuiGUI's firewall rule to close them.";
+    let mut h = harness_with(MockConfig {
+        warnings: vec![warning.into()],
+        ..MockConfig::modulathe_v2()
+    });
+    h.step();
+    h.get_by_label(warning);
+    press(&mut h, "Reset emergency stop");
+    assert_eq!(state(&mut h).state, MachineState::Off);
+    h.get_by_label(warning);
+    shot(&mut h, "issues/78/warning");
 }
 
 #[test]

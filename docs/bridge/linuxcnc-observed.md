@@ -174,6 +174,25 @@ between LinuxCNC's Python module (its `nmlfile` set to a remote configuration) a
   move (three errors) and another message arrive complete and in order, equal to
   `linuxcnc.error_channel`, in 40 of 40 rounds (`tests/events.rs`). One look takes under 3 ms.
 
+## Control ports on the network (issue #78)
+
+Measured on LinuxCNC 2.10 (`f6d2c4e`), ModuLathe v2, from a second network host (a Linux
+network namespace on a virtual cable, `tests/network.rs`):
+
+- `linuxcncsvr` (5005) and `linuxcncrsh` (5007) listen on every interface. The second host
+  read a buffer name from 5005 without a password, and on 5007, with the published passwords
+  `EMC` and `EMCTOO`, it **reset the emergency stop**.
+- `linuxcncrsh(1)` documents no option to listen on one interface only, and says that its
+  passwords are sent in the clear.
+- With `packaging/firewall/intuigui.nft` loaded both ports refuse the second host, and this
+  machine through its own network address; 127.0.0.1 works as before, the look at the
+  message queue on 5005 included.
+- `DISPLAY = linuxcncrsh --connectpw A --enablepw B` in the INI file sets own passwords;
+  `--connectpw=A` and `-eB` work too. The published ones are then refused. Port 5005 has no
+  password, so passwords do not replace the firewall rule.
+- IntuiGUI looks every 30 s whether the ports answer at the machine's own network addresses
+  and warns on the machine page while they do (`src/exposure.rs`).
+
 ## Tool table (issue #59)
 
 - `get inifile` → `INIFILE <absolute path of the staged ini>`; `get ini TOOL_TABLE EMCIO` →

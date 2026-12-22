@@ -50,6 +50,30 @@ pub struct RshConfig {
     pub timeout: Duration,
 }
 
+impl RshConfig {
+    /// The defaults, with the port and passwords LinuxCNC's INI file starts `linuxcncrsh`
+    /// with (`[DISPLAY] DISPLAY = linuxcncrsh --connectpw … --enablepw …`), so that they
+    /// are written down in one place only.
+    pub fn from_ini(ini: &str) -> Result<RshConfig, String> {
+        let mut config = RshConfig::default();
+        let options = parse::display_options(ini, "linuxcncrsh")
+            .ok_or("[DISPLAY] DISPLAY does not start linuxcncrsh")?;
+        for (option, value) in options {
+            match option {
+                parse::RshOption::Port => {
+                    let port: u16 = value
+                        .parse()
+                        .map_err(|_| format!("linuxcncrsh port {value:?}"))?;
+                    config.address = format!("127.0.0.1:{port}");
+                }
+                parse::RshOption::ConnectPassword => config.connect_password = value,
+                parse::RshOption::EnablePassword => config.enable_password = Some(value),
+            }
+        }
+        Ok(config)
+    }
+}
+
 impl Default for RshConfig {
     fn default() -> Self {
         RshConfig {

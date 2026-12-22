@@ -527,7 +527,17 @@ impl MachinePage {
             ui.add_space(space::M);
             overrides(ui, status, out);
 
-            // Right: typed commands and messages.
+            // Right: standing warnings about the machine's setup (not its state, so not in
+            // the banner), typed commands and messages. The warnings sit here so that the
+            // jog buttons on the left stay where they are.
+            for w in self.controller.warnings() {
+                let ui = &mut cols[2];
+                design::marked(ui, Role::Abnormal, space::S, |ui, ink| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new(w).font(text::small()).color(ink));
+                });
+                ui.add_space(space::M);
+            }
             self.command_panel(&mut cols[2], allow);
             cols[2].add_space(space::M);
             machine_values(&mut cols[2], status);
