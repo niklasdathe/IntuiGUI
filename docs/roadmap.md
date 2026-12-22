@@ -447,6 +447,8 @@ built.
 - The page's program is byte for byte the one IntuiCAM's CLI posts for the same changes, and
   covers the same range on LinuxCNC as the sim's own runner. The cut part is checked in
   IntuiCAM.
+- The material is asked for, never assumed, and shown above *Run program*. Every step fits a
+  1280 × 720 panel.
 - Changes last while the app runs; they are not saved.
 - Left in 8.3: lengths, new chamfers, radii and threads. Left in 8.4: work zero is set by hand
   on the front face, as for any program. 8.1, 8.5 and 8.6 are not started.

@@ -97,6 +97,8 @@ fn a_changed_scan_covers_what_the_runner_covers() {
         press(h, "collar_shaft.json");
         enter(h, "Front face to jaws", "50");
         enter(h, "In the jaws", "25");
+        press(h, "Material");
+        tap(h, "Carbon steel C45");
         press(h, "Held like this");
         for (surface, size) in [("Diameter Ø20.0", "19.6"), ("Diameter Ø19.99", "19 h6")] {
             tap(h, surface);
