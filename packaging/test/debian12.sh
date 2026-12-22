@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Installs the package on a clean Debian 12 machine and tries the control ports from a
 # second computer, through restarts, an update and removal (roadmap 7.2, issue #78).
-# Usage: packaging/test/debian12.sh PACKAGE.deb LATHE_SIM_DIR OUTPUT_DIR
+# Usage: packaging/test/debian12.sh PACKAGE.deb LINUXCNC.tar.gz LATHE_SIM_DIR OUTPUT_DIR
 #
-# References: Debian's own cloud image and its LinuxCNC package, both unchanged. The truth
+# References: Debian's own cloud image, unchanged, and LinuxCNC 2.10 (build-linuxcnc.sh). The truth
 # is what the second computer (this host, on a virtual cable) can open with bash's
 # /dev/tcp; before the package is installed it must reach both ports, so a "closed" later
 # is the rule's work. systemctl(1) and stat(1) give the service state and file rights.
 #
 # Needs KVM, qemu-system-x86, genisoimage, curl and sudo without a password.
 set -euo pipefail
-deb="$(readlink -f "$1")"; sim="$(readlink -f "$2")"; out="$(mkdir -p "$3" && readlink -f "$3")"
+deb="$(readlink -f "$1")"; lcnc="$(readlink -f "$2")"; sim="$(readlink -f "$3")"
+out="$(mkdir -p "$4" && readlink -f "$4")"
 image=https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2
 work="$(mktemp -d)"
 # RFC 5737 TEST-NET-2: never used on a real network.
@@ -81,18 +82,18 @@ sudo qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 6G -display none -daemon
 until_true 120 on true || { cat "$work/serial.log"; exit 1; }
 on 'cloud-init status --wait >/dev/null || true; . /etc/os-release; echo "$PRETTY_NAME, $(uname -r)"'
 
-step "LinuxCNC from Debian, the virtual ModuLathe v2, started with the machine"
-on 'sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq linuxcnc-uspace xvfb imagemagick >/dev/null
-    dpkg-query -W linuxcnc-uspace; mkdir my-lathe'
+step "LinuxCNC 2.10 with the virtual ModuLathe v2, started with the machine"
+to "$lcnc" /home/lathe/lcnc.tar.gz
+to "$(dirname "$0")/linuxcnc-packages.txt" /home/lathe/packages.txt
 to "$sim" /home/lathe/sim
-# The sim is written for LinuxCNC 2.10; Debian 12 has 2.9, where this one component still has
-# its old name (conv_s32_float(9)).
-on 'sed -i s/conv_sint_real/conv_s32_float/ sim/hal/*.hal'
+on 'sudo apt-get update -qq
+    (cat packages.txt; echo xvfb imagemagick) | DEBIAN_FRONTEND=noninteractive xargs sudo -E apt-get install -y -qq --no-install-recommends >/dev/null
+    sudo tar -C /opt -xzf lcnc.tar.gz && cat /opt/lcnc/VERSION && mkdir "my lathe"'
 on 'python3 - ' <<'EOF'
 import shutil, sys
 sys.path.insert(0, "/home/lathe/sim/runner")
 import run_headless
-src, dst = "/home/lathe/sim/configs/modulathe_v2/", "/home/lathe/my-lathe/"
+src, dst = "/home/lathe/sim/configs/modulathe_v2/", "/home/lathe/my lathe/"
 shutil.copy(src + "tool.tbl", dst + "tool.tbl")
 open(dst + "lathe.var", "w").close()
 run_headless.stage_headless_ini(src + "modulathe_v2_headless.ini", dst + "lathe.ini",
@@ -103,26 +104,23 @@ on 'sudo tee /etc/systemd/system/lathe.service >/dev/null' <<'EOF'
 Description=Test only: a screen and LinuxCNC on it at every start
 [Service]
 User=lathe
-WorkingDirectory=/home/lathe/my-lathe
-Environment=HOME=/home/lathe
-ExecStart=/usr/bin/xvfb-run -a -s "-screen 0 1280x800x24" linuxcnc "/home/lathe/my-lathe/lathe.ini"
+Environment=HOME=/home/lathe PATH=/opt/lcnc/bin:/opt/lcnc/scripts:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+Environment=LD_LIBRARY_PATH=/opt/lcnc/lib PYTHONPATH=/opt/lcnc/lib/python
+ExecStart=/usr/bin/xvfb-run -a -s "-screen 0 1280x800x24" /opt/lcnc/scripts/linuxcnc "/home/lathe/my lathe/lathe.ini"
 [Install]
 WantedBy=multi-user.target
 EOF
 on 'sudo systemctl daemon-reload && sudo systemctl enable -q --now lathe'
 expect open "without IntuiGUI"
 
-to packaging/test/probe.py /home/lathe/probe.py
-on 'sudo systemctl disable -q --now lathe; pkill -x linuxcncsvr; sleep 2; cp my-lathe/lathe.ini my-lathe/p.ini; cd my-lathe; timeout 280 python3 ~/probe.py ~/my-lathe/p.ini linuxcnc' || true
-exit 0
 step "Install"
 to "$deb" /home/lathe/intuigui.deb
 on 'sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./intuigui.deb >/dev/null; intuigui --version'
 expect closed "right after the installation, LinuxCNC still running"
 
 step "Prepare the machine's configuration and restart the computer"
-on 'intuigui --setup "my-lathe/lathe.ini" && stat -c "%a %U %n" "my-lathe/lathe.ini"
-    [ "$(stat -c "%a %U" "my-lathe/lathe.ini")" = "600 lathe" ]' || fail setup
+on 'intuigui --setup "my lathe/lathe.ini" && stat -c "%a %U %n" "my lathe/lathe.ini"
+    [ "$(stat -c "%a %U" "my lathe/lathe.ini")" = "600 lathe" ]' || fail setup
 on 'sudo systemctl reboot' || true
 until_true 30 bash -c "! ping -c1 -W1 $lathe >/dev/null" || fail "no restart"
 # The second computer keeps trying from the first moment the network is up.
@@ -141,10 +139,10 @@ on 'systemctl is-active intuigui-firewall && systemctl show -p ActiveEnterTimest
     [ "$a" -gt 0 ] && [ "$a" -lt "$b" ]' || fail "the rule was not loaded before the network"
 
 step "The passwords stay with the machine's user"
-on 'w="$(sed -n "s/^DISPLAY = linuxcncrsh --connectpw \([^ ]*\) .*/\1/p" "my-lathe/lathe.ini")"
-    [ "${#w}" = 20 ] || exit 1
-    ls -la "my-lathe"
-    ! sudo -u nobody grep -rlF "$w" "/home/lathe/my-lathe" /tmp /var/tmp 2>/dev/null | grep . ' \
+on 'w="$(sed -n "s/^DISPLAY = linuxcncrsh --connectpw \([^ ]*\) .*/\1/p" "my lathe/lathe.ini")"
+    [ "${#w}" = 15 ] || exit 1
+    ls -la "my lathe"
+    ! sudo -u nobody grep -rlF "$w" "/home/lathe/my lathe" /tmp /var/tmp 2>/dev/null | grep . ' \
   || fail "another user can read the passwords"
 
 step "IntuiGUI, opened by LinuxCNC"

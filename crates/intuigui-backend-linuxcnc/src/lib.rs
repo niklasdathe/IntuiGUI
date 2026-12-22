@@ -206,6 +206,7 @@ fn rsh_err(e: RshError) -> CommandError {
     match e {
         RshError::Io(m) => CommandError::Disconnected(m),
         RshError::Nak(m) | RshError::Unexpected(m) => CommandError::Refused(m),
+        e @ RshError::TooOld => CommandError::Refused(e.to_string()),
     }
 }
 

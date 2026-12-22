@@ -81,8 +81,8 @@ linuxcnc ~/linuxcnc/configs/my-lathe/my-lathe.ini   # opens IntuiGUI
 - `--setup` gives LinuxCNC its own passwords on this machine, makes it open IntuiGUI and
   lets only the file's owner read the file. It adds one marked block at the top of the INI
   file and changes nothing else; delete the block to go back to the old screen.
-- With LinuxCNC 2.9, which comes with Debian 12, keep the INI file in a folder without
-  spaces in its path: 2.9 cannot change into one with spaces (2.10 can).
+- IntuiGUI needs **LinuxCNC 2.10**. Debian 12's own package is 2.9, which IntuiGUI refuses
+  with a message (its command interface crashes at one of the status queries, issue #83).
 - `sudo apt remove intuigui` takes the firewall rule away again.
 
 CI installs the package on a clean Debian 12 machine and checks from a second computer that

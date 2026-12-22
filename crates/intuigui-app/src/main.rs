@@ -42,6 +42,19 @@ impl eframe::App for App {
     }
 }
 
+/// The window without a controller, with the reason.
+#[cfg(not(target_arch = "wasm32"))]
+struct NoController(String);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl eframe::App for NoController {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        egui::Frame::central_panel(ui.style()).show(ui, |ui| {
+            intuigui_app::no_controller(ui, &self.0);
+        });
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn controller() -> Result<Box<dyn Controller>, String> {
     if std::env::args().any(|a| a == "--linuxcnc") {
@@ -52,7 +65,7 @@ fn controller() -> Result<Box<dyn Controller>, String> {
                 .and_then(|t| intuigui_backend_linuxcnc::rsh::RshConfig::from_ini(&t))
                 .map_err(|e| format!("{ini}: {e}"))?;
         }
-        let c = connect(&config).map_err(|e| format!("cannot connect to LinuxCNC: {e}"))?;
+        let c = connect(&config).map_err(|e| format!("Cannot connect to LinuxCNC: {e}."))?;
         Ok(Box::new(c))
     } else {
         Ok(Box::new(intuigui_backend_mock::MockLathe::new(
@@ -138,7 +151,8 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn window() -> Result<(), String> {
-    let controller = controller()?;
+    let controller = controller();
+    let failure = controller.as_ref().err().cloned();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("IntuiGUI")
@@ -149,10 +163,18 @@ fn window() -> Result<(), String> {
         "IntuiGUI",
         options,
         Box::new(|cc| {
+            let controller = match controller {
+                Ok(controller) => controller,
+                Err(reason) => {
+                    intuigui_app::design::install(&cc.egui_ctx);
+                    return Ok(Box::new(NoController(reason)));
+                }
+            };
             let mut gui = IntuiGui::with_theme_file(controller, &cc.egui_ctx);
             gui.machine.set_program_dir(program_dir());
             Ok(Box::new(App(gui)))
         }),
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    failure.map_or(Ok(()), Err)
 }

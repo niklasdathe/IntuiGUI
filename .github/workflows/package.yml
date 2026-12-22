@@ -59,9 +59,38 @@ jobs:
           path: dist/*.deb
           if-no-files-found: error
 
+  # Debian 12 itself has LinuxCNC 2.9; IntuiGUI needs 2.10 (docs/bridge/linuxcnc-observed.md).
+  linuxcnc:
+    name: LinuxCNC 2.10 for the Debian 12 test
+    runs-on: ubuntu-24.04
+    container: debian:12
+    env:
+      LINUXCNC_COMMIT: f6d2c4efbe7be7a5d8fd3aef4f9cd42fc2ee022f
+    steps:
+      - name: Tools of the actions
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: linuxcnc-debian12.tar.gz
+          key: lcnc-debian12-${{ env.LINUXCNC_COMMIT }}-${{ hashFiles('packaging/test/build-linuxcnc.sh', 'packaging/test/linuxcnc-packages.txt') }}
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          xargs apt-get install -y --no-install-recommends < packaging/test/linuxcnc-packages.txt
+          packaging/test/build-linuxcnc.sh "$LINUXCNC_COMMIT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linuxcnc-debian12
+          path: linuxcnc-debian12.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
   debian12:
     name: clean Debian 12 machine
-    needs: build
+    needs: [build, linuxcnc]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -78,10 +107,13 @@ jobs:
         with:
           name: intuigui-amd64
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: linuxcnc-debian12
       - name: Virtual machine
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage
       - name: Install, restart, update, remove
-        run: packaging/test/debian12.sh dist/*.deb lathe-sim debian12
+        run: packaging/test/debian12.sh dist/*.deb linuxcnc-debian12.tar.gz lathe-sim debian12
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -14,8 +14,9 @@ use std::path::Path;
 
 const BEGIN: &str = "# >>> IntuiGUI";
 const END: &str = "# <<< IntuiGUI";
-/// Letters and digits only, so that nothing needs quoting; 62^20 is about 2^119.
-const PASSWORD_LENGTH: usize = 20;
+/// LinuxCNC 2.9 refuses longer ones (observed, `docs/bridge/linuxcnc-observed.md`). Letters
+/// and digits only, so that nothing needs quoting; 62^15 is about 2^89.
+const PASSWORD_LENGTH: usize = 15;
 
 /// `ini` with IntuiGUI's block at the top, in place of one an earlier setup wrote.
 /// `file_name` is the INI file's own name: LinuxCNC starts applications in its folder.

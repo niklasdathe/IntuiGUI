@@ -204,6 +204,19 @@ network namespace on a virtual cable, `tests/network.rs`):
 - `linuxcncrsh`'s passwords are on its command line, which other users of the same computer
   can read (`ps`).
 
+## LinuxCNC 2.9 (Debian 12's package `2.9.0~pre1+git20230208`, observed 2026-12-22)
+
+IntuiGUI does not work with it and says so; everything else here is about 2.10. Seen with the
+sim's ModuLathe v2 on a clean Debian 12 machine (other 2.9 versions were not tried):
+
+- **`get spindle_override` crashes `linuxcncrsh`** (the connection closes, the process is
+  gone), and LinuxCNC ends with its display. So IntuiGUI must not ask it for a status.
+- Replies to `set` end with `\n\r` instead of `\r\n`. IntuiGUI recognises 2.9 by this at
+  `set verbose on` (`rsh.rs`) and asks nothing further.
+- `set wait_mode received` → `NAK`; `get ini` is not known; positions have six values.
+- Passwords of 15 characters are accepted, of 16 and more refused (2.10 takes 20).
+- LinuxCNC does not change into the INI file's folder when its path has a space.
+
 ## Tool table (issue #59)
 
 - `get inifile` → `INIFILE <absolute path of the staged ini>`; `get ini TOOL_TABLE EMCIO` →

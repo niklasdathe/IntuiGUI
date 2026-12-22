@@ -40,6 +40,22 @@ pub struct IntuiGui {
     theme: Option<ThemeFile>,
 }
 
+/// What the operator sees instead of the pages when there is no controller to work with:
+/// LinuxCNC opens IntuiGUI without a terminal, so a message there would go unseen.
+pub fn no_controller(ui: &mut egui::Ui, reason: &str) {
+    design::alarm(ui, 16.0, |ui, ink| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            egui::RichText::new("IntuiGUI cannot control this machine")
+                .heading()
+                .color(ink),
+        );
+    });
+    ui.add_space(16.0);
+    ui.label(reason);
+    ui.label("The machine itself may still be on. Close this window when you have read this.");
+}
+
 impl IntuiGui {
     /// The app on a controller with the built-in theme. Call [`design::install`] on the
     /// context once.
