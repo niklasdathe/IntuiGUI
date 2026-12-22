@@ -67,6 +67,7 @@ the log, newest first. Errors also show as a "new error" badge on the other page
 ```sh
 cargo run -p intuigui-app              # on the mock controller
 cargo run -p intuigui-app -- --linuxcnc   # on a running LinuxCNC (linuxcncrsh on port 5007)
+cargo run -p intuigui-app -- --linuxcnc --ini lathe.ini   # port and passwords from LinuxCNC's INI file
 cargo run -p intuigui-app -- --programs ~/nc_files   # folder listed on the program page
 ```
 
@@ -80,6 +81,14 @@ IntuiGUI must be the only program that reads LinuxCNC's errors. LinuxCNC keeps o
 error queue and each reader takes the errors it reads, so do not run AXIS, another
 `linuxcncrsh` client that sends `get error`, or linuxcnc-grpc with its error channel on
 alongside it, or IntuiGUI will miss errors (issue #18). Status-only clients are fine.
+
+LinuxCNC's control ports (5005 and 5007) are open to every computer on the network, and
+port 5005 has no password. On a machine connected to a network, load IntuiGUI's firewall
+rule: `sudo nft -f packaging/firewall/intuigui.nft` (until the next restart; the packages of
+roadmap phase 7.2 will load it at every start). The machine page warns while the ports are
+open. Own `linuxcncrsh` passwords go into LinuxCNC's INI file,
+`DISPLAY = linuxcncrsh --connectpw … --enablepw …`, which `--ini` reads; keep that file
+readable for the machine's user only, and don't rely on passwords alone (issue #78).
 
 Screenshots are regenerated with `INTUIGUI_SCREENSHOTS=1 cargo test -p intuigui-app`.
 

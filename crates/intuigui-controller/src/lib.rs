@@ -35,6 +35,12 @@ pub trait Controller {
     /// Errors and operator messages since the last call, oldest first.
     fn events(&mut self) -> Result<Vec<Event>, CommandError>;
 
+    /// Standing warnings about how the controller is set up, in the operator's words, for
+    /// as long as they hold (unlike [`Controller::events`], which happen once).
+    fn warnings(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Read named I/O signals (HAL pins on LinuxCNC). One result per name.
     fn read_io(&mut self, names: &[&str]) -> Result<Vec<IoValue>, CommandError>;
 

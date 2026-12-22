@@ -54,6 +54,8 @@ pub struct MockConfig {
     pub homing_time: Duration,
     /// The tool table.
     pub tools: Vec<ToolEntry>,
+    /// Standing warnings to report (`Controller::warnings`).
+    pub warnings: Vec<String>,
 }
 
 impl MockConfig {
@@ -72,6 +74,7 @@ impl MockConfig {
             feed_velocity: 5.0,
             homing_time: Duration::from_millis(300),
             tools: modulathe_v2_tools(),
+            warnings: Vec::new(),
         }
     }
 }
@@ -587,6 +590,10 @@ impl Controller for MockLathe {
     fn status(&mut self) -> Result<MachineStatus, CommandError> {
         self.step();
         Ok(self.snapshot())
+    }
+
+    fn warnings(&mut self) -> Vec<String> {
+        self.cfg.warnings.clone()
     }
 
     fn command(&mut self, cmd: &Command) -> Result<(), CommandError> {

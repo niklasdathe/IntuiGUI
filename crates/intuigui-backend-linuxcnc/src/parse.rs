@@ -199,6 +199,60 @@ pub fn tool_table(text: &str) -> Vec<intuigui_protocol::ToolEntry> {
     out
 }
 
+/// The `linuxcncrsh` options IntuiGUI needs to connect (`linuxcncrsh(1)`, "Options").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RshOption {
+    /// `-p`, `--port`.
+    Port,
+    /// `-w`, `--connectpw`.
+    ConnectPassword,
+    /// `-e`, `--enablepw`.
+    EnablePassword,
+}
+
+/// The options an INI file's `[DISPLAY] DISPLAY = program …` gives to `program`; `None`
+/// when `DISPLAY` starts something else. INI format as in LinuxCNC's manual, "INI
+/// Configuration" (sections, `NAME = value`, comment lines with `#` or `;`); options as
+/// `-w X`, `-wX`, `--connectpw X` or `--connectpw=X` (POSIX and GNU option syntax), up to `--`.
+pub fn display_options(ini: &str, program: &str) -> Option<Vec<(RshOption, String)>> {
+    let mut section = "";
+    let display = ini.lines().map(str::trim).find_map(|line| {
+        if let Some(name) = line.strip_prefix('[') {
+            section = name.split(']').next().unwrap_or_default().trim();
+            return None;
+        }
+        let (name, value) = line.split_once('=')?;
+        (section == "DISPLAY" && name.trim() == "DISPLAY").then(|| value.trim())
+    })?;
+    let mut words = display.split_whitespace();
+    if words.next()?.rsplit('/').next() != Some(program) {
+        return None;
+    }
+    let mut out = Vec::new();
+    while let Some(word) = words.next().filter(|w| *w != "--") {
+        for (option, short, long) in [
+            (RshOption::Port, "-p", "--port"),
+            (RshOption::ConnectPassword, "-w", "--connectpw"),
+            (RshOption::EnablePassword, "-e", "--enablepw"),
+        ] {
+            let value = if word == short || word == long {
+                words.next()
+            } else if let Some(rest) = word.strip_prefix(long) {
+                rest.strip_prefix('=')
+            } else if word.starts_with("--") {
+                None
+            } else {
+                word.strip_prefix(short)
+            };
+            if let Some(v) = value {
+                out.push((option, v.to_string()));
+                break;
+            }
+        }
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,5 +347,31 @@ mod tests {
         );
         assert!(is_nak("SET MDI NAK") && is_nak("GET NAK"));
         assert!(is_ack("SET MODE ACK") && !is_ack("SET MODE NAK"));
+    }
+
+    // Reference: `linuxcncrsh(1)`, "Options", and the option forms of getopt_long(3); that
+    // LinuxCNC accepts them this way is checked in `tests/network.rs`.
+    #[test]
+    fn display_options_in_every_form() {
+        use RshOption::{ConnectPassword, EnablePassword, Port};
+        let read = |display: &str| {
+            display_options(
+                &format!("[EMC]\nDISPLAY = no\n[DISPLAY]\n# DISPLAY = axis\nDISPLAY = {display}\n"),
+                "linuxcncrsh",
+            )
+        };
+        let both = Some(vec![
+            (ConnectPassword, "one".to_string()),
+            (EnablePassword, "two".to_string()),
+        ]);
+        assert_eq!(read("linuxcncrsh --connectpw one --enablepw two"), both);
+        assert_eq!(read("linuxcncrsh --connectpw=one --enablepw=two"), both);
+        assert_eq!(read("/usr/bin/linuxcncrsh -q -w one -etwo -- -p 1"), both);
+        assert_eq!(
+            read("linuxcncrsh -p 5010"),
+            Some(vec![(Port, "5010".to_string())])
+        );
+        assert_eq!(read("linuxcncrsh"), Some(Vec::new()));
+        assert_eq!(read("axis"), None);
     }
 }

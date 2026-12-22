@@ -1,0 +1,27 @@
+#!/usr/sbin/nft -f
+# Only this machine may reach LinuxCNC's control ports (issue #78):
+#   5005 linuxcncsvr (LinuxCNC's message server, no password)
+#   5007 linuxcncrsh (text commands, passwords sent in the clear)
+# LinuxCNC listens on every network interface and has no setting to listen on one only.
+#
+# Load:   sudo nft -f intuigui.nft      (again replaces the table, nothing is doubled)
+# Remove: sudo nft delete table inet intuigui
+#
+# The table is IntuiGUI's own; other firewall tables stay as they are.
+# Reference: nft(8), nftables 1.0: "inet" covers IPv4 and IPv6; a reject or drop in any
+# base chain is final whatever the other tables accept.
+
+table inet intuigui
+delete table inet intuigui
+
+table inet intuigui {
+    chain input {
+        type filter hook input priority filter; policy accept;
+        # From another computer.
+        iif != "lo" tcp dport { 5005, 5007 } reject with tcp reset
+        # From this machine through its network address. Nothing needs that path; closing
+        # it lets IntuiGUI see, without administrator rights, that the rule is loaded.
+        ip daddr != 127.0.0.0/8 tcp dport { 5005, 5007 } reject with tcp reset
+        ip6 daddr != ::1 tcp dport { 5005, 5007 } reject with tcp reset
+    }
+}

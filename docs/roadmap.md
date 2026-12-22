@@ -352,7 +352,7 @@ principles. Results and the task list live in `docs/usability/`.
 | # | Step | Verified against |
 |---|------|------------------|
 | 7.1 | aarch64 build, kiosk start on the Pi 5 (Wayland compositor, fullscreen, portrait), Waveshare 10.1" touch. | Runs on the Pi with LinuxCNC's sim configs; frame time and input latency within the budgets of IntuiCAM backlog 8 (measured, not guessed). |
-| 7.2 | Packages (`.deb` arm64/amd64) from CI releases instead of the self-hosted deploy. | Install on a clean Raspberry Pi OS / Debian 12 image. |
+| 7.2 | Packages (`.deb` arm64/amd64) from CI releases instead of the self-hosted deploy. They install and load the firewall rule `packaging/firewall/intuigui.nft` at every start, before LinuxCNC, and set own `linuxcncrsh` passwords per machine (issue #78; the rule, `--ini` and the warning exist). | Install on a clean Raspberry Pi OS / Debian 12 image; after a restart a second computer cannot open ports 5005 and 5007 (as in `tests/network.rs`). |
 | 7.3 | Inputs: MPG on the Mesa 7c81 encoder (new config, written from Mesa's documentation), USB pendant, SpaceMouse via `solidcraft-space-mouse` (hidraw). | HID Usage Tables (USB-IF, Generic Desktop page, Multi-axis Controller) for the 3D mouse; HAL `joint.N.jog-counts` on the sim for the MPG. |
 | 7.4 | Mesa 7c81 lathe config in `linuxcnc-lathe-sim` (text only), checked with `inivar`. | LinuxCNC's `inivar` and `halcmd` dry run; Mesa's `hm2_rpspi` documentation. Live test waits for the board. |
 

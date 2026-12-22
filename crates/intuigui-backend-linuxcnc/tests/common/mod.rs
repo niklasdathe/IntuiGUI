@@ -61,13 +61,18 @@ pub fn python_env(cmd: &mut Proc, lcnc: &Path) {
 /// Stage the sim's headless ModuLathe ini with `DISPLAY = linuxcncrsh`, using the sim's
 /// own staging helper, and start LinuxCNC.
 pub fn start_sim(lcnc: &Path, sim: &Path, work: &Path) -> Sim {
+    start_sim_with(lcnc, sim, work, "linuxcncrsh")
+}
+
+/// [`start_sim`] with another `DISPLAY` line.
+pub fn start_sim_with(lcnc: &Path, sim: &Path, work: &Path, display: &str) -> Sim {
     std::fs::create_dir_all(work).unwrap_or(());
     let tool = work.join("tool.tbl");
     std::fs::copy(sim.join("configs/modulathe_v2/tool.tbl"), &tool).unwrap_or(0);
     std::fs::write(work.join("m.var"), "").unwrap_or(());
     let script = format!(
         "import sys; sys.path.insert(0, {runner:?}); import run_headless as rh; \
-         rh.stage_headless_ini({src:?}, {dst:?}, display_cmd='linuxcncrsh', \
+         rh.stage_headless_ini({src:?}, {dst:?}, display_cmd={display:?}, \
          param_file={var:?}, tool_table={tool:?})",
         runner = sim.join("runner").display().to_string(),
         src = sim
