@@ -1,0 +1,271 @@
+//! The tools page driven like an operator would, on the mock controller (issue #96).
+//!
+//! Reference: turning practice in closed form: with the tool standing at machine X `x`
+//! (radius) after it cut the diameter `d`, the tool's X offset is `x − d/2` while X zero is
+//! on the axis; Z likewise. That LinuxCNC takes the same values is checked in
+//! `tools_page_live.rs`; the mock is held to LinuxCNC's recorded set-up session.
+//!
+//! With `INTUIGUI_SCREENSHOTS=1` the test also writes the pictures in `docs/images/`.
+
+use std::path::Path;
+use std::thread::sleep;
+use std::time::Duration;
+
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use intuigui_app::{IntuiGui, design};
+use intuigui_backend_mock::{MockConfig, MockLathe};
+use intuigui_protocol::{Axis, Command, MachineStatus, OperatingMode, ToolEntry};
+
+type H = Harness<'static, IntuiGui>;
+
+fn harness(w: f32, h: f32) -> H {
+    let mock = MockLathe::new(MockConfig::modulathe_v2());
+    Harness::builder()
+        .with_size(egui::vec2(w, h))
+        .with_context_setup(design::install)
+        .with_theme(egui::Theme::Light)
+        .with_render_cursor(false)
+        .build_ui_state(
+            |ui, app: &mut IntuiGui| app.ui(ui),
+            IntuiGui::new(Box::new(mock)),
+        )
+}
+
+fn steps(h: &mut H, n: usize) {
+    for _ in 0..n {
+        h.step();
+    }
+}
+
+/// Presses a control, scrolled into view first (the column may be longer than the window).
+fn press(h: &mut H, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    steps(h, 4);
+    h.get_by_label(label).click();
+    steps(h, 2);
+    // the table is read again a moment later
+    sleep(Duration::from_millis(220));
+    steps(h, 2);
+}
+
+fn enter(h: &mut H, label: &str, typed: &str) {
+    h.get_by_label(label).scroll_to_me();
+    steps(h, 4);
+    h.get_by_label(label).focus();
+    h.step();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.step();
+    h.get_by_label(label).type_text(typed);
+    steps(h, 2);
+}
+
+fn command(h: &mut H, c: Command) {
+    let r = h.state_mut().machine.controller_mut().command(&c);
+    assert_eq!(r, Ok(()), "{c:?}");
+}
+
+fn state(h: &mut H) -> MachineStatus {
+    h.state_mut()
+        .machine
+        .controller_mut()
+        .status()
+        .unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn tool(h: &mut H, number: u32) -> ToolEntry {
+    let table = h
+        .state_mut()
+        .machine
+        .controller_mut()
+        .tool_table()
+        .unwrap_or_else(|e| panic!("{e}"));
+    table
+        .into_iter()
+        .find(|t| t.number == number)
+        .unwrap_or_else(|| panic!("no T{number}"))
+}
+
+fn shot(h: &mut H, name: &str) {
+    if std::env::var_os("INTUIGUI_SCREENSHOTS").is_none() {
+        return;
+    }
+    h.step();
+    let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/images");
+    img.save(dir.join(name)).unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// Switched on, homed and standing at `block`.
+fn at(h: &mut H, block: &str) {
+    h.step();
+    for c in [
+        Command::ResetEmergencyStop,
+        Command::PowerOn,
+        Command::HomeAll,
+    ] {
+        command(h, c);
+    }
+    sleep(Duration::from_millis(400));
+    command(h, Command::SetMode(OperatingMode::ManualDataInput));
+    command(h, Command::ManualDataInput(block.into()));
+    sleep(Duration::from_millis(1500));
+    // back to jogging, where an operator comes from: the page has to change the mode
+    command(h, Command::SetMode(OperatingMode::Manual));
+    h.step();
+}
+
+fn axis(values: &[(Axis, f64)], a: Axis) -> f64 {
+    values
+        .iter()
+        .find(|(x, _)| *x == a)
+        .map_or(f64::NAN, |(_, v)| *v)
+}
+
+#[test]
+fn a_tool_and_the_zero_point_are_set_from_the_page() {
+    let mut h = harness(1280.0, 800.0);
+    // machine X 18.5 (a radius; typed as a diameter), Z 32
+    at(&mut h, "G7 G0 X37 Z32");
+    press(&mut h, "Tools");
+    shot(&mut h, "tools-page.png");
+
+    // Nothing is touched off before the tool is known.
+    h.get_by_label("Say which tool is in the toolpost first.");
+    press(&mut h, "T1 is in the toolpost");
+    assert_eq!(state(&mut h).tool, Some(1));
+
+    // The part's front face is the zero point: Z reads 0, X stays on the axis.
+    press(&mut h, "Set the zero point here");
+    let s = state(&mut h);
+    assert!((axis(&s.work_offset, Axis::Z) - 32.0).abs() < 1e-9, "{s:?}");
+    assert!(axis(&s.work_offset, Axis::X).abs() < 1e-9);
+
+    // The bar measures 24.8 mm where the tool stands at machine X 18.5.
+    enter(&mut h, "Measured Ø", "24,8");
+    h.get_by_label("X offset: 0.000 now, will be 6.100");
+    shot(&mut h, "tools-touch-off.png");
+    press(&mut h, "Set X");
+    assert!((tool(&mut h, 1).x_offset - (18.5 - 12.4)).abs() < 1e-9);
+    let s = state(&mut h);
+    assert!((axis(&s.work_position, Axis::X) - 12.4).abs() < 1e-9);
+    h.get_by_label("X offset: 6.100 now");
+
+    // A second tool touches the same face, 1.5 mm shorter: its Z offset takes that up.
+    press(&mut h, "T2 SDJCR1212-07 right, turning");
+    press(&mut h, "T2 is in the toolpost");
+    at_z(&mut h, "G0 Z1.5");
+    press(&mut h, "Set Z");
+    assert!((tool(&mut h, 2).z_offset - 1.5).abs() < 1e-9);
+    assert!(axis(&state(&mut h).work_position, Axis::Z).abs() < 1e-9);
+
+    // Values by hand, for a tool that is not in place.
+    press(&mut h, "T7 QA1212R-03 parting and grooving, CK3");
+    press(&mut h, "Values");
+    enter(&mut h, "Nose radius", "0.15");
+    press(&mut h, "Cuts towards the tailstock and the axis");
+    shot(&mut h, "tools-values.png");
+    press(&mut h, "Save values");
+    let t = tool(&mut h, 7);
+    assert!((t.nose_radius - 0.15).abs() < 1e-9, "{t:?}");
+    assert_eq!(t.orientation, Some(1));
+    assert_eq!(
+        state(&mut h).tool,
+        Some(2),
+        "saving leaves the tool in place"
+    );
+
+    // Another zero point, and back: the first one is kept.
+    press(&mut h, "G55");
+    let s = state(&mut h);
+    assert_eq!(s.work_offset_number(), Some(2));
+    assert!(axis(&s.work_offset, Axis::Z).abs() < 1e-9);
+    press(&mut h, "G54");
+    assert!((axis(&state(&mut h).work_offset, Axis::Z) - 32.0).abs() < 1e-9);
+
+    // After setting up, a step jog works without the operator changing the mode.
+    press(&mut h, "Machine");
+    let x0 = axis(&state(&mut h).machine_position, Axis::X);
+    press(&mut h, "X+");
+    sleep(Duration::from_millis(400));
+    let x1 = axis(&state(&mut h).machine_position, Axis::X);
+    assert!((x1 - x0 - 1.0).abs() < 1e-9, "jogged by {}", x1 - x0);
+    assert!(h.state().machine.log().entries().is_empty());
+}
+
+/// A typed move with the page's own mode change around it.
+fn at_z(h: &mut H, block: &str) {
+    command(h, Command::SetMode(OperatingMode::ManualDataInput));
+    command(h, Command::ManualDataInput(block.into()));
+    sleep(Duration::from_millis(400));
+    steps(h, 2);
+}
+
+// Reference: LinuxCNC G-code reference, "G49": the tool's offsets are not applied until
+// the next `G43`; IEC 60073 yellow for the note (clause unverified).
+#[test]
+fn a_position_without_the_tools_offsets_and_a_zero_off_the_axis_are_named() {
+    let mut h = harness(1280.0, 800.0);
+    at(&mut h, "G7 G0 X30 Z10");
+    press(&mut h, "Tools");
+    press(&mut h, "T1 is in the toolpost");
+    enter(&mut h, "Measured Ø", "20");
+    press(&mut h, "Set X");
+    command(&mut h, Command::ManualDataInput("G49".into()));
+    command(
+        &mut h,
+        Command::TouchOffWork {
+            axis: Axis::X,
+            position: 9.0,
+        },
+    );
+    command(&mut h, Command::ManualDataInput("G49".into()));
+    steps(&mut h, 3);
+    h.get_by_label("The position is shown without this tool's offsets.");
+    h.get_by_label("X zero is 1.000 mm off the spindle axis.");
+    shot(&mut h, "tools-notes.png");
+    press(&mut h, "Use the offsets of T1");
+    press(&mut h, "Put X zero on the axis");
+    let s = state(&mut h);
+    assert!(axis(&s.work_offset, Axis::X).abs() < 1e-9, "{s:?}");
+    assert!((axis(&s.work_position, Axis::X) - 10.0).abs() < 1e-9);
+}
+
+// Reference: ISO 9241-110:2020 "controllability" (clause unverified) and the 1280 × 720
+// panel, as in `machine_page_small.rs`; before homing LinuxCNC takes no MDI (observed).
+#[test]
+fn every_control_is_reachable_at_720p_and_locked_before_homing() {
+    let mut h = harness(1280.0, 720.0);
+    h.step();
+    command(&mut h, Command::ResetEmergencyStop);
+    command(&mut h, Command::PowerOn);
+    press(&mut h, "Tools");
+    h.get_by_label("Nothing can be set now. Home the machine first.");
+    press(&mut h, "T1 is in the toolpost");
+    assert_eq!(state(&mut h).tool, None);
+    command(&mut h, Command::HomeAll);
+    sleep(Duration::from_millis(400));
+    steps(&mut h, 2);
+    press(&mut h, "T1 is in the toolpost");
+    let reach = |h: &mut H, label: &str| {
+        h.get_by_label(label).scroll_to_me();
+        steps(h, 4);
+        let r = h.get_by_label(label).rect();
+        assert!(
+            r.top() >= 0.0 && r.bottom() <= 720.0,
+            "{label}: {r:?} is outside the window"
+        );
+    };
+    for label in [
+        "Set X",
+        "Set Z",
+        "Set the zero point here",
+        "G59",
+        "T16 DIN 1897 stub drill D16 <ER32 axial, D25 shank>",
+    ] {
+        reach(&mut h, label);
+    }
+    press(&mut h, "Values");
+    reach(&mut h, "Save values");
+    shot(&mut h, "tools-page-1280x720.png");
+}

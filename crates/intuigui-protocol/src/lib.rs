@@ -17,7 +17,9 @@ use serde::{Deserialize, Serialize};
 
 /// Version of the message format. Raised on every incompatible change, so that a screen
 /// and a bridge of different versions refuse each other instead of misreading fields.
-pub const PROTOCOL_VERSION: u32 = 1;
+///
+/// 2: tools and work offsets can be set ([`Command::ToolInPlace`] and the commands after it).
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// A machine axis, by its ISO 841 letter.
 ///
@@ -194,6 +196,26 @@ pub struct MachineStatus {
     pub active_codes: Vec<String>,
 }
 
+impl MachineStatus {
+    /// Which work offset is active, from [`MachineStatus::active_codes`]: 1 for `G54` to 6
+    /// for `G59` (ISO 6983-1), 7 to 9 for `G59.1` to `G59.3`, where a controller has them.
+    pub fn work_offset_number(&self) -> Option<u8> {
+        self.active_codes.iter().find_map(|c| {
+            let i = WORK_OFFSETS
+                .iter()
+                .position(|w| w.eq_ignore_ascii_case(c))?;
+            u8::try_from(i + 1).ok()
+        })
+    }
+}
+
+/// The words of the work offsets, in the order of their numbers (from 1): `G54` to `G59`
+/// of ISO 6983-1, and `G59.1` to `G59.3` as LinuxCNC adds them (LinuxCNC G-code reference,
+/// "G54-G59.3 Select Coordinate System").
+pub const WORK_OFFSETS: [&str; 9] = [
+    "G54", "G55", "G56", "G57", "G58", "G59", "G59.1", "G59.2", "G59.3",
+];
+
 /// A request to the controller. Every command either takes effect or comes back as a
 /// [`CommandError`]; none is silently dropped.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -269,6 +291,35 @@ pub enum Command {
     Flood(bool),
     /// Mist coolant on or off.
     Mist(bool),
+    /// The operator has put this tool in place (0: none): the controller takes it as the
+    /// tool in use and applies its offsets. Nothing moves and no tool change runs.
+    ///
+    /// This and the commands below need [`OperatingMode::ManualDataInput`] and a machine
+    /// that is on, homed and idle. A tool or value the controller does not take is
+    /// refused, reported as [`Event::Error`], or both.
+    ToolInPlace(u32),
+    /// Write a tool's values into the tool table. The offsets of the tool in use take
+    /// effect at once.
+    SetTool(ToolValues),
+    /// Touch off the tool in use: set its offset in the tool table so that the present
+    /// position along `axis` reads `position` in the active work coordinate system, and
+    /// apply it.
+    TouchOffTool {
+        /// Axis that touches.
+        axis: Axis,
+        /// What the position shall read, mm; `X` as a radius, like every [`AxisValues`].
+        position: f64,
+    },
+    /// Make a work offset the active one, by its number (1 = `G54`, see [`WORK_OFFSETS`]).
+    SelectWorkOffset(u8),
+    /// Set the active work offset so that the present position along `axis` reads
+    /// `position`, with the offsets of the tool in use applied.
+    TouchOffWork {
+        /// Axis that touches.
+        axis: Axis,
+        /// What the position shall read, mm; `X` as a radius.
+        position: f64,
+    },
 }
 
 /// Why a command did not take effect.
@@ -343,6 +394,21 @@ pub struct ToolEntry {
     pub orientation: Option<u8>,
     /// The table's remark for the tool.
     pub comment: String,
+}
+
+/// The values of a tool that [`Command::SetTool`] writes; as in [`ToolEntry`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ToolValues {
+    /// Tool number, one the table holds.
+    pub number: u32,
+    /// Length offset along X (radial), mm.
+    pub x_offset: f64,
+    /// Length offset along Z, mm.
+    pub z_offset: f64,
+    /// Nose radius, mm.
+    pub nose_radius: f64,
+    /// Tip orientation 0–9.
+    pub orientation: u8,
 }
 
 /// How tools are changed.
@@ -423,6 +489,15 @@ mod tests {
         assert_eq!(Axis::from_letter('Q'), None);
     }
 
+    // Reference: ISO 6983-1 (`G54` to `G59`) and the LinuxCNC G-code reference, "G54-G59.3
+    // Select Coordinate System": system 1 is G54, 6 is G59, 9 is G59.3.
+    #[test]
+    fn work_offsets_are_numbered_from_g54() {
+        assert_eq!(WORK_OFFSETS[0], "G54");
+        assert_eq!(WORK_OFFSETS[5], "G59");
+        assert_eq!(WORK_OFFSETS[8], "G59.3");
+    }
+
     #[test]
     fn envelope_round_trips_through_json() {
         // No outside reference: a regression test that every envelope survives the wire.
@@ -451,6 +526,7 @@ mod tests {
             program_line: 0,
             active_codes: vec!["G18".into(), "G21".into()],
         };
+        assert_eq!(status.work_offset_number(), None);
         let msgs = vec![
             Envelope::Hello {
                 version: PROTOCOL_VERSION,
@@ -464,6 +540,16 @@ mod tests {
                     velocity: 5.0,
                     distance: -0.1,
                 },
+            },
+            Envelope::Command {
+                id: 8,
+                command: Command::SetTool(ToolValues {
+                    number: 2,
+                    x_offset: -1.5,
+                    z_offset: 4.0,
+                    nose_radius: 0.4,
+                    orientation: 2,
+                }),
             },
             Envelope::CommandResult {
                 id: 7,

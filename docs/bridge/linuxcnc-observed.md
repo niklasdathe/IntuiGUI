@@ -235,3 +235,22 @@ sim's ModuLathe v2 on a clean Debian 12 machine (other 2.9 versions were not tri
 - When it writes the file LinuxCNC leaves out words that are zero, `Q0` and `D0` included, and
   `stat.tool_table` still gives orientation 0 for those tools (the sim's drills T10–T16). The
   backend reads a missing `Q` as 0.
+
+## Setting up tools and zero points (issues #96, #99)
+
+Observed on LinuxCNC 2.10 (`f6d2c4e`), ModuLathe v2, against `linuxcnc.stat`:
+
+- `G10 L1`, `G10 L10` and `G10 L20` read `X` as a diameter in `G7` and as a radius in `G8`, and
+  every length in inches in `G20`. The tool table and `stat` stay in radii and millimetres.
+- `M61 Q1 G43` in one block takes the tool, then its offsets. `G43 G10 L20 P0 Z0` in one block
+  applies the offsets first and computes the zero point with them. `G10 L10 P1 Z0 G43` applies
+  the **old** offset, so the `G43` has to follow in its own block.
+- `M61` and `G10 L1` with a tool the table lacks: `SET MDI NAK` and `Requested tool 40 not found
+  in the tool table` in the error queue. `M61 Q0 G43` clears tool and offsets.
+- **`get rel_act_pos` and `get rel_cmd_pos` leave the tool offset in**, although
+  `linuxcncrsh(1)` says it is included; `get tool_offset` gives only Z. The HAL pins
+  `motion.tooloffset.x` and so on (`motion(9)`) equal `stat.tool_offset`, and the backend
+  subtracts them.
+- In `G20`, `get pos_offset` answers in inches; the positions stay in millimetres.
+- When LinuxCNC writes the tool table it cuts every tool's remark to about 40 characters (issue #101).
+- `set jog_incr` is refused in MDI mode, so the page changes to manual first (issue #100).

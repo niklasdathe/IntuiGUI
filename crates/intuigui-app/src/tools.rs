@@ -1,0 +1,908 @@
+//! The tools page (roadmap phases 4.1 and 4.2, issue #96): the controller's tool table,
+//! which tool is in place, touching a tool off and setting the zero point on the part.
+//!
+//! It sees only the protocol: [`Command::ToolInPlace`], [`Command::SetTool`],
+//! [`Command::TouchOffTool`], [`Command::SelectWorkOffset`] and [`Command::TouchOffWork`].
+//! The page says what an offset will become before the operator sets it.
+//!
+//! The usual order on a lathe: the zero point's X stays on the spindle axis, so a measured
+//! diameter gives the tool its X offset; Z zero is the part's finished front face (ISO 841
+//! axes; IntuiCAM's programs start from it).
+
+use egui::{Button, Frame, RichText, ScrollArea, Sense, Ui, Vec2};
+use intuigui_protocol::{Axis, Command, MachineStatus, ToolEntry, ToolValues, WORK_OFFSETS};
+
+use crate::design::{self, Role, space, text};
+
+/// Offsets that differ by less than this are the same (the tool table holds 1 nm steps in
+/// millimetres, LinuxCNC's status six decimals).
+const SAME: f64 = 1e-4;
+
+/// Height of a tool in the list, logical points.
+const ROW: f32 = 60.0;
+
+/// Which way a tool tip points, as `(z, x)` with ISO 841 signs, for the orientations 1 to
+/// 8 of a lathe tool table; `None` for 9 (the nose centre) and 0 (drills).
+///
+/// Reference: LinuxCNC documentation, "Lathe User Information", figure "Lathe Tool
+/// Orientations": 2 is a tool right of and outside its corner, so its tip points towards
+/// the chuck (Z−) and the axis (X−).
+pub fn tip(orientation: u8) -> Option<(i8, i8)> {
+    Some(match orientation {
+        1 => (1, -1),
+        2 => (-1, -1),
+        3 => (-1, 1),
+        4 => (1, 1),
+        5 => (1, 0),
+        6 => (0, -1),
+        7 => (-1, 0),
+        8 => (0, 1),
+        _ => return None,
+    })
+}
+
+/// The orientations as they lie around the nose, X+ up and Z+ to the right.
+const TIP_GRID: [[u8; 3]; 3] = [[3, 8, 4], [7, 9, 5], [2, 6, 1]];
+
+/// The tip direction in words.
+pub fn tip_words(orientation: u8) -> String {
+    let Some((z, x)) = tip(orientation) else {
+        return match orientation {
+            9 => "Set to the centre of the nose".into(),
+            _ => "On the axis (drills)".into(),
+        };
+    };
+    let along = match z {
+        -1 => Some("the chuck"),
+        1 => Some("the tailstock"),
+        _ => None,
+    };
+    let across = match x {
+        -1 => Some("the axis"),
+        1 => Some("the outside"),
+        _ => None,
+    };
+    let to: Vec<&str> = along.into_iter().chain(across).collect();
+    format!("Cuts towards {}", to.join(" and "))
+}
+
+/// A typed number; a decimal comma counts as a point.
+fn number(typed: &str) -> Option<f64> {
+    typed
+        .trim()
+        .replace(',', ".")
+        .parse()
+        .ok()
+        .filter(|v: &f64| v.is_finite())
+}
+
+fn show(v: f64) -> String {
+    // no "-0.000"
+    let r = (v * 1000.0).round() / 1000.0 + 0.0;
+    format!("{r:.3}")
+}
+
+fn value(values: &[(Axis, f64)], axis: Axis) -> f64 {
+    values
+        .iter()
+        .find(|(a, _)| *a == axis)
+        .map_or(0.0, |(_, v)| *v)
+}
+
+fn offset(tool: &ToolEntry, axis: Axis) -> f64 {
+    match axis {
+        Axis::X => tool.x_offset,
+        _ => tool.z_offset,
+    }
+}
+
+/// The tool offset that makes the present position read `position` (`X` as a radius).
+pub fn new_tool_offset(s: &MachineStatus, axis: Axis, position: f64) -> f64 {
+    value(&s.machine_position, axis) - value(&s.work_offset, axis) - position
+}
+
+/// The work offset that makes the present position read `position` with `tool` in place.
+pub fn new_work_offset(
+    s: &MachineStatus,
+    tool: Option<&ToolEntry>,
+    axis: Axis,
+    position: f64,
+) -> f64 {
+    value(&s.machine_position, axis) - tool.map_or(0.0, |t| offset(t, axis)) - position
+}
+
+/// Whether the position is shown with the offsets `tool` has in the table.
+pub fn offsets_in_use(s: &MachineStatus, tool: &ToolEntry) -> bool {
+    [Axis::X, Axis::Z].into_iter().all(|a| {
+        let used =
+            value(&s.machine_position, a) - value(&s.work_offset, a) - value(&s.work_position, a);
+        (used - offset(tool, a)).abs() < SAME
+    })
+}
+
+/// The values of a tool while they are changed, as typed.
+#[derive(Debug, Clone, PartialEq)]
+struct Draft {
+    /// The table's values the draft started from.
+    from: ToolEntry,
+    x: String,
+    z: String,
+    radius: String,
+    orientation: u8,
+}
+
+impl Draft {
+    fn new(from: &ToolEntry) -> Draft {
+        Draft {
+            x: show(from.x_offset),
+            z: show(from.z_offset),
+            radius: show(from.nose_radius),
+            orientation: from.orientation.unwrap_or(0),
+            from: from.clone(),
+        }
+    }
+
+    /// Takes the table's new values where the operator changed nothing.
+    fn follow(&mut self, now: &ToolEntry) {
+        if *now == self.from {
+            return;
+        }
+        let old = Draft::new(&self.from);
+        let new = Draft::new(now);
+        if self.x == old.x {
+            self.x = new.x;
+        }
+        if self.z == old.z {
+            self.z = new.z;
+        }
+        if self.radius == old.radius {
+            self.radius = new.radius;
+        }
+        if self.orientation == old.orientation {
+            self.orientation = new.orientation;
+        }
+        self.from = now.clone();
+    }
+
+    fn changed(&self) -> bool {
+        *self != Draft::new(&self.from)
+    }
+
+    /// The values to write, or what is wrong. A value not touched keeps all its decimals.
+    fn values(&self) -> Result<ToolValues, &'static str> {
+        let read = |typed: &str, from: f64, what: &'static str| {
+            if typed == show(from) {
+                Ok(from)
+            } else {
+                number(typed).ok_or(what)
+            }
+        };
+        let nose_radius = read(
+            &self.radius,
+            self.from.nose_radius,
+            "The nose radius is not a number.",
+        )?;
+        if nose_radius < 0.0 {
+            return Err("The nose radius cannot be negative.");
+        }
+        Ok(ToolValues {
+            number: self.from.number,
+            x_offset: read(&self.x, self.from.x_offset, "The X offset is not a number.")?,
+            z_offset: read(&self.z, self.from.z_offset, "The Z offset is not a number.")?,
+            nose_radius,
+            orientation: self.orientation,
+        })
+    }
+}
+
+/// What the middle column shows of the picked tool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Task {
+    TouchOff,
+    Values,
+}
+
+/// Commands to send, with what to call them when one is refused.
+type Out = Vec<(String, Vec<Command>)>;
+
+/// The tools page's own state.
+pub struct ToolsPage {
+    table: Option<Result<Vec<ToolEntry>, String>>,
+    /// Picked tool; the one in place until the operator picks another.
+    picked: Option<u32>,
+    task: Task,
+    draft: Option<Draft>,
+    diameter: String,
+    face: String,
+    front: String,
+}
+
+impl Default for ToolsPage {
+    fn default() -> Self {
+        ToolsPage {
+            table: None,
+            picked: None,
+            task: Task::TouchOff,
+            draft: None,
+            diameter: String::new(),
+            face: "0".into(),
+            front: "0".into(),
+        }
+    }
+}
+
+impl ToolsPage {
+    /// Takes the controller's tool table, read by the machine page.
+    pub fn set_tool_table(&mut self, table: Result<Vec<ToolEntry>, String>) {
+        self.table = Some(table);
+    }
+
+    /// Draw the page. `why_not` says why nothing can be set now; `mode` holds the commands
+    /// that put the controller in the mode the set-up commands need.
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        s: &MachineStatus,
+        why_not: Option<&str>,
+        mode: Vec<Command>,
+        out: &mut Out,
+    ) {
+        let table = match &self.table {
+            None => {
+                ui.label("Reading the tool table.");
+                return;
+            }
+            Some(Err(e)) => {
+                design::marked(ui, Role::Abnormal, space::M, |ui, ink| {
+                    ui.set_width(ui.available_width());
+                    ui.label(
+                        RichText::new(format!("The tool table cannot be read: {e}")).color(ink),
+                    );
+                });
+                return;
+            }
+            Some(Ok(t)) => t.clone(),
+        };
+        let in_place = s.tool.and_then(|n| table.iter().find(|t| t.number == n));
+        let picked = self
+            .picked
+            .and_then(|n| table.iter().find(|t| t.number == n))
+            .or(in_place)
+            .or(table.first());
+
+        let mut set: Vec<(String, Command)> = Vec::new();
+        let area = ui.available_rect_before_wrap();
+        let left = ((area.width() - space::M) * 0.36).round();
+        let column = |ui: &mut Ui, name: &str, x: f32, w: f32| {
+            ui.new_child(
+                egui::UiBuilder::new()
+                    .id_salt(("tools page", name))
+                    .max_rect(egui::Rect::from_min_size(
+                        egui::pos2(x, area.top()),
+                        egui::vec2(w, area.height()),
+                    ))
+                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            )
+        };
+
+        let mut list = column(ui, "list", area.left(), left);
+        ScrollArea::vertical()
+            .id_salt("tool list")
+            .auto_shrink([false, false])
+            .show(&mut list, |ui| {
+                ui.spacing_mut().item_spacing.y = space::S;
+                let bar = ui.spacing().scroll.allocated_width().max(space::S);
+                ui.set_width(ui.available_width() - bar);
+                if table.is_empty() {
+                    ui.label("The tool table is empty.");
+                }
+                for t in &table {
+                    let is_picked = picked.is_some_and(|p| p.number == t.number);
+                    if tool_row(ui, t, is_picked, s.tool == Some(t.number)).clicked() {
+                        self.picked = Some(t.number);
+                        self.draft = None;
+                        self.diameter.clear();
+                    }
+                }
+            });
+
+        let x = area.left() + left + space::M;
+        let mut rest = column(ui, "work", x, area.right() - x);
+        ScrollArea::vertical()
+            .id_salt("tool work")
+            .auto_shrink([false, false])
+            .show(&mut rest, |ui| {
+                let bar = ui.spacing().scroll.allocated_width().max(space::S);
+                ui.set_width(ui.available_width() - bar);
+                if let Some(why) = why_not {
+                    design::marked(ui, Role::Abnormal, space::S, |ui, ink| {
+                        ui.set_width(ui.available_width());
+                        ui.label(
+                            RichText::new(format!("Nothing can be set now. {why}")).color(ink),
+                        );
+                    });
+                    ui.add_space(space::S);
+                }
+                let can = why_not.is_none();
+                ui.spacing_mut().item_spacing.x = space::M;
+                ui.columns(2, |cols| {
+                    // not justified, as egui's columns are
+                    let start = egui::Layout::top_down(egui::Align::Min);
+                    if let Some(t) = picked {
+                        cols[0].with_layout(start, |ui| {
+                            ui.spacing_mut().item_spacing.x = space::S;
+                            self.tool_column(ui, s, t, can, &mut set);
+                        });
+                    }
+                    cols[1].with_layout(start, |ui| {
+                        ui.spacing_mut().item_spacing.x = space::S;
+                        position(ui, s);
+                        ui.add_space(space::S);
+                        self.zero_point(ui, s, in_place, can, &mut set);
+                    });
+                });
+            });
+        ui.allocate_rect(area, Sense::hover());
+
+        for (label, command) in set {
+            let mut commands = mode.clone();
+            commands.push(command);
+            out.push((label, commands));
+        }
+    }
+
+    /// The picked tool: put it in place, touch it off, change its values.
+    fn tool_column(
+        &mut self,
+        ui: &mut Ui,
+        s: &MachineStatus,
+        t: &ToolEntry,
+        can: bool,
+        set: &mut Vec<(String, Command)>,
+    ) {
+        let n = t.number;
+        let in_place = s.tool == Some(n);
+        card(ui, &format!("Tool {n}"), |ui| {
+            ui.label(if t.comment.is_empty() {
+                "No name"
+            } else {
+                t.comment.as_str()
+            });
+            if !in_place {
+                if button(ui, &format!("T{n} is in the toolpost"), true, can).clicked() {
+                    set.push((format!("T{n} in place"), Command::ToolInPlace(n)));
+                }
+            } else if offsets_in_use(s, t) {
+                ui.label(
+                    RichText::new("In the toolpost, its offsets are in use")
+                        .font(text::small())
+                        .color(design::palette(ui.ctx()).ink_muted),
+                );
+            } else {
+                note(ui, "The position is shown without this tool's offsets.");
+                if button(ui, &format!("Use the offsets of T{n}"), true, can).clicked() {
+                    set.push((format!("Offsets of T{n}"), Command::ToolInPlace(n)));
+                }
+            }
+        });
+        ui.add_space(space::S);
+        ui.horizontal(|ui| {
+            let w = (ui.available_width() - space::S) / 2.0;
+            for (task, label) in [(Task::TouchOff, "Touch off"), (Task::Values, "Values")] {
+                if choice(ui, label, self.task == task, w).clicked() {
+                    self.task = task;
+                }
+            }
+        });
+        ui.add_space(space::S);
+        match self.task {
+            Task::TouchOff => self.touch_off(ui, s, t, can && in_place, set),
+            Task::Values => self.values(ui, t, can, set),
+        }
+    }
+
+    fn touch_off(
+        &mut self,
+        ui: &mut Ui,
+        s: &MachineStatus,
+        t: &ToolEntry,
+        can: bool,
+        set: &mut Vec<(String, Command)>,
+    ) {
+        let n = t.number;
+        if s.tool != Some(n) {
+            card(ui, "Touch off", |ui| {
+                ui.label(format!(
+                    "Put T{n} in the toolpost and press the button above first."
+                ));
+            });
+            return;
+        }
+        card(
+            ui,
+            "X: turn a diameter, move away along Z, measure it",
+            |ui| {
+                let radius = number(&self.diameter)
+                    .filter(|d| *d >= 0.0)
+                    .map(|d| d / 2.0);
+                let pressed =
+                    field_and_set(ui, "Measured Ø", &mut self.diameter, "Set X", can, radius);
+                preview(
+                    ui,
+                    Axis::X,
+                    t.x_offset,
+                    radius.map(|r| new_tool_offset(s, Axis::X, r)),
+                );
+                if let Some(position) = pressed {
+                    let axis = Axis::X;
+                    set.push((
+                        format!("X of T{n}"),
+                        Command::TouchOffTool { axis, position },
+                    ));
+                    // the next cut has another diameter
+                    self.diameter.clear();
+                }
+            },
+        );
+        ui.add_space(space::S);
+        card(ui, "Z: touch a face whose Z you know", |ui| {
+            let z = number(&self.face);
+            let pressed = field_and_set(ui, "Z of the face", &mut self.face, "Set Z", can, z);
+            preview(
+                ui,
+                Axis::Z,
+                t.z_offset,
+                z.map(|z| new_tool_offset(s, Axis::Z, z)),
+            );
+            if let Some(position) = pressed {
+                let axis = Axis::Z;
+                set.push((
+                    format!("Z of T{n}"),
+                    Command::TouchOffTool { axis, position },
+                ));
+            }
+        });
+    }
+
+    /// Nose radius, tip direction and offsets by hand.
+    fn values(&mut self, ui: &mut Ui, t: &ToolEntry, can: bool, set: &mut Vec<(String, Command)>) {
+        let draft = self.draft.get_or_insert_with(|| Draft::new(t));
+        if draft.from.number != t.number {
+            *draft = Draft::new(t);
+        }
+        draft.follow(t);
+        card(ui, "Values in the tool table", |ui| {
+            field(ui, "Nose radius", &mut draft.radius, can);
+            field(ui, "X offset", &mut draft.x, can);
+            field(ui, "Z offset", &mut draft.z, can);
+            ui.horizontal(|ui| {
+                egui::Grid::new("tip")
+                    .spacing(Vec2::splat(4.0))
+                    .show(ui, |ui| {
+                        for row in TIP_GRID {
+                            for o in row {
+                                if tip_button(ui, o, draft.orientation == o, can).clicked() {
+                                    draft.orientation = o;
+                                }
+                            }
+                            ui.end_row();
+                        }
+                    });
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(tip_words(draft.orientation)).font(text::small()));
+                    ui.label(
+                        RichText::new(format!("Orientation {}", draft.orientation))
+                            .font(text::small())
+                            .color(design::palette(ui.ctx()).ink_muted),
+                    );
+                });
+            });
+            let values = draft.values();
+            if let Err(why) = values {
+                note(ui, why);
+            }
+            let ready = can && draft.changed() && values.is_ok();
+            if button(ui, "Save values", false, ready).clicked()
+                && let Ok(v) = values
+            {
+                set.push((format!("Values of T{}", v.number), Command::SetTool(v)));
+            }
+        });
+    }
+
+    /// The active zero point and setting it on the part's front face.
+    fn zero_point(
+        &mut self,
+        ui: &mut Ui,
+        s: &MachineStatus,
+        in_place: Option<&ToolEntry>,
+        can: bool,
+        set: &mut Vec<(String, Command)>,
+    ) {
+        let active = s.work_offset_number();
+        card(ui, "Zero point of the part", |ui| {
+            // G59.1 to G59.3 only show when one of them is active
+            let shown = active.map_or(6, |n| usize::from(n).max(6));
+            for (r, row) in WORK_OFFSETS[..shown].chunks(3).enumerate() {
+                ui.horizontal(|ui| {
+                    let w = (ui.available_width() - 2.0 * space::S) / 3.0;
+                    for (i, word) in row.iter().enumerate() {
+                        let n = (3 * r + i + 1) as u8;
+                        let r = ui.add_enabled_ui(can, |ui| choice(ui, word, active == Some(n), w));
+                        if r.inner.clicked() && active != Some(n) {
+                            set.push((format!("Zero point {word}"), Command::SelectWorkOffset(n)));
+                        }
+                    }
+                });
+            }
+            if in_place.is_none() {
+                note(ui, "Say which tool is in the toolpost first.");
+            }
+            let can = can && in_place.is_some();
+            field(ui, "Z of the front face", &mut self.front, can);
+            let z = number(&self.front);
+            let now = value(&s.work_offset, Axis::Z);
+            let new = |p| new_work_offset(s, in_place, Axis::Z, p);
+            preview(ui, Axis::Z, now, z.filter(|_| in_place.is_some()).map(new));
+            if button(ui, "Set the zero point here", false, can && z.is_some()).clicked()
+                && let Some(position) = z
+            {
+                set.push((
+                    "Zero point".into(),
+                    Command::TouchOffWork {
+                        axis: Axis::Z,
+                        position,
+                    },
+                ));
+            }
+            // A zero point off the axis makes every diameter wrong; programs expect X zero
+            // on the spindle axis (ISO 841, IntuiCAM's posts).
+            let x = value(&s.work_offset, Axis::X);
+            if x.abs() >= SAME {
+                note(
+                    ui,
+                    &format!("X zero is {} mm off the spindle axis.", show(x)),
+                );
+                if button(ui, "Put X zero on the axis", false, can).clicked() {
+                    set.push((
+                        "Zero point X".into(),
+                        Command::TouchOffWork {
+                            axis: Axis::X,
+                            position: new_work_offset(s, in_place, Axis::X, 0.0),
+                        },
+                    ));
+                }
+            }
+        });
+    }
+}
+
+/// Where the tool is, small: what a touch-off starts from.
+fn position(ui: &mut Ui, s: &MachineStatus) {
+    card(ui, "Tool position (work, mm)", |ui| {
+        ui.horizontal(|ui| {
+            for (name, v) in [
+                ("X Ø", 2.0 * value(&s.work_position, Axis::X)),
+                ("Z", value(&s.work_position, Axis::Z)),
+            ] {
+                ui.label(RichText::new(name).color(design::palette(ui.ctx()).ink_muted));
+                ui.label(RichText::new(show(v)).font(text::title()));
+                ui.add_space(space::S);
+            }
+        });
+    });
+}
+
+/// What an offset is and what it will become.
+fn preview(ui: &mut Ui, axis: Axis, now: f64, new: Option<f64>) {
+    let name = axis.letter();
+    let line = match new {
+        Some(v) => format!("{name} offset: {} now, will be {}", show(now), show(v)),
+        None => format!("{name} offset: {} now", show(now)),
+    };
+    ui.label(
+        RichText::new(line)
+            .font(text::small())
+            .color(design::palette(ui.ctx()).ink_muted),
+    );
+}
+
+fn field(ui: &mut Ui, label: &str, typed: &mut String, enabled: bool) {
+    ui.horizontal(|ui| {
+        let l = ui.label(label);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(RichText::new("mm").color(design::palette(ui.ctx()).ink_muted));
+            typed_number(ui, typed, enabled, 120.0).labelled_by(l.id);
+        });
+    });
+}
+
+/// A field in millimetres with its button beside it; gives `position` when pressed.
+fn field_and_set(
+    ui: &mut Ui,
+    label: &str,
+    typed: &mut String,
+    button: &str,
+    enabled: bool,
+    position: Option<f64>,
+) -> Option<f64> {
+    let mut pressed = false;
+    ui.horizontal(|ui| {
+        let l = ui.label(label);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let s = Role::Neutral.swatch(ui.ctx());
+            let b = Button::new(RichText::new(button).font(text::body()).color(s.text))
+                .fill(s.fill)
+                .min_size(egui::vec2(80.0, design::TOUCH_MIN));
+            pressed = ui.add_enabled(enabled && position.is_some(), b).clicked();
+            ui.label(RichText::new("mm").color(design::palette(ui.ctx()).ink_muted));
+            typed_number(ui, typed, enabled, 90.0).labelled_by(l.id);
+        });
+    });
+    position.filter(|_| pressed)
+}
+
+fn typed_number(ui: &mut Ui, typed: &mut String, enabled: bool, width: f32) -> egui::Response {
+    ui.add_enabled_ui(enabled, |ui| {
+        ui.add_sized(
+            egui::vec2(width, design::TOUCH_MIN),
+            egui::TextEdit::singleline(typed)
+                .font(text::body())
+                .align(egui::Align2::LEFT_CENTER),
+        )
+    })
+    .inner
+}
+
+fn note(ui: &mut Ui, words: &str) {
+    design::marked(ui, Role::Abnormal, space::S, |ui, ink| {
+        ui.set_width(ui.available_width());
+        ui.label(RichText::new(words).font(text::small()).color(ink));
+    });
+}
+
+fn button(ui: &mut Ui, label: &str, next_step: bool, enabled: bool) -> egui::Response {
+    let role = if next_step {
+        Role::Mandatory
+    } else {
+        Role::Neutral
+    };
+    let (s, stroke) = design::button_look(ui.ctx(), role);
+    let b = Button::new(RichText::new(label).font(text::body()).color(s.text))
+        .fill(s.fill)
+        .stroke(stroke)
+        .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
+    ui.add_enabled(enabled, b)
+}
+
+fn choice(ui: &mut Ui, label: &str, picked: bool, width: f32) -> egui::Response {
+    let s = if picked {
+        design::selected(ui.ctx())
+    } else {
+        design::unselected(ui.ctx())
+    };
+    ui.add(
+        Button::new(RichText::new(label).color(s.text))
+            .fill(s.fill)
+            .min_size(egui::vec2(width, design::TOUCH_MIN)),
+    )
+}
+
+fn card(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
+    Frame::new()
+        .fill(design::palette(ui.ctx()).surface)
+        .stroke(egui::Stroke::new(1.0, design::palette(ui.ctx()).line))
+        .inner_margin(space::M)
+        .corner_radius(6.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = space::S;
+            ui.label(
+                RichText::new(title)
+                    .font(text::small())
+                    .color(design::palette(ui.ctx()).ink_muted),
+            );
+            body(ui);
+        });
+}
+
+/// One tool of the list: number, name, values and the direction its tip points.
+fn tool_row(ui: &mut Ui, t: &ToolEntry, picked: bool, in_place: bool) -> egui::Response {
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW), Sense::click());
+    r.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::Role::Button,
+            true,
+            picked,
+            format!("T{} {}", t.number, t.comment),
+        )
+    });
+    let p = design::palette(ui.ctx());
+    let s = if picked {
+        design::selected(ui.ctx())
+    } else {
+        design::unselected(ui.ctx())
+    };
+    let quiet = if picked { s.text } else { p.ink_muted };
+    let painter = ui.painter_at(rect);
+    painter.rect(
+        rect,
+        4.0,
+        s.fill,
+        egui::Stroke::new(1.0, p.line),
+        egui::StrokeKind::Inside,
+    );
+    let line = |words: String, font: egui::FontId, color: egui::Color32, width: f32| {
+        let mut job = egui::text::LayoutJob::simple_singleline(words, font, color);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+        painter.layout_job(job)
+    };
+    let icon = egui::Rect::from_center_size(
+        egui::pos2(rect.right() - space::S - 16.0, rect.center().y),
+        Vec2::splat(32.0),
+    );
+    draw_tip(&painter, icon, t.orientation.unwrap_or(0), quiet);
+    let left = rect.left() + design::STRIPE + space::S;
+    let number = line(format!("T{}", t.number), text::body(), s.text, 44.0);
+    painter.galley(
+        egui::pos2(left, rect.center().y - number.size().y / 2.0),
+        number,
+        s.text,
+    );
+    let x = left + 44.0;
+    let width = icon.left() - space::S - x;
+    let name = line(t.comment.clone(), text::small(), s.text, width);
+    let values = format!(
+        "{}r {}  X {}  Z {}",
+        if in_place { "In place  " } else { "" },
+        show(t.nose_radius),
+        show(t.x_offset),
+        show(t.z_offset)
+    );
+    let values = line(values, text::small(), quiet, width);
+    let top = rect.center().y - (name.size().y + values.size().y) / 2.0;
+    let second = top + name.size().y;
+    painter.galley(egui::pos2(x, top), name, s.text);
+    painter.galley(egui::pos2(x, second), values, quiet);
+    if in_place {
+        // the tool in use, told by the same stripe as the machine's state (IEC 60073
+        // green, normal) and by the words
+        let stripe = egui::Rect::from_min_max(
+            rect.min,
+            egui::pos2(rect.left() + design::STRIPE, rect.bottom()),
+        );
+        painter.rect_filled(stripe, 2.0, Role::Normal.swatch(ui.ctx()).fill);
+    }
+    r
+}
+
+fn tip_button(ui: &mut Ui, orientation: u8, picked: bool, enabled: bool) -> egui::Response {
+    let s = if picked {
+        design::selected(ui.ctx())
+    } else {
+        design::unselected(ui.ctx())
+    };
+    let b = Button::new("")
+        .fill(s.fill)
+        .min_size(Vec2::splat(design::TOUCH_MIN));
+    let r = ui.add_enabled(enabled, b);
+    r.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, enabled, picked, tip_words(orientation))
+    });
+    draw_tip(
+        ui.painter(),
+        egui::Rect::from_center_size(r.rect.center(), Vec2::splat(32.0)),
+        orientation,
+        s.text,
+    );
+    r
+}
+
+/// A tool nose with its body, X+ up and Z+ to the right, as the jog buttons lie.
+fn draw_tip(painter: &egui::Painter, rect: egui::Rect, orientation: u8, color: egui::Color32) {
+    let stroke = egui::Stroke::new(2.0, color);
+    let c = rect.center();
+    let size = rect.width() / 2.0;
+    let Some((z, x)) = tip(orientation) else {
+        painter.circle_stroke(c, size * 0.4, stroke);
+        if orientation == 9 {
+            painter.circle_filled(c, 2.0, color);
+        } else {
+            // a drill: on the axis, seen from the front
+            let d = egui::vec2(size * 0.4, 0.0);
+            painter.line_segment([c - d, c + d], stroke);
+        }
+        return;
+    };
+    let to = egui::vec2(f32::from(z), -f32::from(x)).normalized();
+    let side = to.rot90();
+    let nose = c + to * size * 0.8;
+    let back = c - to * size * 0.6;
+    let wide = side * size * 0.6;
+    painter.add(egui::Shape::closed_line(
+        vec![nose, back + wide, back - wide],
+        stroke,
+    ));
+    painter.circle_filled(nose, 3.0, color);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Reference: LinuxCNC documentation, "Lathe User Information", figure "Lathe Tool
+    // Orientations", read by eye: angle of the tool's centre line for each position, seen
+    // with X+ down and turning from Z+ towards X+ (position 2 is at 45°, 1 at 135°). The tip
+    // points the opposite way.
+    #[test]
+    fn tips_point_as_in_linuxcncs_figure() {
+        for (orientation, degrees) in [
+            (1, 135.0_f64),
+            (2, 45.0),
+            (3, 315.0),
+            (4, 225.0),
+            (5, 180.0),
+            (6, 90.0),
+            (7, 0.0),
+            (8, 270.0),
+        ] {
+            let (x, z) = degrees.to_radians().sin_cos();
+            let sign = |v: f64| if v.abs() < 1e-9 { 0 } else { v.signum() as i8 };
+            assert_eq!(
+                tip(orientation),
+                Some((-sign(z), -sign(x))),
+                "{orientation}"
+            );
+        }
+        assert_eq!(tip(9), None);
+        assert_eq!(tip(0), None);
+    }
+
+    // Reference: ISO 841 directions as the jog buttons show them (X+ up, Z+ to the right).
+    #[test]
+    fn the_grid_lies_as_the_axes_do() {
+        for (row, line) in TIP_GRID.iter().enumerate() {
+            for (col, o) in line.iter().enumerate() {
+                let place = (col as i8 - 1, 1 - row as i8);
+                assert_eq!(tip(*o).unwrap_or((0, 0)), place, "{o}");
+            }
+        }
+    }
+
+    // No outside reference: what is typed. Regression test.
+    #[test]
+    fn typed_values_keep_the_decimals_that_were_not_touched() {
+        let entry = ToolEntry {
+            number: 3,
+            pocket: Some(3),
+            x_offset: 1.234_567,
+            z_offset: -2.0,
+            nose_radius: 0.4,
+            orientation: Some(2),
+            comment: String::new(),
+        };
+        let mut d = Draft::new(&entry);
+        assert!(!d.changed());
+        d.z = "-2,5".into();
+        assert!(d.changed());
+        assert_eq!(
+            d.values().map(|v| (v.x_offset, v.z_offset)),
+            Ok((1.234_567, -2.5))
+        );
+        // a touch-off meanwhile: the new X comes in, the typed Z stays
+        let touched = ToolEntry {
+            x_offset: 7.0,
+            ..entry
+        };
+        d.follow(&touched);
+        assert_eq!(
+            d.values().map(|v| (v.x_offset, v.z_offset)),
+            Ok((7.0, -2.5))
+        );
+        d.radius = "-1".into();
+        assert!(d.values().is_err());
+        d.radius = "x".into();
+        assert!(d.values().is_err());
+        assert_eq!(show(-0.0001), "0.000");
+    }
+}

@@ -9,6 +9,7 @@ pub mod log;
 pub mod machine;
 pub mod program;
 pub mod scan;
+pub mod tools;
 mod twin;
 
 use intuigui_controller::Controller;

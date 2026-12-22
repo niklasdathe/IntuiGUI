@@ -1,0 +1,1146 @@
+[
+  {
+    "step": "move to the part",
+    "tool": null,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": 0.0,
+        "z_offset": 0.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 0.0,
+        "z_offset": 0.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "tool 1 in place",
+    "tool": 1,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": 0.0,
+        "z_offset": 0.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 0.0,
+        "z_offset": 0.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "tool 1 touches a diameter",
+    "tool": 1,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        12.5
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": 0.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 0.0,
+        "z_offset": 0.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "tool 1 touches the face",
+    "tool": 1,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        12.5
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 0.0,
+        "z_offset": 0.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "write tool 2",
+    "tool": 1,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        12.5
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 1.25,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "tool 2 in place",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        8.75
+      ],
+      [
+        "Z",
+        -1.5
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 1.25,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "write the tool in place",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        8.5
+      ],
+      [
+        "Z",
+        -1.5
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 1.5,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "second zero point",
+    "tool": 2,
+    "work_offset_number": 2,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        8.5
+      ],
+      [
+        "Z",
+        -1.5
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 1.5,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "zero on the face",
+    "tool": 2,
+    "work_offset_number": 2,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        -3.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        8.5
+      ],
+      [
+        "Z",
+        1.5
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 1.5,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "zero across",
+    "tool": 2,
+    "work_offset_number": 2,
+    "work_offset": [
+      [
+        "X",
+        -1.5
+      ],
+      [
+        "Z",
+        -3.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        1.5
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 1.5,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "move with both offsets",
+    "tool": 2,
+    "work_offset_number": 2,
+    "work_offset": [
+      [
+        "X",
+        -1.5
+      ],
+      [
+        "Z",
+        -3.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -4.5
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        2.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 1.5,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "first zero point again",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -4.5
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        13.5
+      ],
+      [
+        "Z",
+        -1.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 1.5,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "radius mode",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -4.5
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        13.5
+      ],
+      [
+        "Z",
+        -1.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 1.5,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "touch in radius mode",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -4.5
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        11.0
+      ],
+      [
+        "Z",
+        -1.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 4.0,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "inch mode",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -4.5
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        11.0
+      ],
+      [
+        "Z",
+        -1.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 4.0,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "touch in inch mode",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -4.5
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        12.7
+      ],
+      [
+        "Z",
+        -1.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 2.3,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "zero in inch mode",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        -3.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -4.5
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        12.7
+      ],
+      [
+        "Z",
+        2.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 2.3,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "millimetres again",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        -3.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -4.5
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        12.7
+      ],
+      [
+        "Z",
+        2.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 2.3,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "offsets off",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        -3.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -4.5
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -1.5
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 2.3,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "zero with the offsets off",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        -1.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -4.5
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        12.7
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 2.3,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "a tool the table lacks",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        -1.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -4.5
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        12.7
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 2.3,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": true
+  },
+  {
+    "step": "no tool",
+    "tool": null,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        -1.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -4.5
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        15.0
+      ],
+      [
+        "Z",
+        -3.5
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 2.3,
+        "z_offset": -3.5,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  }
+]
