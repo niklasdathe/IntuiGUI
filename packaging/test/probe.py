@@ -5,6 +5,7 @@ def run(display, lines):
     open(ini, "w").write(f"[DISPLAY]\nDISPLAY = {display}\n" + text)
     p = subprocess.Popen(launch + [ini], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     s = None
+    t0 = time.time()
     for _ in range(80):
         try: s = socket.create_connection(("127.0.0.1", 5007)); break
         except OSError: time.sleep(.25)
@@ -12,7 +13,7 @@ def run(display, lines):
     for l in (lines if s else []):
         try:
             if l is None: s.close(); s = socket.create_connection(("127.0.0.1", 5007)); continue
-            s.sendall((l + "\r\n").encode()); s.settimeout(.35); got = b""
+            s.sendall((l + "\r\n").encode()); s.settimeout(1.2 if l.startswith("hello") else .35); got = b""
             try:
                 while True:
                     d = s.recv(4096)
@@ -21,12 +22,13 @@ def run(display, lines):
             except socket.timeout: pass
             print(f"{l!r} -> {got!r}", flush=True)
         except OSError as e: print(l, e); s = socket.create_connection(("127.0.0.1", 5007))
-    for n in ("linuxcncrsh",): subprocess.run(["pkill", "-x", n])
-    for _ in range(40):
-        if subprocess.run(["pgrep", "-x", "linuxcncsvr"], stdout=subprocess.DEVNULL).returncode: break
-        time.sleep(.25)
-    try: os.killpg(p.pid, signal.SIGKILL)
-    except OSError: pass
+    subprocess.run(["pkill", "-x", "linuxcncrsh"])
+    try: p.wait(12)
+    except subprocess.TimeoutExpired:
+        print("(did not end by itself)")
+        os.killpg(p.pid, signal.SIGKILL)
+    for n in ("linuxcncsvr", "milltask", "io", "halui", "rtapi_app", "linuxcncrsh"): subprocess.run(["pkill", "-9", "-x", n])
+    subprocess.run("halrun -U; rm -f /tmp/linuxcnc.lock", shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1)
 if os.environ.get("PW", "1") == "1":
     for n in (4, 8, 12, 15, 16, 20):
