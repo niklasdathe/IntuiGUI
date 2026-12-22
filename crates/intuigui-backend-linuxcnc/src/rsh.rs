@@ -20,6 +20,8 @@ pub enum RshError {
     Nak(String),
     /// A reply that does not have the documented or observed form.
     Unexpected(String),
+    /// LinuxCNC is older than 2.10.
+    TooOld,
 }
 
 impl core::fmt::Display for RshError {
@@ -28,6 +30,10 @@ impl core::fmt::Display for RshError {
             RshError::Io(e) => write!(f, "linuxcncrsh connection: {e}"),
             RshError::Nak(e) => write!(f, "{e}"),
             RshError::Unexpected(e) => write!(f, "unexpected linuxcncrsh reply: {e}"),
+            RshError::TooOld => write!(
+                f,
+                "this LinuxCNC is older than 2.10; IntuiGUI needs version 2.10"
+            ),
         }
     }
 }
@@ -130,7 +136,19 @@ impl Rsh {
         // Echo is on by default; the echo of `set echo off` itself still arrives.
         rsh.send("set echo off")?;
         let _echo = rsh.read_line()?;
-        rsh.set("verbose on")?;
+        rsh.send("set verbose on")?;
+        let mut answer = String::new();
+        rsh.reader
+            .read_line(&mut answer)
+            .map_err(|e| RshError::Io(e.to_string()))?;
+        // LinuxCNC 2.9 ends this line with `\n\r` (observed). It must not be asked further:
+        // its `linuxcncrsh` crashes at `get spindle_override`, which ends LinuxCNC.
+        if answer.ends_with('\n') && !answer.ends_with("\r\n") {
+            return Err(RshError::TooOld);
+        }
+        if !parse::is_ack(answer.trim_end()) {
+            return Err(RshError::Unexpected(answer.trim_end().to_string()));
+        }
         if let Some(pw) = &config.enable_password {
             rsh.set(&format!("enable {pw}"))?;
             rsh.set("wait_mode received")?;
@@ -221,5 +239,49 @@ impl Rsh {
     /// control, and LinuxCNC exits only if `linuxcncrsh` is its `DISPLAY`).
     pub fn shutdown(mut self) -> Result<(), RshError> {
         self.send("shutdown")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Reference: the answers of Debian 12's LinuxCNC 2.9.0~pre1 and of LinuxCNC 2.10 (commit
+    // f6d2c4e), recorded in docs/bridge/linuxcnc-observed.md.
+    #[test]
+    fn linuxcnc_2_9_is_refused_before_anything_else_is_asked() {
+        let session = |verbose: &'static str| {
+            let server =
+                std::net::TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
+            let address = server
+                .local_addr()
+                .map(|a| a.to_string())
+                .unwrap_or_default();
+            let asked = std::thread::spawn(move || {
+                let (mut s, _) = server.accept().unwrap_or_else(|e| panic!("{e}"));
+                let mut asked = Vec::new();
+                let lines = BufReader::new(s.try_clone().unwrap_or_else(|e| panic!("{e}"))).lines();
+                for line in lines.map_while(Result::ok) {
+                    let answer = match line.trim_end() {
+                        "set echo off" => "set echo off\r\n",
+                        "set verbose on" => verbose,
+                        l if l.starts_with("hello") => "HELLO ACK EMCNETSVR 1.1\r\n",
+                        l if l.starts_with("set enable") => "SET ENABLE ACK\r\n",
+                        _ => "SET WAIT_MODE ACK\r\n",
+                    };
+                    let _ = s.write_all(answer.as_bytes());
+                    asked.push(line);
+                }
+                asked
+            });
+            let result = Rsh::connect(&RshConfig {
+                address,
+                ..RshConfig::default()
+            })
+            .map(drop);
+            (result, asked.join().unwrap_or_default().len())
+        };
+        assert_eq!(session("SET VERBOSE ACK\n\r"), (Err(RshError::TooOld), 3));
+        assert_eq!(session("SET VERBOSE ACK\r\n"), (Ok(()), 5));
     }
 }

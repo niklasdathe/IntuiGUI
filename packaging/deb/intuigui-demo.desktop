@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=IntuiGUI demo
+Comment=Try the lathe screens on a stand-in machine, without LinuxCNC
+Exec=intuigui
+Terminal=false
+Categories=Education;Engineering;

@@ -1,6 +1,6 @@
 [package]
 name = "intuigui-app"
-description = "IntuiGUI's front end: own screens and widgets on egui (roadmap decision D4)"
+description = "Operator screen for lathes controlled by LinuxCNC"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -46,3 +46,37 @@ egui_kittest.workspace = true
 image.workspace = true
 serde_json.workspace = true
 intuicam-project.workspace = true
+
+# The Debian package: packaging/build-deb.sh. Paths are relative to this file.
+[package.metadata.deb]
+name = "intuigui"
+maintainer = "Niklas Dathe <94556032+niklasdathe@users.noreply.github.com>"
+copyright = "2026 Niklas Dathe, all rights reserved"
+license-file = ["../../LICENSE", "0"]
+section = "misc"
+priority = "optional"
+extended-description = """
+Machine, program and messages pages for a lathe that LinuxCNC controls. \
+Run "intuigui --setup lathe.ini" to prepare a machine's LinuxCNC configuration. \
+The package also loads a firewall rule at every start, so that other computers \
+on the network cannot reach LinuxCNC's control ports."""
+# $auto finds the C library; the others are loaded while running (winit, wgpu), so no tool
+# finds them. LinuxCNC only suggested: many machines run one they built themselves.
+depends = "$auto, nftables, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0, libegl1, libvulkan1, mesa-vulkan-drivers"
+suggests = "linuxcnc-uspace"
+# Where cargo-deb puts the systemd parts of the scripts together; there are none of our own.
+maintainer-scripts = "../../packaging/deb"
+assets = [
+    ["target/release/intuigui", "usr/bin/", "755"],
+    ["../../packaging/firewall/intuigui.nft", "usr/share/intuigui/", "644"],
+    ["../../packaging/deb/nftables-intuigui.conf", "usr/lib/systemd/system/nftables.service.d/intuigui.conf", "644"],
+    ["../../packaging/deb/intuigui-demo.desktop", "usr/share/applications/", "644"],
+    ["../../THIRD_PARTY_NOTICES.md", "usr/share/doc/intuigui/", "644"],
+    ["../../target/package/THIRD_PARTY_LICENSES.html", "usr/share/doc/intuigui/", "644"],
+]
+
+[package.metadata.deb.systemd-units]
+unit-name = "intuigui-firewall"
+unit-scripts = "../../packaging/deb"
+enable = true
+start = true
