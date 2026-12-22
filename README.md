@@ -85,6 +85,11 @@ linuxcnc ~/linuxcnc/configs/my-lathe/my-lathe.ini   # opens IntuiGUI
   with a message (its command interface crashes at one of the status queries, issue #85).
 - `sudo apt remove intuigui` takes the firewall rule away again.
 
+![IntuiGUI on a clean Debian 12 machine, opened by LinuxCNC](docs/images/issues/78/installed-debian12.png)
+
+*The installed package on a clean Debian 12 machine after a restart: LinuxCNC 2.10 on the
+virtual ModuLathe v2 opened it, and the ports are closed, so there is no warning (64 colours).*
+
 CI installs the package on a clean Debian 12 machine and checks from a second computer that
 the ports stay closed through restarts, an update and restarts of Debian's own firewall. A
 Raspberry Pi has not been tried yet.
