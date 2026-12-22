@@ -153,3 +153,6 @@ Measured on the ModuLathe v2 with MDI blocks and a bare `linuxcncrsh` session:
 - The tool table file read in the documented format ("Tool Table Format") equals
   `linuxcnc.stat.tool_table` on the ModuLathe v2, before and after `G10 L1 P2 R0.3 X1.5` in MDI:
   LinuxCNC writes the file back at once (`tests/tool_table.rs`).
+- When it writes the file LinuxCNC leaves out words that are zero, `Q0` and `D0` included, and
+  `stat.tool_table` still gives orientation 0 for those tools (the sim's drills T10–T16). The
+  backend reads a missing `Q` as 0.

@@ -170,7 +170,9 @@ pub fn tool_table(text: &str) -> Vec<intuigui_protocol::ToolEntry> {
             x_offset: 0.0,
             z_offset: 0.0,
             nose_radius: 0.0,
-            orientation: None,
+            // LinuxCNC leaves out `Q0` when it writes the file and reads a line without Q as 0
+            // (observed against `linuxcnc.stat.tool_table`, `tests/tool_table.rs`).
+            orientation: Some(0),
             comment: comment.to_string(),
         };
         for w in words.split_whitespace() {
@@ -240,7 +242,7 @@ mod tests {
 
     // Reference: LinuxCNC documentation, "Tool Compensation", "Tool Table Format" (the
     // table, the rules for comment lines, duplicate numbers and lines without T), and the
-    // sim's own tool.tbl line for T1 (`configs/modulathe_v2/tool.tbl`).
+    // sim's own tool.tbl line for T1 (`configs/modulathe_v2/tool.tbl` at f45808c).
     #[test]
     fn tool_table_as_documented() {
         let text = "; a comment line\n\
@@ -260,7 +262,7 @@ mod tests {
         assert_eq!(t[1].pocket, Some(5));
         assert_eq!(t[1].orientation, Some(0));
         assert_eq!(t[1].comment, "rem");
-        assert_eq!((t[2].pocket, t[2].orientation), (None, None));
+        assert_eq!((t[2].pocket, t[2].orientation), (None, Some(0)));
     }
 
     #[test]

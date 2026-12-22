@@ -188,12 +188,28 @@ fn an_intuicam_project_is_checked_like_a_job() {
 }
 
 // Reference: the collar job's tools (T1 r 0.4, T2 r 0.4, T7 r 0.1, all orientation 2;
-// written by IntuiCAM) against the sim's ModuLathe v2 table, where T2 is a 0.2 mm
-// finisher and there is no T7. The start is blocked and both are named; once the
-// controller holds the job's tools, the program may run.
+// written by IntuiCAM) against the sim's ModuLathe v2 table, the same Paulimot set
+// (`tool.tbl` at 284356f, issue #69): nothing differs and the program may run.
+#[test]
+fn the_sims_own_tool_table_holds_the_jobs_tools() {
+    let mut h = page_with(jobs(), MockConfig::modulathe_v2().tools);
+    press(&mut h, "collar.ngc");
+    sleep(Duration::from_millis(1100));
+    h.step();
+    h.step();
+    assert!(enabled(&h, "Run program"));
+}
+
+// Reference: the same job and table, with a 0.2 mm insert in T2 and T7 taken out (as in
+// the sim's table up to f45808c). The start is blocked and both are named.
 #[test]
 fn tools_not_in_the_machines_table_block_the_start() {
-    let mut h = page_with(jobs(), MockConfig::modulathe_v2().tools);
+    let mut tools = MockConfig::modulathe_v2().tools;
+    tools.retain(|t| t.number != 7);
+    for t in tools.iter_mut().filter(|t| t.number == 2) {
+        t.nose_radius = 0.2;
+    }
+    let mut h = page_with(jobs(), tools);
     press(&mut h, "collar.ngc");
     sleep(Duration::from_millis(1100));
     h.step();
