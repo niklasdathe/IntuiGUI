@@ -101,3 +101,76 @@ fn every_jog_button_is_reachable_at_720p() {
         .1;
     assert!((x0 - x1 - 1.0).abs() < 1e-9, "X- moved {}", x1 - x0);
 }
+
+// Reference: ISO 6983-1 word address format for the block the machine receives, and the
+// controller's own status after it (S1200 M3 turns the spindle forward at 1200 rpm,
+// LinuxCNC's documented S and M3). Nothing is typed on a keyboard (issue #92).
+#[test]
+fn spindle_speed_and_commands_work_without_a_keyboard() {
+    let mut h = harness(1280.0, 720.0);
+    h.step();
+    for b in ["Reset emergency stop", "Switch on", "Home all axes"] {
+        press(&mut h, b);
+    }
+    sleep(Duration::from_millis(500));
+    h.step();
+    h.step();
+    let shot = |h: &mut Harness<'static, IntuiGui>, name: &str| {
+        if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/images/issues/92");
+            let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
+            img.save(dir.join(name))
+                .unwrap_or_else(|e| panic!("save: {e}"));
+        }
+    };
+    // a turning spindle can be stopped while a pad is open
+    let clear_of_stop = |h: &Harness<'static, IntuiGui>, first: &str| {
+        let pad = h
+            .get_by_label(first)
+            .rect()
+            .union(h.get_by_label("Done").rect());
+        let stop = h.get_by_label("Stop").rect();
+        assert!(
+            !pad.expand(design::space::M).intersects(stop),
+            "Stop is covered"
+        );
+        assert!(pad.top() >= 0.0 && pad.bottom() <= 720.0, "{pad:?}");
+    };
+    scroll_to(&mut h, "Stop");
+    press(&mut h, "Speed");
+    for k in ["1", "2", "0", "0"] {
+        key(&mut h, k);
+    }
+    clear_of_stop(&h, "Key 7");
+    shot(&mut h, "speed.png");
+    press(&mut h, "Done");
+    press(&mut h, "Forward");
+    assert_eq!(h.state().machine.history().len(), 0);
+    h.step();
+    let s = h.state().machine.status().cloned();
+    let spindle = s.and_then(|s| s.spindles.first().cloned());
+    assert_eq!(spindle.and_then(|s| s.commanded_rpm), Some(1200.0));
+
+    press(&mut h, "Command");
+    for k in ["G", "0", "X", "2", "0", "Z", "2"] {
+        key(&mut h, k);
+    }
+    clear_of_stop(&h, "Key G");
+    // nor does it cover where the tool is
+    let z = h.get_by_label("Z").rect();
+    assert!(h.get_by_label("Command:").rect().top() > z.bottom());
+    shot(&mut h, "command.png");
+    press(&mut h, "Done");
+    press(&mut h, "Run command");
+    assert_eq!(h.state().machine.history(), ["G0 X20 Z2"]);
+}
+
+/// Presses a key of the pad: a single character, or a key with a name.
+fn key(h: &mut Harness<'static, IntuiGui>, k: &str) {
+    let name = if k.len() == 1 {
+        format!("Key {k}")
+    } else {
+        k.to_string()
+    };
+    press(h, &name);
+}

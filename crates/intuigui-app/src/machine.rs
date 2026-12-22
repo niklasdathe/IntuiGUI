@@ -14,6 +14,7 @@ use intuigui_protocol::{
 
 use crate::design::{self, Role, space, text};
 use crate::log::Kind;
+use crate::pad::{self, Keys, Side};
 
 /// How the machine is, in the operator's words.
 #[derive(Debug, Clone, PartialEq)]
@@ -657,11 +658,9 @@ impl MachinePage {
         card(ui, &title, |ui| {
             ui.horizontal(|ui| {
                 let l = ui.label(RichText::new("Speed").color(design::palette(ui.ctx()).ink_muted));
-                ui.add_sized(
-                    egui::vec2(100.0, design::TOUCH_MIN),
-                    egui::TextEdit::singleline(&mut self.rpm).font(text::body()),
-                )
-                .labelled_by(l.id);
+                // over the typed commands, clear of Stop
+                pad::field(ui, "Speed", &mut self.rpm, 100.0, Keys::Number, Side::Right)
+                    .labelled_by(l.id);
                 ui.label("rpm");
             });
             let enabled = allow.commands.is_ok();
@@ -712,12 +711,11 @@ impl MachinePage {
         card(ui, &title, |ui| {
             let enabled = allow.commands.is_ok();
             let title_id = ui.label("Command").id;
-            let edit = egui::TextEdit::singleline(&mut self.command)
-                .font(text::body())
-                .hint_text("e.g. G0 X20 Z2");
             let r = ui
                 .add_enabled(enabled, |ui: &mut Ui| {
-                    ui.add_sized(egui::vec2(ui.available_width(), design::TOUCH_MIN), edit)
+                    let width = ui.available_width();
+                    let keys = Keys::Command;
+                    pad::field(ui, "Command", &mut self.command, width, keys, Side::Left)
                 })
                 .labelled_by(title_id);
             let entered = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
