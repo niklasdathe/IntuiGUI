@@ -45,11 +45,11 @@ fn page() -> H {
     h.step();
     press(&mut h, "Program");
     press(&mut h, "collar_shaft.json");
-    // the mock homes within a few status reads
-    for _ in 0..50 {
-        if h.query_by_label("Home the machine first.").is_none() {
-            break;
-        }
+    // the mock takes real time to home
+    let t0 = std::time::Instant::now();
+    while h.query_by_label("Say how the part is held.").is_none() {
+        assert!(t0.elapsed().as_secs() < 10, "homing timed out");
+        std::thread::sleep(std::time::Duration::from_millis(20));
         h.step();
     }
     h
