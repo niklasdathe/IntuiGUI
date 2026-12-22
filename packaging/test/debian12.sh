@@ -24,7 +24,14 @@ cleanup() {
 trap cleanup EXIT
 
 step() { printf '\n== %s\n' "$*"; }
-fail() { echo "FAILED: $*" >&2; on 'sudo journalctl -b --no-pager | tail -80' >&2 || true; exit 1; }
+fail() {
+  echo "FAILED: $*" >&2
+  on 'systemctl status --no-pager -l lathe intuigui-firewall nftables
+      sudo journalctl -b --no-pager -o cat -u lathe -u intuigui-firewall -u nftables | tail -60
+      tail -n 40 ~/linuxcnc_debug.txt ~/linuxcnc_print.txt; ps axo user,args | grep -i [l]inuxcnc
+      sudo nft list ruleset; ss -ltn' >&2 || true
+  exit 1
+}
 on() { ssh -i "$work/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
   -o LogLevel=ERROR -o ConnectTimeout=3 -o ServerAliveInterval=5 "lathe@$lathe" "$@"; }
 to() { scp -q -r -i "$work/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
