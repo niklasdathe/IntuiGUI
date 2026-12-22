@@ -10,11 +10,8 @@ RequiresMountsFor=/usr/share/intuigui
 Wants=network-pre.target
 Before=network-pre.target shutdown.target
 Conflicts=shutdown.target
-# Debian's own firewall service empties every table when it starts, reloads or restarts:
-# load the rule again after it.
+# Debian's own firewall service empties every table; nftables-intuigui.conf covers later.
 After=nftables.service
-PartOf=nftables.service
-ReloadPropagatedFrom=nftables.service
 
 [Service]
 Type=oneshot
