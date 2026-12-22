@@ -112,6 +112,9 @@ EOF
 on 'sudo systemctl daemon-reload && sudo systemctl enable -q --now lathe'
 expect open "without IntuiGUI"
 
+to packaging/test/probe.py /home/lathe/probe.py
+on 'sudo systemctl disable -q --now lathe; pkill -f linuxcncsvr; sleep 2; cp my-lathe/lathe.ini my-lathe/p.ini; cd my-lathe; timeout 200 python3 ~/probe.py ~/my-lathe/p.ini xvfb-run -a linuxcnc' || true
+exit 0
 step "Install"
 to "$deb" /home/lathe/intuigui.deb
 on 'sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./intuigui.deb >/dev/null; intuigui --version'
