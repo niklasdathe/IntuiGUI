@@ -17,6 +17,8 @@ pub mod hal;
 pub mod parse;
 pub mod queue;
 pub mod rsh;
+#[cfg(unix)]
+pub mod setup;
 
 use std::path::PathBuf;
 

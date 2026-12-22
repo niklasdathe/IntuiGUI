@@ -1,0 +1,108 @@
+name: Package
+
+# The Debian packages (roadmap 7.2): built on Debian 12 for amd64 and arm64 (Raspberry Pi),
+# the amd64 one installed and restarted on a clean Debian 12 machine. A tag v* publishes
+# them as a GitHub release.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "crates/**/src/**"
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - about.toml
+      - .github/workflows/package.yml
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    name: build ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    container: debian:12
+    steps:
+      - name: Build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl git
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: package-${{ matrix.arch }}
+      - name: Packaging tools
+        run: |
+          cargo install --locked cargo-deb@3.8.0
+          cargo install --locked cargo-about --features cli
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$PWD"
+          packaging/build-deb.sh
+      - name: Contents, and a first install on Debian 12
+        run: |
+          dpkg-deb --info dist/*.deb
+          dpkg-deb --contents dist/*.deb
+          apt-get install -y --no-install-recommends ./dist/*.deb
+          intuigui --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intuigui-${{ matrix.arch }}
+          path: dist/*.deb
+          if-no-files-found: error
+
+  debian12:
+    name: clean Debian 12 machine
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LATHE_SIM_COMMIT: 284356f1cf0873e73fb8186e641d36c0762da1db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: niklasdathe/linuxcnc-lathe-sim
+          ref: ${{ env.LATHE_SIM_COMMIT }}
+          path: lathe-sim
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: intuigui-amd64
+          path: dist
+      - name: Virtual machine
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils genisoimage
+      - name: Install, restart, update, remove
+        run: packaging/test/debian12.sh dist/*.deb lathe-sim debian12
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: debian12
+          path: debian12
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: debian12
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: intuigui-*
+          merge-multiple: true
+      - name: Publish the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum *.deb > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" *.deb SHA256SUMS --verify-tag --title "IntuiGUI $GITHUB_REF_NAME"

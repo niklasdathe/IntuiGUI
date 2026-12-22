@@ -4,6 +4,8 @@
 //! connects to a running LinuxCNC through `linuxcncrsh` on 127.0.0.1:5007 and `halcmd`.
 //! `--ini FILE` reads the port and passwords from the `linuxcncrsh` line of LinuxCNC's INI
 //! file (default: port 5007 and LinuxCNC's published passwords).
+//! `intuigui --setup FILE` prepares that INI file: own passwords, and LinuxCNC opens
+//! IntuiGUI when it starts. `--version` prints the version.
 //! `--programs DIR` lists the programs of `DIR` on the program page (default: the
 //! current folder).
 //!
@@ -50,14 +52,67 @@ fn controller() -> Result<Box<dyn Controller>, String> {
                 .and_then(|t| intuigui_backend_linuxcnc::rsh::RshConfig::from_ini(&t))
                 .map_err(|e| format!("{ini}: {e}"))?;
         }
-        let c = intuigui_backend_linuxcnc::LinuxCnc::connect(&config)
-            .map_err(|e| format!("cannot connect to LinuxCNC: {e}"))?;
+        let c = connect(&config).map_err(|e| format!("cannot connect to LinuxCNC: {e}"))?;
         Ok(Box::new(c))
     } else {
         Ok(Box::new(intuigui_backend_mock::MockLathe::new(
             intuigui_backend_mock::MockConfig::modulathe_v2(),
         )))
     }
+}
+
+/// Connects as soon as LinuxCNC is up: LinuxCNC starts applications (`[APPLICATIONS]`)
+/// before `linuxcncrsh`, so the first attempts find nobody listening.
+#[cfg(not(target_arch = "wasm32"))]
+fn connect(
+    config: &intuigui_backend_linuxcnc::LinuxCncConfig,
+) -> Result<intuigui_backend_linuxcnc::LinuxCnc, String> {
+    const LONGEST_START: Duration = Duration::from_secs(60);
+    let start = std::time::Instant::now();
+    while std::net::TcpStream::connect(&config.rsh.address).is_err() {
+        if start.elapsed() > LONGEST_START {
+            return Err(format!("nothing answers at {}", config.rsh.address));
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    intuigui_backend_linuxcnc::LinuxCnc::connect(config).map_err(|e| e.to_string())
+}
+
+/// `--version` and `--setup FILE`, which need no window; `None` when neither is given.
+#[cfg(not(target_arch = "wasm32"))]
+fn without_window() -> Option<Result<(), String>> {
+    if std::env::args().any(|a| a == "--version") {
+        // The package's version, set by packaging/build-deb.sh.
+        println!(
+            "intuigui {}",
+            option_env!("INTUIGUI_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
+        );
+        return Some(Ok(()));
+    }
+    if !std::env::args().any(|a| a == "--setup") {
+        return None;
+    }
+    let Some(ini) = option("--setup") else {
+        return Some(Err("usage: intuigui --setup FILE.ini".into()));
+    };
+    Some(prepare(std::path::Path::new(&ini)).map(|()| {
+        println!(
+            "{ini} is ready: LinuxCNC now has its own passwords on this machine and opens \
+                 IntuiGUI when it starts. Only the file's owner can read it.\n\
+                 Start it with: linuxcnc \"{ini}\""
+        );
+    }))
+}
+
+#[cfg(all(not(target_arch = "wasm32"), unix))]
+fn prepare(ini: &std::path::Path) -> Result<(), String> {
+    intuigui_backend_linuxcnc::setup::prepare(ini)
+}
+
+/// LinuxCNC runs on Linux only.
+#[cfg(all(not(target_arch = "wasm32"), not(unix)))]
+fn prepare(_ini: &std::path::Path) -> Result<(), String> {
+    Err("--setup works on the Linux machine that runs LinuxCNC".into())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -71,7 +126,18 @@ fn program_dir() -> std::path::PathBuf {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn main() -> Result<(), String> {
+fn main() -> std::process::ExitCode {
+    match without_window().unwrap_or_else(window) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("intuigui: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn window() -> Result<(), String> {
     let controller = controller()?;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

@@ -1,0 +1,27 @@
+# Loads the firewall rule intuigui.nft at every start, before the network comes up and so
+# before LinuxCNC (issue #78).
+# Reference: systemd.special(7), network-pre.target: firewalls order themselves before it
+# and pull it in. DefaultDependencies=no as systemd.unit(5) asks of early-boot services.
+[Unit]
+Description=Close LinuxCNC's control ports to other computers (IntuiGUI)
+Documentation=https://github.com/niklasdathe/IntuiGUI/issues/78
+DefaultDependencies=no
+RequiresMountsFor=/usr/share/intuigui
+Wants=network-pre.target
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
+# Debian's own firewall service empties every table when it starts, reloads or restarts:
+# load the rule again after it.
+After=nftables.service
+PartOf=nftables.service
+ReloadPropagatedFrom=nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /usr/share/intuigui/intuigui.nft
+ExecReload=/usr/sbin/nft -f /usr/share/intuigui/intuigui.nft
+ExecStop=-/usr/sbin/nft delete table inet intuigui
+
+[Install]
+WantedBy=sysinit.target

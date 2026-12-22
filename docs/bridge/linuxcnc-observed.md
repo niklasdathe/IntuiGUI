@@ -193,6 +193,17 @@ network namespace on a virtual cable, `tests/network.rs`):
 - IntuiGUI looks every 30 s whether the ports answer at the machine's own network addresses
   and warns on the machine page while they do (`src/exposure.rs`).
 
+## Starting IntuiGUI with LinuxCNC (`intuigui --setup`, `tests/setup.rs`)
+
+- Of several `[DISPLAY] DISPLAY` lines the first counts, also ahead of an `#INCLUDE`;
+  LinuxCNC merges sections that appear twice and warns about it on the terminal.
+- `[APPLICATIONS] APP = intuigui --ini "m.ini"` starts the program before `linuxcncrsh`
+  listens, in the INI file's folder, with quoted arguments kept together. A quoted program
+  name is not started, nor is a program found only in a folder whose name has a space.
+- When LinuxCNC ends, applications started this way keep running.
+- `linuxcncrsh`'s passwords are on its command line, which other users of the same computer
+  can read (`ps`).
+
 ## Tool table (issue #59)
 
 - `get inifile` → `INIFILE <absolute path of the staged ini>`; `get ini TOOL_TABLE EMCIO` →
