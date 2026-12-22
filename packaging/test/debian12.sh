@@ -28,7 +28,7 @@ fail() {
   echo "FAILED: $*" >&2
   on 'systemctl status --no-pager -l lathe intuigui-firewall nftables
       sudo journalctl -b --no-pager -o cat -u lathe -u intuigui-firewall -u nftables | tail -60
-      tail -n 40 ~/linuxcnc_debug.txt ~/linuxcnc_print.txt; ps axo user,args | grep -i [l]inuxcnc
+      tail -n 60 /tmp/linuxcnc.debug.* /tmp/linuxcnc.print.* ~/linuxcnc_*.txt 2>/dev/null; ps axo user,args | grep -i [l]inuxcnc
       sudo nft list ruleset; ss -ltn' >&2 || true
   exit 1
 }
