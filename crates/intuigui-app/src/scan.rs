@@ -27,6 +27,19 @@ const FORMAT: &str = "intuiscan-profile";
 /// Width of a number field, px.
 const FIELD: f32 = 96.0;
 
+/// Height of the list of materials, px: it ends inside a row, so it is seen to go on.
+const MENU: f32 = 368.0;
+
+/// Width of the button that ends step 1, px.
+const DONE: f32 = 170.0;
+
+/// Height kept free under the drawing for the step, px: a line of text, a hint and two
+/// rows of controls. A step that needs more takes it from the drawing.
+const STEP: f32 = 134.0;
+
+/// The least the drawing shrinks to, px.
+const DRAWING: f32 = 130.0;
+
 /// Whether the `.json` file at `path` is a scan (its first bytes name IntuiSCAN's format).
 pub fn is_scan(path: &Path) -> bool {
     use std::io::Read as _;
@@ -75,6 +88,11 @@ pub struct OpenScan {
     jaws: String,
     gripped: String,
     held: Option<Clamping>,
+    /// Whether the material was chosen. Until then `settings` holds IntuiCAM's default,
+    /// which is never planned with.
+    material_chosen: bool,
+    /// Height the current step took in the last frame, px.
+    step_height: f32,
     selected: Option<usize>,
     size: String,
     groove: Option<GrooveForm>,
@@ -142,6 +160,8 @@ impl OpenScan {
             jaws: String::new(),
             gripped: String::new(),
             held: None,
+            material_chosen: false,
+            step_height: STEP,
             selected: None,
             size: String::new(),
             groove: None,
@@ -181,10 +201,27 @@ impl OpenScan {
     /// What has to be done next before there is a program to run.
     pub fn next_step(&self) -> &'static str {
         if self.held.is_none() {
-            "Say how the part is held."
+            if self.lengths().is_some() && !self.material_chosen {
+                "Choose the material."
+            } else {
+                "Say how the part is held."
+            }
         } else {
             "Change a surface of the part."
         }
+    }
+
+    /// The two lengths of step 1, once both are usable.
+    fn lengths(&self) -> Option<(f64, f64)> {
+        number(&self.jaws)
+            .zip(number(&self.gripped))
+            .filter(|(j, g)| *j > 0.0 && *g > 0.0)
+    }
+
+    /// The material speeds and feeds are planned for, once it is chosen.
+    pub fn material(&self) -> Option<&str> {
+        self.material_chosen
+            .then_some(self.settings.material.name.as_str())
     }
 
     /// Plans `edits` held as `held` and posts the program. Keeps the state as it was
@@ -282,17 +319,22 @@ impl OpenScan {
         let mut undo = None;
         for (i, e) in self.edits.iter().enumerate() {
             let what = self.describe(e);
-            ui.label(RichText::new(&what).font(text::body()));
-            let b = Button::new(RichText::new("Undo").font(text::body()))
-                .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
-            let r = ui.add_enabled(enabled, b);
-            r.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("Undo {what}"))
+            let row = egui::vec2(ui.available_width(), design::TOUCH_MIN);
+            let right = egui::Layout::right_to_left(egui::Align::Center);
+            ui.allocate_ui_with_layout(row, right, |ui| {
+                let b = Button::new(RichText::new("Undo").font(text::body()))
+                    .min_size(egui::vec2(0.0, design::TOUCH_MIN));
+                let r = ui.add_enabled(enabled, b);
+                r.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("Undo {what}"))
+                });
+                if r.clicked() {
+                    undo = Some(i);
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(RichText::new(&what).font(text::body())).wrap());
+                });
             });
-            if r.clicked() {
-                undo = Some(i);
-            }
-            ui.add_space(space::S);
         }
         let i = undo?;
         let held = self.held?;
@@ -304,11 +346,12 @@ impl OpenScan {
     /// The part above, the next step below. `Some` when the program changed. `enabled` is
     /// false while a program runs.
     pub fn ui(&mut self, ui: &mut Ui, enabled: bool) -> Option<Option<Made>> {
-        let h = (ui.available_height() * 0.52).max(150.0);
+        let step = self.step_height.max(STEP);
+        let h = (ui.available_height() - step - 3.0 * space::S).max(DRAWING);
         self.drawing(ui, h, enabled);
         ui.add_space(space::S);
         let mut out = None;
-        egui::ScrollArea::vertical()
+        let shown = egui::ScrollArea::vertical()
             .id_salt("scan-step")
             .max_height(ui.available_height() - space::S)
             .auto_shrink([false, false])
@@ -323,6 +366,11 @@ impl OpenScan {
                     self.change(ui)
                 };
             });
+        if (shown.content_size.y - self.step_height).abs() > 0.5 {
+            // the drawing gives way in the next frame
+            self.step_height = shown.content_size.y;
+            ui.ctx().request_repaint();
+        }
         out
     }
 
@@ -351,25 +399,30 @@ impl OpenScan {
             ui.add_space(space::S);
             field(ui, "In the jaws", &mut self.gripped, "mm");
         });
+        let lengths = self.lengths();
+        let ok = lengths.is_some() && self.material_chosen;
+        let mut done = false;
         ui.horizontal(|ui| {
-            muted(ui, "Material");
-            egui::ComboBox::from_id_salt("scan-material")
-                .selected_text(self.settings.material.name.clone())
-                .width(ui.available_width() - space::M)
+            let l = muted(ui, "Material");
+            let chosen = self.material().unwrap_or("Choose it").to_string();
+            let menu = egui::ComboBox::from_id_salt("scan-material")
+                .selected_text(chosen)
+                .width(ui.available_width() - DONE - space::M - space::S)
+                .height(MENU)
+                .truncate()
                 .show_ui(ui, |ui| {
                     for m in intuicam_tooling::builtin_materials() {
-                        let on = m.id == self.settings.material.id;
+                        let on = self.material_chosen && m.id == self.settings.material.id;
                         if ui.selectable_label(on, &m.name).clicked() {
                             self.settings.material = m;
+                            self.material_chosen = true;
                         }
                     }
                 });
+            menu.response.labelled_by(l.id);
+            done = button(ui, "Held like this", Role::Mandatory, DONE, ok);
         });
-        let typed = number(&self.jaws).zip(number(&self.gripped));
-        let ok = typed.is_some_and(|(j, g)| j > 0.0 && g > 0.0);
-        if action(ui, "Held like this", ok)
-            && let Some((jaws, gripped_mm)) = typed
-        {
+        if done && let Some((jaws, gripped_mm)) = lengths {
             let held = Clamping {
                 chuck_face_z: -jaws,
                 gripped_mm,
@@ -395,9 +448,7 @@ impl OpenScan {
                     ),
                 );
             }
-            let b = Button::new(RichText::new("Held differently").font(text::body()))
-                .min_size(egui::vec2(180.0, design::TOUCH_MIN));
-            if ui.add(b).clicked() {
+            if button(ui, "Change holding or material", Role::Neutral, 280.0, true) {
                 self.held = None;
             }
             return None;
@@ -456,27 +507,25 @@ impl OpenScan {
             return None;
         }
         let hint = format!(
-            "It runs out by {} mm. Ø{} is the largest it can become.",
-            mm(m.runout_mm),
-            largest_shown(m.cleans_up_at_mm)
+            "Largest possible: Ø{} (it runs out by {} mm). Or a fit: 19 h6.",
+            largest_shown(m.cleans_up_at_mm),
+            mm(m.runout_mm)
         );
         self.error_or(ui, &hint);
-        ui.horizontal(|ui| {
-            field(
-                ui,
-                "New diameter",
-                &mut self.size,
-                "mm, or a fit such as 19 h6",
-            );
-        });
-        let edit = size_edit(i, &self.size);
         let groove = f.depth <= 0.0;
-        let (turn, add) = two(
-            ui,
-            "Change it",
-            edit.is_some(),
-            if groove { "Add a groove" } else { "" },
-        );
+        let mut edit = None;
+        let (turn, add) = ui
+            .horizontal(|ui| {
+                field(ui, "New diameter", &mut self.size, "mm");
+                edit = size_edit(i, &self.size);
+                two(
+                    ui,
+                    "Change it",
+                    edit.is_some(),
+                    if groove { "Add a groove" } else { "" },
+                )
+            })
+            .inner;
         if add {
             self.groove = Some(GrooveForm::default());
             self.error = None;
@@ -525,7 +574,7 @@ impl OpenScan {
             .min(self.part.z_back);
         let top = self.part.contour.iter().map(|q| q.r).fold(1.0, f64::max);
         let area = Rect::from_min_max(
-            rect.min + Vec2::new(16.0, 62.0),
+            rect.min + Vec2::new(16.0, 46.0),
             rect.max - Vec2::new(24.0, 24.0),
         );
         let k = (area.width() / -back as f32).min(area.height() / top as f32);
@@ -586,7 +635,7 @@ impl OpenScan {
         if let Some(h) = held {
             let r = self.part.radius_at(h.chuck_face_z);
             let jaw = Rect::from_min_max(
-                Pos2::new(x(back), rect.top() + 30.0),
+                Pos2::new(x(back), rect.top() + 8.0),
                 Pos2::new(x(h.chuck_face_z), y(r)),
             );
             p.rect(
@@ -615,7 +664,7 @@ impl OpenScan {
             th.caption.c(),
         );
 
-        // Touch targets: narrow surfaces last, so they lie on top of their neighbours.
+        // Touch targets, narrow surfaces last, so their sizes are placed around the others'.
         let mut order: Vec<usize> = (0..self.part.features.len()).collect();
         let width = |f: &ScannedFeature| f.z_front - f.z_back;
         order.sort_by(|a, b| {
@@ -624,18 +673,23 @@ impl OpenScan {
                 .partial_cmp(&(editable(b), width(a)))
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
+        let across = touch_spans(
+            &self
+                .part
+                .features
+                .iter()
+                .map(|f| (x(f.z_back), x(f.z_front), editable(f)))
+                .collect::<Vec<_>>(),
+        );
         let mut tapped = None;
         let mut labels: Vec<Rect> = Vec::new();
         for i in order {
             let f = &self.part.features[i];
             let (l, r) = (x(f.z_back), x(f.z_front));
-            let least = if editable(f) { design::TOUCH_MIN } else { 0.0 };
-            let grow = ((least - (r - l)) / 2.0).max(0.0);
-            let target = Rect::from_min_max(
-                Pos2::new(l - grow, rect.top()),
-                Pos2::new(r + grow, rect.bottom()),
-            )
-            .intersect(rect);
+            let (from, to) = across[i];
+            let target =
+                Rect::from_min_max(Pos2::new(from, rect.top()), Pos2::new(to, rect.bottom()))
+                    .intersect(rect);
             let sense = if enabled && held.is_some() {
                 Sense::click()
             } else {
@@ -688,6 +742,11 @@ impl OpenScan {
                 }
                 p.galley(at.min, galley, ink);
                 labels.push(at);
+                // the size written above a surface picks it too
+                let id = ui.scope_id().with(("size", i));
+                if ui.interact(at.expand(4.0), id, sense).clicked() {
+                    tapped = Some(i);
+                }
             }
         }
         if let Some(i) = tapped {
@@ -695,7 +754,7 @@ impl OpenScan {
         }
         if self.part.simulated() {
             p.text(
-                rect.left_top() + Vec2::new(8.0, 6.0),
+                Pos2::new(rect.left() + 8.0, y(0.0) + 3.0),
                 Align2::LEFT_TOP,
                 "Simulated scan, not a real part",
                 text::small(),
@@ -703,6 +762,34 @@ impl OpenScan {
             );
         }
     }
+}
+
+/// Where each surface takes a tap, along the part: `(left, right, can be changed)` on the
+/// screen in, `(left, right)` out. A narrow one that can be changed is widened to the
+/// touch size; where two then overlap, they meet halfway, so neither covers the other.
+fn touch_spans(surfaces: &[(f32, f32, bool)]) -> Vec<(f32, f32)> {
+    let mut spans: Vec<(f32, f32)> = surfaces
+        .iter()
+        .map(|&(l, r, change)| {
+            let least = if change { design::TOUCH_MIN } else { 0.0 };
+            let grow = ((least - (r - l)) / 2.0).max(0.0);
+            (l - grow, r + grow)
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..surfaces.len()).filter(|&i| surfaces[i].2).collect();
+    order.sort_by(|&a, &b| {
+        let mid = |i: usize| surfaces[i].0 + surfaces[i].1;
+        mid(a).total_cmp(&mid(b))
+    });
+    for w in order.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if spans[a].1 > spans[b].0 {
+            let meet = (spans[a].1 + spans[b].0) / 2.0;
+            spans[a].1 = meet;
+            spans[b].0 = meet;
+        }
+    }
+    spans
 }
 
 /// Whether a surface can be given a new size: a measured cylinder or groove.
@@ -795,6 +882,31 @@ fn two(ui: &mut Ui, main: &str, enabled: bool, other: &str) -> (bool, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Reference: WCAG 2.2 success criterion 2.5.8 (target size, minimum): 24 px across, or
+    // that much room around it. No outside reference for the split itself: a regression
+    // test (issue #90, a groove covered the short diameter beside it on a small screen).
+    #[test]
+    fn neighbouring_surfaces_never_cover_each_other() {
+        // on a 1280 × 720 panel: Ø30, Ø19.99, the groove, Ø20.01 and the chamfer
+        let s = [
+            (498.0, 729.0, true),
+            (729.0, 760.0, true),
+            (760.0, 776.0, true),
+            (776.0, 880.0, true),
+            (880.0, 884.0, false),
+        ];
+        let t = touch_spans(&s);
+        for i in 0..3 {
+            assert!(t[i].1 <= t[i + 1].0, "{t:?}");
+        }
+        for (i, (l, r)) in t.iter().take(4).enumerate() {
+            assert!(r - l >= 24.0, "{i}: {l}..{r}");
+            let mid = (s[i].0 + s[i].1) / 2.0;
+            assert!(*l < mid && mid < *r, "{i}: {l}..{r} is not on its surface");
+        }
+        assert_eq!(t[4], (880.0, 884.0));
+    }
 
     // Reference: ISO 286-1 notation of a toleranced size (nominal size, then the class,
     // "19 h6"); a plain number is a diameter in mm, with either decimal sign (ISO 80000-1

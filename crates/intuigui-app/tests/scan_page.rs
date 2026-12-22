@@ -25,7 +25,7 @@ fn scans() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/scans")
 }
 
-fn page() -> H {
+fn page_sized(height: f32) -> H {
     let mut lathe = MockLathe::new(MockConfig::modulathe_v2());
     for c in [
         Command::ResetEmergencyStop,
@@ -37,7 +37,7 @@ fn page() -> H {
     let mut gui = IntuiGui::new(Box::new(lathe));
     gui.machine.set_program_dir(scans());
     let mut h = Harness::builder()
-        .with_size(egui::vec2(1280.0, 800.0))
+        .with_size(egui::vec2(1280.0, height))
         .with_context_setup(design::install)
         .with_theme(egui::Theme::Light)
         .with_render_cursor(false)
@@ -53,6 +53,10 @@ fn page() -> H {
         h.step();
     }
     h
+}
+
+fn page() -> H {
+    page_sized(800.0)
 }
 
 fn press(h: &mut H, label: &str) {
@@ -77,10 +81,52 @@ fn enter(h: &mut H, label: &str, value: &str) {
     h.step();
 }
 
+/// Chooses the material whose name starts with `name`.
+fn material(h: &mut H, name: &str) {
+    press(h, "Material");
+    h.get_by_label_contains(name).scroll_to_me();
+    for _ in 0..4 {
+        h.step();
+    }
+    h.get_by_label_contains(name).click();
+    h.step();
+    h.step();
+    h.step();
+}
+
+/// Empties a field.
+fn clear(h: &mut H, label: &str) {
+    h.get_by_label(label).focus();
+    h.step();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.step();
+    h.key_press(egui::Key::Backspace);
+    h.step();
+}
+
 fn hold(h: &mut H) {
     enter(h, "Front face to jaws", "50");
     enter(h, "In the jaws", "25");
+    material(h, "Carbon steel C45");
     press(h, "Held like this");
+}
+
+/// Asserts that every control named in `labels` lies inside the card, unscrolled: above
+/// the choice of screen at the foot of the page and the margins between.
+fn in_view(h: &H, step: &str, labels: &[&str]) {
+    let foot = h.get_by_label("Screen").rect().center().y
+        - design::TOUCH_MIN / 2.0
+        - design::space::S
+        - design::space::M;
+    for label in labels {
+        let r = h.get_by_label(label).rect();
+        assert!(
+            r.top() >= 0.0 && r.bottom() <= foot,
+            "{step}: {label} lies at y {}..{}, the page ends at {foot}",
+            r.top(),
+            r.bottom()
+        );
+    }
 }
 
 fn shot(h: &mut H, file: &str) {
@@ -124,7 +170,22 @@ fn the_page_shows_the_true_sizes() {
 // Reference: IntuiCAM's CLI (`tests/programs/scans/SOURCE.md`), byte for byte.
 #[test]
 fn changes_on_the_screen_give_the_program_intuicam_posts() {
-    let mut h = page();
+    changes_give_the_program(page(), false);
+}
+
+// Reference: the same program, on the smallest screen the roadmap targets, a 1280 × 720
+// panel (720p, ITU-R BT.1543 / SMPTE 296M frame).
+#[test]
+fn the_same_changes_can_be_made_on_a_720p_panel() {
+    changes_give_the_program(page_sized(720.0), true);
+}
+
+fn changes_give_the_program(mut h: H, small: bool) {
+    let shot = |h: &mut H, file: &str| match (small, file) {
+        (false, _) => shot(h, file),
+        (true, "scan-changed.png") => shot(h, "issues/90/changed.png"),
+        _ => {}
+    };
     h.get_by_label("Say how the part is held.");
     shot(&mut h, "scan-held.png");
     hold(&mut h);
@@ -195,4 +256,109 @@ fn a_larger_diameter_is_refused_with_the_reason() {
     assert!(page.scan().is_some_and(|s| s.edits().is_empty()));
     assert!(page.selected_program().is_none());
     h.get_by_label("Change a surface of the part.");
+}
+
+// Reference: ISO 9241-110:2020 "controllability" (every control the task needs must be
+// reachable; clause number **unverified**) on a 1280 × 720 panel (issue #90).
+#[test]
+fn every_step_fits_a_720p_panel_without_scrolling() {
+    let mut h = page_sized(720.0);
+    let holding = [
+        "Front face to jaws",
+        "In the jaws",
+        "Material",
+        "Held like this",
+    ];
+    in_view(&h, "holding", &holding);
+    shot(&mut h, "issues/90/after.png");
+    hold(&mut h);
+    in_view(&h, "held", &["Change holding or material"]);
+    let size = ["New diameter", "Change it", "Add a groove"];
+    let groove = [
+        "From the front",
+        "Width",
+        "Down to Ø",
+        "Cut this groove",
+        "Back",
+    ];
+    // without a program, then with one, whose Part and Toolpath buttons take room
+    for (new, name) in [("19.6", "first"), ("19.5", "second")] {
+        tap(&mut h, "Diameter Ø20.0");
+        in_view(&h, name, &size);
+        press(&mut h, "Add a groove");
+        in_view(&h, name, &groove);
+        press(&mut h, "Back");
+        clear(&mut h, "New diameter");
+        enter(&mut h, "New diameter", "21");
+        press(&mut h, "Change it");
+        h.get_by_label_contains("turning only removes material");
+        h.step();
+        in_view(&h, name, &size);
+        if name == "second" {
+            shot(&mut h, "issues/90/refused.png");
+        }
+        clear(&mut h, "New diameter");
+        enter(&mut h, "New diameter", new);
+        press(&mut h, "Change it");
+        in_view(&h, name, &["Change holding or material"]);
+    }
+}
+
+// Reference: IntuiCAM's planner, called directly with the material's data (VDI 3323 group
+// and its cutting speeds): the page must hand on the material that was chosen, and none
+// before (issue #93).
+#[test]
+fn the_material_is_asked_for_and_the_program_is_for_it() {
+    use intuicam_project::rework::{self, Clamping, Edit};
+    let mut h = page();
+    enter(&mut h, "Front face to jaws", "50");
+    enter(&mut h, "In the jaws", "25");
+    // nothing is assumed: the step does not end without a material, and the page says why
+    press(&mut h, "Held like this");
+    h.get_by_label("Choose the material.");
+    shot(&mut h, "issues/93/ask.png");
+    press(&mut h, "Material");
+    shot(&mut h, "issues/93/choose.png");
+    h.key_press(egui::Key::Escape);
+    h.step();
+    material(&mut h, "Aluminium EN AW-6082");
+    press(&mut h, "Held like this");
+    h.get_by_label_contains("Aluminium EN AW-6082");
+    tap(&mut h, "Diameter Ø20.0");
+    enter(&mut h, "New diameter", "19.6");
+    press(&mut h, "Change it");
+    h.get_by_label_contains("Aluminium EN AW-6082");
+    shot(&mut h, "issues/93/shown.png");
+
+    let page = h.state().machine.program_page();
+    let part = page.scan().unwrap_or_else(|| panic!("no scan")).part();
+    let posted = |id: &str| {
+        let mut settings = intuicam_project::Settings::default();
+        settings.post.program_name = "COLLAR_SHAFT_REWORK".into();
+        settings.material = intuicam_tooling::builtin_materials()
+            .into_iter()
+            .find(|m| m.id == id)
+            .unwrap_or_else(|| panic!("no {id}"));
+        let held = Clamping {
+            chuck_face_z: -50.0,
+            gripped_mm: 25.0,
+        };
+        // the Ø20.012 surface: number 2 in the CLI call in SOURCE.md, which counts from 1
+        let edits = [Edit::Diameter {
+            feature: 1,
+            diameter: 19.6,
+        }];
+        rework::plan(&settings, part, held, &edits)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .post(&settings)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .0
+            .text
+    };
+    let made = page
+        .selected_program()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    assert_eq!(made, posted("en-aw-6082"));
+    assert_ne!(made, posted("c45"), "the material makes no difference");
 }

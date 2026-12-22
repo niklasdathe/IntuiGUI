@@ -748,6 +748,12 @@ impl ProgramPage {
         {
             ui.label(RichText::new(why).color(design::palette(ui.ctx()).ink_muted));
         }
+        if let Some(m) = self.scan.as_ref().and_then(|(s, _)| s.material()) {
+            let m = RichText::new(m)
+                .font(text::small())
+                .color(design::palette(ui.ctx()).ink);
+            ui.add(egui::Label::new(m).truncate());
+        }
         if controls.resume {
             if big(ui, "Continue", Role::Mandatory, true).clicked() {
                 out.push(("Continue".into(), vec![Command::Resume]));
@@ -781,7 +787,7 @@ impl ProgramPage {
             ui.label(RichText::new(e).color(Role::Emergency.swatch(ui.ctx()).fill));
         }
         if self.selected.is_some() {
-            ui.add_space(space::M);
+            ui.add_space(space::S);
             check_card(ui, &check, self.check.tools(), &self.tool_problems());
         }
     }
@@ -876,7 +882,8 @@ fn check_card(
         // foot of the column
         ScrollArea::vertical()
             .id_salt("job-findings")
-            .max_height((ui.available_height() - space::M).max(48.0))
+            .min_scrolled_height(24.0)
+            .max_height((ui.available_height() - space::M).max(24.0))
             .show(ui, |ui| {
                 if !tools.is_empty() {
                     tools_list(ui, tools, problems);
