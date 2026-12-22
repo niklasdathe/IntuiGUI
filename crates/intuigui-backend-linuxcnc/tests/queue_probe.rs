@@ -70,6 +70,7 @@ fn rounds(c: &mut LinuxCnc, blocks: &[&str]) -> Vec<Vec<(String, String)>> {
         let t0 = Instant::now();
         while t0.elapsed() < Duration::from_millis(250) {
             c.status().unwrap_or_else(|e| panic!("{e}"));
+            c.status().unwrap_or_else(|e| panic!("{e}"));
             for e in c.events().unwrap_or_else(|e| panic!("{e}")) {
                 got.push(match e {
                     Event::Error(t) => ("error".to_string(), t.trim().to_string()),
@@ -121,11 +122,11 @@ fn errors_and_messages_all_arrive_in_order() {
     );
     let start = Instant::now();
     let (mut n, mut bad, mut last_z) = (0u32, 0, 0.0);
-    while start.elapsed() < Duration::from_secs(240) {
+    while start.elapsed() < Duration::from_secs(480) {
         n += 1;
         let z = f64::from(n % 900 + 1) / 1000.0;
         let mut blocks: Vec<String> = BLOCKS.iter().map(|b| (*b).to_string()).collect();
-        blocks[3] = format!("G10 L2 P1 Z{z:.3} (MSG,part done)");
+        blocks[3] = BLOCKS[3].to_string();
         let mut sent = Vec::new();
         let t0 = Instant::now();
         for b in &blocks {
@@ -141,6 +142,10 @@ fn errors_and_messages_all_arrive_in_order() {
                 ));
             }
         }
+        let last = got.last().map_or(0, |g| g.0);
+        if got.len() == 6 && last > 100_000 {
+            eprintln!("LATE round {n}: sent {sent:?} got {got:?}");
+        }
         if got.len() != 6 {
             bad += 1;
             let s = c.status().unwrap_or_else(|e| panic!("{e}"));
@@ -150,6 +155,14 @@ fn errors_and_messages_all_arrive_in_order() {
             );
         }
         last_z = z;
+        if std::env::var_os("PACED").is_some() {
+            let rest = Duration::from_millis(260).saturating_sub(t0.elapsed());
+            let until = Instant::now() + rest;
+            while Instant::now() < until {
+                c.status().unwrap_or_else(|e| panic!("{e}"));
+                c.events().unwrap_or_else(|e| panic!("{e}"));
+            }
+        }
     }
     eprintln!("ROUNDS {n} bad {bad}");
 }

@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       LINUXCNC_COMMIT: f6d2c4efbe7be7a5d8fd3aef4f9cd42fc2ee022f
       LATHE_SIM_COMMIT: 284356f1cf0873e73fb8186e641d36c0762da1db
@@ -58,5 +58,6 @@ jobs:
       - name: Probe (temporary, issue 86)
         run: |
           export LINUXCNC_DIR=/tmp/lcnc LINUXCNC_LATHE_SIM_DIR="$GITHUB_WORKSPACE/lathe-sim"
+          if [ ${{ matrix.n }} -le 6 ]; then export PACED=1; fi
           nproc; uname -r
           cargo test -p intuigui-backend-linuxcnc --test queue_probe -- --nocapture
