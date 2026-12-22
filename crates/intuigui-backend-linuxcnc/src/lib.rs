@@ -3,7 +3,8 @@
 //! Task status and commands go through LinuxCNC's documented `linuxcncrsh` text protocol
 //! (`linuxcncrsh(1)`) on `127.0.0.1`; fast values and I/O through `halcmd`'s documented
 //! command mode (`halcmd(1)`, `-f` reading commands from standard input) in one
-//! long-running process. Both are separate GPL programs used at arm's length; LinuxCNC's
+//! long-running process. The kind of the next operator message is looked up, read-only, on
+//! LinuxCNC's message server ([`queue`]), so that no message is lost. All are separate GPL programs used at arm's length; LinuxCNC's
 //! libraries are never linked (roadmap, "Licence and legal"). Reply formats come from
 //! observing the running programs, recorded in `docs/bridge/linuxcnc-observed.md`.
 //!
@@ -13,6 +14,7 @@
 
 pub mod hal;
 pub mod parse;
+pub mod queue;
 pub mod rsh;
 
 use std::path::PathBuf;
@@ -24,15 +26,30 @@ use intuigui_protocol::{
 };
 
 use hal::HalCmd;
+use queue::{Kind, Queue};
 use rsh::{Rsh, RshConfig, RshError};
 
 /// Settings for the LinuxCNC backend.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct LinuxCncConfig {
     /// The `linuxcncrsh` session.
     pub rsh: RshConfig,
     /// LinuxCNC's `bin` directory for `halcmd`; `None` to take it from `PATH`.
     pub linuxcnc_bin: Option<PathBuf>,
+    /// Host and port of LinuxCNC's message server, asked which kind of message is next;
+    /// `None` to do without it (then only the last of several messages sent at once shows).
+    pub queue_address: Option<String>,
+}
+
+impl Default for LinuxCncConfig {
+    fn default() -> Self {
+        LinuxCncConfig {
+            rsh: RshConfig::default(),
+            linuxcnc_bin: None,
+            // The port of LinuxCNC's standard configuration (observed).
+            queue_address: Some("127.0.0.1:5005".into()),
+        }
+    }
 }
 
 /// How long `set resume` waits for LinuxCNC before `linuxcncrsh` answers.
@@ -41,7 +58,7 @@ const RESUME_WAIT: std::time::Duration = std::time::Duration::from_millis(200);
 /// Most reads of one kind in a row, so that a flood of errors cannot stall a status poll.
 const MAX_EVENTS: usize = 32;
 
-/// How long after a command only errors are read: a refused command queues several errors
+/// How long after a command only errors are read when the queue cannot be looked at: a refused command queues several errors
 /// a moment later, and a message read between two of them loses one (observed, issue #66).
 const MESSAGE_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 
@@ -136,6 +153,10 @@ pub struct LinuxCnc {
     line: LineTracker,
     /// A `set step` was sent and no run, resume or abort since (issue #39).
     single_block: bool,
+    /// The look at the message queue; `None` when it is not available.
+    queue: Option<Queue>,
+    /// Why the queue cannot be looked at, until it is reported as a message.
+    queue_notice: Option<String>,
     /// When the last command was sent (see [`MESSAGE_WAIT`]).
     last_command: Option<std::time::Instant>,
     hal: HalCmd,
@@ -149,6 +170,14 @@ pub struct LinuxCnc {
 /// `set jog_incr` take units per minute (observed, `docs/bridge/linuxcnc-observed.md`).
 fn per_minute(per_second: f64) -> f64 {
     per_second * 60.0
+}
+
+/// What the operator reads when the message queue cannot be looked at.
+fn queue_lost(reason: &str) -> String {
+    format!(
+        "Only the last of several messages sent at once will show: \
+         LinuxCNC's message server does not answer ({reason})"
+    )
 }
 
 fn io_err(e: impl core::fmt::Display) -> CommandError {
@@ -180,8 +209,15 @@ impl LinuxCnc {
             .ok()
             .and_then(|r| r.split_once('=').and_then(|(_, v)| v.trim().parse().ok()))
             .unwrap_or(1);
+        let (queue, queue_notice) = match config.queue_address.as_deref().map(Queue::connect) {
+            Some(Ok(q)) => (Some(q), None),
+            Some(Err(e)) => (None, Some(queue_lost(&e))),
+            None => (None, None),
+        };
         let mut me = LinuxCnc {
             rsh,
+            queue,
+            queue_notice,
             line: LineTracker::default(),
             single_block: false,
             last_command: None,
@@ -298,6 +334,36 @@ impl LinuxCnc {
             }
         }
         Ok(())
+    }
+
+    /// Events when the queue cannot be looked at: no error is lost, but of several messages
+    /// queued at once only the last arrives (issue #71). Every `get error`,
+    /// `get operator_display` and `get operator_text` takes one entry of *any* kind from
+    /// LinuxCNC's queue and keeps only the newest of each kind (observed,
+    /// `docs/bridge/linuxcnc-observed.md`), so an error taken by a message read is
+    /// overwritten by the next one. Errors are therefore read until the queue is empty
+    /// before a message is read, and again straight after it, and messages wait until
+    /// [`MESSAGE_WAIT`] after a command (LinuxCNC keeps the newest one meanwhile).
+    fn events_unseen(&mut self) -> Result<Vec<Event>, CommandError> {
+        let mut out = Vec::new();
+        self.read_errors(&mut out)?;
+        if self
+            .last_command
+            .is_some_and(|t| t.elapsed() < MESSAGE_WAIT)
+        {
+            return Ok(out);
+        }
+        for sub in ["operator_display", "operator_text"] {
+            for _ in 0..MAX_EVENTS {
+                let Some(text) = self.next_event(sub)? else {
+                    break;
+                };
+                out.push(Event::Message(text));
+                self.read_errors(&mut out)?;
+            }
+            self.read_errors(&mut out)?;
+        }
+        Ok(out)
     }
 
     /// Ask LinuxCNC to shut down (only when `linuxcncrsh` is its display).
@@ -507,31 +573,37 @@ impl Controller for LinuxCnc {
         }
     }
 
-    /// Reads are ordered so that no error is lost (issue #18: IntuiGUI is the queue's only
-    /// reader). Every `get error`, `get operator_display` and `get operator_text` takes one
-    /// entry of *any* kind from LinuxCNC's queue and keeps only the newest of each kind
-    /// (observed, `docs/bridge/linuxcnc-observed.md`), so an error taken by a message read
-    /// is overwritten by the next one. Errors are therefore read until the queue is empty
-    /// before a message is read, and again straight after it, and messages wait until
-    /// [`MESSAGE_WAIT`] after a command (LinuxCNC keeps the newest one meanwhile).
+    /// Every error and message, in the order LinuxCNC queued them (issue #18: IntuiGUI is
+    /// the queue's only reader). See [`queue`] for how none is lost; without it, see
+    /// `events_unseen`.
     fn events(&mut self) -> Result<Vec<Event>, CommandError> {
-        let mut out = Vec::new();
-        self.read_errors(&mut out)?;
-        if self
-            .last_command
-            .is_some_and(|t| t.elapsed() < MESSAGE_WAIT)
-        {
-            return Ok(out);
-        }
-        for sub in ["operator_display", "operator_text"] {
-            for _ in 0..MAX_EVENTS {
-                let Some(text) = self.next_event(sub)? else {
-                    break;
-                };
-                out.push(Event::Message(text));
-                self.read_errors(&mut out)?;
+        let mut out: Vec<Event> = self
+            .queue_notice
+            .take()
+            .map(Event::Message)
+            .into_iter()
+            .collect();
+        for _ in 0..MAX_EVENTS {
+            let Some(queue) = &mut self.queue else {
+                out.extend(self.events_unseen()?);
+                break;
+            };
+            match queue.next_kind() {
+                Ok(None) => break,
+                Ok(Some(Kind::Error)) => {
+                    out.extend(self.next_event("error")?.map(Event::Error));
+                }
+                Ok(Some(Kind::Text)) => {
+                    out.extend(self.next_event("operator_text")?.map(Event::Message));
+                }
+                Ok(Some(Kind::Display)) => {
+                    out.extend(self.next_event("operator_display")?.map(Event::Message));
+                }
+                Err(e) => {
+                    self.queue = None;
+                    out.push(Event::Message(queue_lost(&e)));
+                }
             }
-            self.read_errors(&mut out)?;
         }
         Ok(out)
     }

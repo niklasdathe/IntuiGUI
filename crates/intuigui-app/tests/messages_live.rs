@@ -30,7 +30,13 @@ use intuigui_protocol::{Command, MachineStatus, ProgramState};
 
 type H = Harness<'static, IntuiGui>;
 
-const PROGRAMS: [&str; 4] = ["soft_limit", "unknown_code", "no_feed", "message"];
+const PROGRAMS: [&str; 5] = [
+    "soft_limit",
+    "unknown_code",
+    "no_feed",
+    "message",
+    "two_messages",
+];
 
 fn faults() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/faults")

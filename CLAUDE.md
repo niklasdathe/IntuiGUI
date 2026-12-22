@@ -35,7 +35,8 @@ Cite standard and clause; mark values **unverified** where the text could not be
   interface in the doc comment.
 - Never link LinuxCNC's GPL libraries (`libnml`, `liblinuxcnc`, `librs274`, the
   `linuxcnc` Python module, `liblinuxcnchal`); talk to LinuxCNC through `linuxcncrsh` and
-  `halcmd` only. Behaviour observed on the running program goes into
+  `halcmd` only, plus the read-only look at the kind of the next operator message on
+  LinuxCNC's message server (`queue.rs`, issue #71). Behaviour observed on the running program goes into
   `docs/bridge/linuxcnc-observed.md`.
 - Dependencies only under the licence allowlist in `docs/roadmap.md`; every one listed
   in `THIRD_PARTY_NOTICES.md`; `cargo-deny` in CI.

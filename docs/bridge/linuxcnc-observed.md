@@ -144,7 +144,35 @@ Measured on the ModuLathe v2 with MDI blocks and a bare `linuxcncrsh` session:
   five runs). An error can still be lost if a burst starts by itself, mid-program, in the
   instant between the last `get error` and a message read.
 - Two messages in the queue at once always lose the first (40 of 40), in either order:
-  the first `get error` takes one and the next read overwrites it (issue #71, open).
+  the first `get error` takes one and the next read overwrites it (issue #71).
+
+The next section avoids both losses. The read order above remains only for a LinuxCNC whose
+message server cannot be reached.
+
+### Looking at the queue (issue #71)
+
+Observed on LinuxCNC 2.10 (`f6d2c4e`), ModuLathe v2, by relaying and printing the bytes
+between LinuxCNC's Python module (its `nmlfile` set to a remote configuration) and
+`linuxcncsvr`, then by sending the same requests with changed numbers:
+
+- `linuxcncsvr` listens on TCP port 5005 in the standard configuration, on **every**
+  network interface, not only the local one.
+- A request is five big-endian 32-bit words: serial number (counting up from 0), request,
+  buffer, access, last entry seen. An answer starts with the request's serial number plus one.
+- Request 12 for buffer 3 answers 40 bytes: serial, 0, then the buffer's name `emcError`
+  padded with zeros. This is how the client checks that it looks at the right buffer.
+- Request 1 answers five words (serial, status, entry size, entry number, already read),
+  then the entry. Status 1 with size 0: empty queue; status 2: an entry follows.
+- Access 1 takes the entry (as the Python module does). **Access 3 shows it and leaves it
+  in the queue**: asked three times it gives the same entry number each time, and
+  `linuxcncrsh` still returns that entry afterwards.
+- An entry is three words, the first being the kind, numbered as `linuxcnc.OPERATOR_ERROR`
+  (11), `OPERATOR_TEXT` (12) and `OPERATOR_DISPLAY` (13). **The text is not sent**:
+  LinuxCNC's own Python module gives `(-1, 'unrecognized error -1')` for each entry over TCP.
+- So the backend looks at the kind of the next entry, then sends the one `linuxcncrsh`
+  request that returns that kind with its text (`src/queue.rs`). Two messages, a soft-limit
+  move (three errors) and another message arrive complete and in order, equal to
+  `linuxcnc.error_channel`, in 40 of 40 rounds (`tests/events.rs`). One look takes under 3 ms.
 
 ## Tool table (issue #59)
 
