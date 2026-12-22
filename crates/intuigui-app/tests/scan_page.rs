@@ -11,6 +11,7 @@
 //! also writes `docs/images/scan-*.png`.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -19,13 +20,36 @@ use intuigui_backend_mock::{MockConfig, MockLathe};
 use intuigui_controller::Controller;
 use intuigui_protocol::Command;
 
+/// The simulated scan.
+const SCAN: &str = "collar_shaft.json";
+
 type H = Harness<'static, IntuiGui>;
 
 fn scans() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/scans")
 }
 
+/// A folder of its own with the test scan: the page saves changes beside the scan.
+fn folder() -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir()
+        .join(format!("intuigui-scan-page-{}-{n}", std::process::id()))
+        .join("scans");
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::copy(scans().join(SCAN), dir.join(SCAN)))
+        .unwrap_or_else(|e| panic!("{e}"));
+    dir
+}
+
 fn page_sized(height: f32) -> H {
+    let h = open(&folder(), height);
+    h.get_by_label("Say how the part is held.");
+    h
+}
+
+/// The page with the scan in `dir` picked, on a machine that is on and homed.
+fn open(dir: &Path, height: f32) -> H {
     let mut lathe = MockLathe::new(MockConfig::modulathe_v2());
     for c in [
         Command::ResetEmergencyStop,
@@ -35,7 +59,7 @@ fn page_sized(height: f32) -> H {
         lathe.command(&c).unwrap_or_else(|e| panic!("{e}"));
     }
     let mut gui = IntuiGui::new(Box::new(lathe));
-    gui.machine.set_program_dir(scans());
+    gui.machine.set_program_dir(dir.to_path_buf());
     let mut h = Harness::builder()
         .with_size(egui::vec2(1280.0, height))
         .with_context_setup(design::install)
@@ -44,10 +68,10 @@ fn page_sized(height: f32) -> H {
         .build_ui_state(|ui, app: &mut IntuiGui| app.ui(ui), gui);
     h.step();
     press(&mut h, "Program");
-    press(&mut h, "collar_shaft.json");
+    press(&mut h, SCAN);
     // the mock takes real time to home
     let t0 = std::time::Instant::now();
-    while h.query_by_label("Say how the part is held.").is_none() {
+    while h.query_by_label("Home the machine first.").is_some() {
         assert!(t0.elapsed().as_secs() < 10, "homing timed out");
         std::thread::sleep(std::time::Duration::from_millis(20));
         h.step();
@@ -434,4 +458,94 @@ fn key(h: &mut H, k: &str) {
         k.to_string()
     };
     press(h, &name);
+}
+
+/// The three changes of the CLI call in SOURCE.md.
+fn change_all(h: &mut H) {
+    hold(h);
+    for (surface, size) in [("Diameter Ø20.0", "19.6"), ("Diameter Ø19.99", "19 h6")] {
+        tap(h, surface);
+        enter(h, "New diameter", size);
+        press(h, "Change it");
+    }
+    tap(h, "Diameter Ø20.0");
+    press(h, "Add a groove");
+    enter(h, "From the front", "8");
+    enter(h, "Width", "4");
+    enter(h, "Down to Ø", "16");
+    press(h, "Cut this groove");
+}
+
+// Reference: IntuiCAM's CLI, byte for byte: the program made after a restart is the one
+// posted for the same changes (issue #91).
+#[test]
+fn changes_are_there_after_a_restart() {
+    let dir = folder();
+    let mut h = open(&dir, 720.0);
+    change_all(&mut h);
+    drop(h);
+
+    let mut h = open(&dir, 720.0);
+    // only the scan is listed, not the file beside it
+    assert!(h.query_by_label_contains("changes.json").is_none());
+    // offered, not applied: the part may be held differently by now
+    h.get_by_label("Go on or start again.");
+    assert!(
+        h.state()
+            .machine
+            .program_page()
+            .selected_program()
+            .is_none()
+    );
+    in_view(&h, "saved", &["Go on with these", "Start again"]);
+    shot(&mut h, "issues/91/offered.png");
+    press(&mut h, "Go on with these");
+    shot(&mut h, "issues/91/back.png");
+    let page = h.state().machine.program_page();
+    let made = page
+        .selected_program()
+        .and_then(|p| std::fs::read_to_string(p).ok());
+    let want = std::fs::read_to_string(scans().join("collar_shaft.ngc.expected")).ok();
+    assert!(want.is_some());
+    assert_eq!(made, want);
+    assert_eq!(
+        page.scan().and_then(|s| s.material()),
+        Some("Carbon steel C45 (1.0503), normalized")
+    );
+}
+
+// Reference: FIPS 180-4 (SHA-256): any other file content has another digest, so changes
+// are never put on another scan. No outside reference for the wording: a regression test.
+#[test]
+fn saved_changes_are_not_put_on_another_scan() {
+    let dir = folder();
+    let mut h = open(&dir, 800.0);
+    hold(&mut h);
+    tap(&mut h, "Diameter Ø20.0");
+    enter(&mut h, "New diameter", "19.6");
+    press(&mut h, "Change it");
+    drop(h);
+
+    // starting again asks for everything anew
+    let mut h = open(&dir, 800.0);
+    press(&mut h, "Start again");
+    h.get_by_label("Say how the part is held.");
+    drop(h);
+
+    // a new scan of the same name
+    let scan = std::fs::read_to_string(dir.join(SCAN)).unwrap_or_default();
+    std::fs::write(dir.join(SCAN), scan + "\n").unwrap_or_else(|e| panic!("{e}"));
+    let mut h = open(&dir, 800.0);
+    h.get_by_label("Say how the part is held.");
+    h.get_by_label_contains("The part was scanned again.");
+    shot(&mut h, "issues/91/other-scan.png");
+    drop(h);
+
+    // a damaged file is said to be one, and does no harm
+    let saved = dir.join("collar_shaft.changes.json");
+    assert!(saved.is_file());
+    std::fs::write(&saved, "{").unwrap_or_else(|e| panic!("{e}"));
+    let h = open(&dir, 800.0);
+    h.get_by_label("Say how the part is held.");
+    h.get_by_label_contains("The saved changes cannot be read");
 }
