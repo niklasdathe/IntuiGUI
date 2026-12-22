@@ -163,6 +163,7 @@ Windows or macOS).
 | intuicam-post v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-project v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-theme v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
+| intuicam-tips v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-tooling v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-view v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | itertools v0.15.0 | MIT OR Apache-2.0 | https://github.com/rust-itertools/itertools | built in |

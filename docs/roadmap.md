@@ -406,7 +406,7 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
    information" above). Every drawing is tested against its reference (LinuxCNC on the
    sim for overrides and offsets, closed forms otherwise); the wording is part of the
    phase U usability tests (ISO 9241-11). After IntuiCAM's phase T0.
-8. **Scan, edit, machine** (proposed, owner's idea, 2026-12-21, #67): clamp a part that
+8. **Scan, edit, machine** (started 2026-12-22, owner's idea, 2026-12-21, #67): clamp a part that
    already exists, scan it on the lathe, edit its real, measured features on the screen,
    and machine the result. Details below; the planning side is IntuiCAM backlog 15 (IntuiCAM #411).
 
@@ -436,6 +436,20 @@ scan and cut share one spindle axis.
 | 8.4 | Plan from the scanned stock, simulate, release gate, run. | The program run on the sim, with the cut part compared with the edited contour as in IntuiCAM's closed loop (backlog 9). |
 | 8.5 | Scan again and compare with the edit (`compare-scan`, IntuiCAM #405). | ISO 14253-1 decision rules with the scan's uncertainty. |
 | 8.6 | The same on the real lathe. | Diameters checked with a calibrated micrometer. |
+
+**Status (2026-12-22).** A first way through 8.2 to 8.4 works on a *simulated* scan and the
+virtual lathe: pick a scan on the program page, say how the part is held, tap a surface, give
+it a smaller diameter or a fit, add a groove, run. Neither the scanner nor the lathe has been
+built.
+
+![A scanned part with two diameters made smaller and a groove added](images/scan-changed.png)
+
+- The page's program is byte for byte the one IntuiCAM's CLI posts for the same changes, and
+  covers the same range on LinuxCNC as the sim's own runner. The cut part is checked in
+  IntuiCAM.
+- Changes last while the app runs; they are not saved.
+- Left in 8.3: lengths, new chamfers, radii and threads. Left in 8.4: work zero is set by hand
+  on the front face, as for any program. 8.1, 8.5 and 8.6 are not started.
 
 **Limits to design for**
 
