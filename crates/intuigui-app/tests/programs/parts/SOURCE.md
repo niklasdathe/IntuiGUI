@@ -9,10 +9,11 @@
     --project collar_shaft.intuicam -o collar_shaft.ngc
   ```
 
-  At the `c54b4fb` pin, `intuicam_cam::tool_changer_findings` only reports a
-  capacity shortfall for automatic changers. The fixture removes the two lines
-  of that comment for the manual toolpost. All executable blocks, tool-change
-  stops and other findings are unchanged. The test still compares every byte.
+  `collar_shaft.ngc.expected` is what the CLI posts from `collar_shaft.intuicam` at the
+  current pin, IntuiCAM commit `94d92b3`
+  (`intuicam plan collar_shaft.intuicam -o collar_shaft.ngc`). Against the recorded one,
+  the parting blade goes deeper, because its reach counts from the turned bar
+  (IntuiCAM #394), and the manual toolpost no longer gets a tool-changer comment.
 
   Keep the original `collar_shaft.ngc` intact for the recorded LinuxCNC backplot,
   whose canonical moves refer to the original line numbers. Project posting uses

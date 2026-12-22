@@ -4,7 +4,7 @@
 //! connects to a running LinuxCNC through `linuxcncrsh` on 127.0.0.1:5007 and `halcmd`.
 //! `--ini FILE` reads the port and passwords from the `linuxcncrsh` line of LinuxCNC's INI
 //! file (default: port 5007 and LinuxCNC's published passwords).
-//! `--programs DIR` lists the programs of `DIR` on the program page (default: the
+//! `--programs DIR` lists the programs, IntuiCAM projects and scans of `DIR` on the program page (default: the
 //! current folder).
 //!
 //! In a browser (`trunk serve` in `crates/intuigui-app`) it runs the demo on the mock

@@ -46,6 +46,14 @@ IntuiCAM's own lathe view (shared crate `intuicam-view`). Toolpath switches to t
 posted program's toolpath. The program IntuiGUI posts from
 the project is checked to equal the one IntuiCAM posts, byte for byte.*
 
+![A scanned part changed on the program page](docs/images/scan-changed.png)
+
+*An existing part changed without a drawing: its scan opened on the program page, two
+diameters made smaller and a groove added by tapping the surfaces. Red is cut away, every
+other surface stays. The scan is simulated: neither the scanner nor the lathe has been
+built. The program is checked to equal the one IntuiCAM posts for the same changes, byte
+for byte.*
+
 ![IntuiGUI messages page on LinuxCNC](docs/images/messages-page-linuxcnc.png)
 
 *The messages page on LinuxCNC after the live test ran four faulty programs from the

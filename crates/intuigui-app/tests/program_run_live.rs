@@ -8,6 +8,10 @@
 //! (IntuiGUI samples the status every 10 ms; at the program's 2 mm/s feed that is
 //! 0.02 mm of travel between samples).
 //!
+//! The same for a scanned part changed on the page (backlog 8, issue #67): a simulated
+//! scan, two smaller diameters and a groove. What the program cuts is checked in IntuiCAM
+//! (`crates/intuicam-project/tests/rework.rs`), on LinuxCNC's own positions.
+//!
 //! Needs `LINUXCNC_DIR` and `LINUXCNC_LATHE_SIM_DIR`; skips without them. Also needs a
 //! wgpu driver (Mesa), like the other screen tests.
 
@@ -16,6 +20,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::Command as Proc;
+use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -25,7 +30,7 @@ use egui_kittest::kittest::Queryable;
 use intuigui_app::log::Kind;
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
-use intuigui_protocol::{Axis, Command, MachineStatus, ProgramState};
+use intuigui_protocol::{Axis, Command, MachineStatus, OperatingMode, ProgramState};
 
 type H = Harness<'static, IntuiGui>;
 
@@ -58,39 +63,65 @@ fn axis(s: &MachineStatus, a: Axis) -> f64 {
         .unwrap_or(f64::NAN)
 }
 
+/// One LinuxCNC at a time.
+static ONE: Mutex<()> = Mutex::new(());
+
+fn enter(h: &mut H, label: &str, value: &str) {
+    h.get_by_label(label).focus();
+    h.step();
+    h.get_by_label(label).type_text(value);
+    h.step();
+    h.step();
+}
+
+fn tap(h: &mut H, name: &str) {
+    h.get_by_label_contains(name).click();
+    h.step();
+    h.step();
+}
+
 #[test]
 fn page_run_covers_what_the_runner_covers() {
-    let Some((lcnc, sim)) = env_dirs() else {
-        eprintln!("skipped: set LINUXCNC_DIR and LINUXCNC_LATHE_SIM_DIR");
-        return;
-    };
-    let out = Proc::new("python3")
-        .arg(sim.join("runner/run_sim.py"))
-        .arg("--linuxcnc-dir")
-        .arg(&lcnc)
-        .arg("--ini")
-        .arg(sim.join("configs/modulathe_v2/modulathe_v2_headless.ini"))
-        .arg("--ngc")
-        .arg(programs().join("turn.ngc"))
-        .args(["--timeout", "120"])
-        .output()
-        .unwrap_or_else(|e| panic!("run_sim.py: {e}"));
-    let r: serde_json::Value =
-        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("run_sim.py output: {e}"));
-    assert_eq!(r["ok"], true, "runner: {r}");
-    let want = |k: &str| {
-        r[k].as_f64()
-            .unwrap_or_else(|| panic!("runner gives no {k}"))
-    };
+    differential(&programs(), &programs().join("turn.ngc"), 0.0, |h| {
+        press(h, "turn.ngc");
+    });
+}
 
-    let _sim = start_sim(&lcnc, &sim, &std::env::temp_dir().join("intuigui-run"));
+#[test]
+fn a_changed_scan_covers_what_the_runner_covers() {
+    let scans = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/scans");
+    // the jaws' face is 50 mm behind the part's front face
+    let g54_z = intuicam_nc::MachineKinematics::MODULATHE_V2_SIM.jaw_face_z_mm + 50.0;
+    let expected = scans.join("collar_shaft.ngc.expected");
+    differential(&scans, &expected, g54_z, |h| {
+        press(h, "collar_shaft.json");
+        enter(h, "Front face to jaws", "50");
+        enter(h, "In the jaws", "25");
+        press(h, "Held like this");
+        for (surface, size) in [("Diameter Ø20.0", "19.6"), ("Diameter Ø19.99", "19 h6")] {
+            tap(h, surface);
+            enter(h, "New diameter", size);
+            press(h, "Change it");
+        }
+        tap(h, "Diameter Ø20.0");
+        press(h, "Add a groove");
+        enter(h, "From the front", "8");
+        enter(h, "Width", "4");
+        enter(h, "Down to Ø", "16");
+        press(h, "Cut this groove");
+    });
+}
+
+/// LinuxCNC on the sim, switched on and homed, and the page listing `folder`.
+fn switched_on(lcnc: &Path, sim: &Path, folder: &Path) -> (common::Sim, H) {
+    let running = start_sim(lcnc, sim, &std::env::temp_dir().join("intuigui-run"));
     let c = LinuxCnc::connect(&LinuxCncConfig {
         linuxcnc_bin: Some(lcnc.join("bin")),
         ..LinuxCncConfig::default()
     })
     .unwrap_or_else(|e| panic!("connect: {e}"));
     let mut gui = IntuiGui::new(Box::new(c));
-    gui.machine.set_program_dir(programs());
+    gui.machine.set_program_dir(folder.to_path_buf());
     let mut h = Harness::builder()
         .with_size(egui::vec2(1280.0, 800.0))
         .with_context_setup(design::install)
@@ -114,8 +145,51 @@ fn page_run_covers_what_the_runner_covers() {
     }
     sleep(Duration::from_millis(500));
 
+    (running, h)
+}
+
+/// Runs `ngc` with the sim's runner, then what `pick` picks on the page listing `folder`,
+/// with work zero at machine z `g54_z`, and compares the ranges.
+fn differential(folder: &Path, ngc: &Path, g54_z: f64, pick: impl FnOnce(&mut H)) {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((lcnc, sim)) = env_dirs() else {
+        eprintln!("skipped: set LINUXCNC_DIR and LINUXCNC_LATHE_SIM_DIR");
+        return;
+    };
+    let out = Proc::new("python3")
+        .arg(sim.join("runner/run_sim.py"))
+        .arg("--linuxcnc-dir")
+        .arg(&lcnc)
+        .arg("--ini")
+        .arg(sim.join("configs/modulathe_v2/modulathe_v2_headless.ini"))
+        .arg("--ngc")
+        .arg(ngc)
+        .arg("--tool-table")
+        .arg(sim.join("configs/modulathe_v2/tool.tbl"))
+        .args(["--g54-x", "0", "--g54-z", &format!("{g54_z:.6}")])
+        .args(["--feed-override", "100", "--timeout", "300"])
+        .output()
+        .unwrap_or_else(|e| panic!("run_sim.py: {e}"));
+    let r: serde_json::Value =
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("run_sim.py output: {e}"));
+    assert_eq!(r["ok"], true, "runner: {r}");
+    let want = |k: &str| {
+        r[k].as_f64()
+            .unwrap_or_else(|| panic!("runner gives no {k}"))
+    };
+
+    let (_sim, mut h) = switched_on(&lcnc, &sim, folder);
+    let zero = format!("G10 L2 P1 X0 Z{g54_z:.6}");
+    for cmd in [
+        Command::SetMode(OperatingMode::ManualDataInput),
+        Command::ManualDataInput(zero),
+    ] {
+        let c = h.state_mut().machine.controller_mut();
+        c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
+        sleep(Duration::from_millis(300));
+    }
     press(&mut h, "Program");
-    press(&mut h, "turn.ngc");
+    pick(&mut h);
     press(&mut h, "Run program");
     let (mut x0, mut x1, mut z0, mut z1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
     let t0 = Instant::now();
@@ -131,8 +205,16 @@ fn page_run_covers_what_the_runner_covers() {
         if started && s.program_state == ProgramState::Idle {
             break;
         }
+        // a stop for the operator to change the tool (M00)
+        if s.program_state == ProgramState::Paused {
+            h.step();
+            h.step();
+            if h.query_by_label("Continue").is_some() {
+                press(&mut h, "Continue");
+            }
+        }
         assert!(
-            t0.elapsed() < Duration::from_secs(120),
+            t0.elapsed() < Duration::from_secs(300),
             "program did not end"
         );
         sleep(Duration::from_millis(10));
