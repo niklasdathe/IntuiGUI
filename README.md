@@ -70,6 +70,38 @@ the log, newest first. Errors also show as a "new error" badge on the other page
 > [`docs/design-system.md`](docs/design-system.md). The 2025 Python/QtVCP screen was
 > removed and is kept only in the git history.
 
+## Install on the machine
+
+The Debian package is for the Linux computer that runs LinuxCNC: Debian 12 or newer and
+Raspberry Pi OS from 2023 on (`amd64` or `arm64`). It is built by the
+[`Package` workflow](https://github.com/niklasdathe/IntuiGUI/actions/workflows/package.yml)
+(artifacts of each run; [releases](https://github.com/niklasdathe/IntuiGUI/releases) once a
+version is tagged).
+
+```sh
+sudo apt install ./intuigui_*_amd64.deb   # on a Raspberry Pi: _arm64.deb
+intuigui --setup ~/linuxcnc/configs/my-lathe/my-lathe.ini
+linuxcnc ~/linuxcnc/configs/my-lathe/my-lathe.ini   # opens IntuiGUI
+```
+
+- The package loads IntuiGUI's firewall rule at every start of the computer, before the
+  network, so other computers cannot reach LinuxCNC's control ports.
+- `--setup` gives LinuxCNC its own passwords on this machine, makes it open IntuiGUI and
+  lets only the file's owner read the file. It adds one marked block at the top of the INI
+  file and changes nothing else; delete the block to go back to the old screen.
+- IntuiGUI needs **LinuxCNC 2.10**. Debian 12's own package is 2.9, which IntuiGUI refuses
+  with a message (its command interface crashes at one of the status queries, issue #85).
+- `sudo apt remove intuigui` takes the firewall rule away again.
+
+![IntuiGUI on a clean Debian 12 machine, opened by LinuxCNC](docs/images/issues/78/installed-debian12.png)
+
+*The installed package on a clean Debian 12 machine after a restart: LinuxCNC 2.10 on the
+virtual ModuLathe v2 opened it, and the ports are closed, so there is no warning (64 colours).*
+
+CI installs the package on a clean Debian 12 machine and checks from a second computer that
+the ports stay closed through restarts, an update and restarts of Debian's own firewall. A
+Raspberry Pi has not been tried yet.
+
 ## Try it
 
 ```sh
@@ -91,12 +123,11 @@ error queue and each reader takes the errors it reads, so do not run AXIS, anoth
 alongside it, or IntuiGUI will miss errors (issue #18). Status-only clients are fine.
 
 LinuxCNC's control ports (5005 and 5007) are open to every computer on the network, and
-port 5005 has no password. On a machine connected to a network, load IntuiGUI's firewall
-rule: `sudo nft -f packaging/firewall/intuigui.nft` (until the next restart; the packages of
-roadmap phase 7.2 will load it at every start). The machine page warns while the ports are
-open. Own `linuxcncrsh` passwords go into LinuxCNC's INI file,
-`DISPLAY = linuxcncrsh --connectpw … --enablepw …`, which `--ini` reads; keep that file
-readable for the machine's user only, and don't rely on passwords alone (issue #78).
+port 5005 has no password. The package closes them (above). Without it, load the rule by
+hand after each start: `sudo nft -f packaging/firewall/intuigui.nft`. The machine page warns
+while the ports are open. `intuigui --setup` sets own `linuxcncrsh` passwords, but don't rely
+on passwords alone: port 5005 has none, and other users of the same computer can see them
+in the list of running programs (issue #78).
 
 Screenshots are regenerated with `INTUIGUI_SCREENSHOTS=1 cargo test -p intuigui-app`.
 

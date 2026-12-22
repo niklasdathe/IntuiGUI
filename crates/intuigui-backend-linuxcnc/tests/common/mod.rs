@@ -66,6 +66,12 @@ pub fn start_sim(lcnc: &Path, sim: &Path, work: &Path) -> Sim {
 
 /// [`start_sim`] with another `DISPLAY` line.
 pub fn start_sim_with(lcnc: &Path, sim: &Path, work: &Path, display: &str) -> Sim {
+    stage_sim(sim, work, display);
+    start_staged(lcnc, work, &lcnc.join("bin"))
+}
+
+/// Write the sim's headless ModuLathe configuration to `work`, as `m.ini`.
+pub fn stage_sim(sim: &Path, work: &Path, display: &str) {
     std::fs::create_dir_all(work).unwrap_or(());
     let tool = work.join("tool.tbl");
     std::fs::copy(sim.join("configs/modulathe_v2/tool.tbl"), &tool).unwrap_or(0);
@@ -88,7 +94,11 @@ pub fn start_sim_with(lcnc: &Path, sim: &Path, work: &Path, display: &str) -> Si
         staged.is_ok_and(|s| s.success()),
         "staging the sim ini failed"
     );
+}
 
+/// Start LinuxCNC on the configuration [`stage_sim`] wrote, with the folder `programs`
+/// first in its `PATH`.
+pub fn start_staged(lcnc: &Path, work: &Path, programs: &Path) -> Sim {
     assert!(
         TcpStream::connect("127.0.0.1:5007").is_err(),
         "a LinuxCNC is already listening on 5007; stop it first"
@@ -100,7 +110,8 @@ pub fn start_sim_with(lcnc: &Path, sim: &Path, work: &Path, display: &str) -> Si
         .env(
             "PATH",
             format!(
-                "{}:{}:{}",
+                "{}:{}:{}:{}",
+                programs.display(),
                 lcnc.join("bin").display(),
                 lcnc.join("scripts").display(),
                 std::env::var("PATH").unwrap_or_default()

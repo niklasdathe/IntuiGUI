@@ -4,6 +4,7 @@
 #   5007 linuxcncrsh (text commands, passwords sent in the clear)
 # LinuxCNC listens on every network interface and has no setting to listen on one only.
 #
+# The Debian package loads it at every start (packaging/deb/intuigui-firewall.service).
 # Load:   sudo nft -f intuigui.nft      (again replaces the table, nothing is doubled)
 # Remove: sudo nft delete table inet intuigui
 #
