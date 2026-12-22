@@ -25,7 +25,7 @@ use std::path::PathBuf;
 use intuigui_controller::Controller;
 use intuigui_protocol::{
     Axis, Capabilities, Command, CommandError, Event, IoValue, MachineStatus, ProgramState,
-    SpindleDirection, SpindleStatus, ToolChanger, ToolEntry,
+    SpindleDirection, SpindleStatus, ToolChanger, ToolEntry, WORK_OFFSETS,
 };
 
 use hal::HalCmd;
@@ -86,6 +86,13 @@ const STATUS_PINS: [&str; 5] = [
     "spindle.0.revs",
     "motion.program-line",
 ];
+
+/// The HAL pins with the tool offset in use, one per axis (`motion(9)`).
+fn tool_offset_pins(axes: &[Axis]) -> Vec<String> {
+    axes.iter()
+        .map(|a| format!("motion.tooloffset.{}", a.letter().to_ascii_lowercase()))
+        .collect()
+}
 
 /// Tracks whether an executing program has reached a motion line yet so `program_line`
 /// agrees with `linuxcnc.stat.motion_line` (issues #39, #40, #43).
@@ -331,6 +338,29 @@ impl LinuxCnc {
         self.rsh.set(sub).map_err(rsh_err)
     }
 
+    /// How a `G10` block writes lengths now. LinuxCNC reads the `X` of `G10 L1`, `L10` and
+    /// `L20` as a diameter in `G7` and every length in inches in `G20` (observed,
+    /// `docs/bridge/linuxcnc-observed.md`), so the words follow the active modes and the
+    /// operator's modes stay as they are.
+    fn words(&mut self) -> Result<parse::LengthWords, CommandError> {
+        Ok(parse::LengthWords::from_codes(
+            &self.values("program_codes")?,
+        ))
+    }
+
+    fn tool_in_use(&mut self) -> Result<u32, CommandError> {
+        Ok(self.number("tool", 0)? as u32)
+    }
+
+    fn mdi(&mut self, block: &str) -> Result<(), CommandError> {
+        self.set(&format!("mdi {block}"))
+    }
+
+    /// An axis this machine has, or `Unsupported`.
+    fn configured(&self, axis: Axis) -> Result<Axis, CommandError> {
+        self.joint_of(axis).map(|_| axis)
+    }
+
     /// `get error`, `get operator_display` or `get operator_text`: `OK` when there is none.
     fn next_event(&mut self, sub: &str) -> Result<Option<String>, CommandError> {
         let text = self.rsh.get_text(sub).map_err(rsh_err)?;
@@ -429,8 +459,17 @@ impl Controller for LinuxCnc {
             .collect();
         homed.sort_by_key(|(a, _)| *a);
         let machine_position = self.axis_values("abs_act_pos")?;
-        let work_position = self.axis_values("rel_act_pos")?;
-        let work_offset = self.axis_values("pos_offset")?;
+        let mut work_position = self.axis_values("rel_act_pos")?;
+        let active_codes = self.values("program_codes")?;
+        // In `G20` LinuxCNC answers `get pos_offset` in inches, the positions stay in the
+        // machine's millimetres (observed).
+        let unit = parse::LengthWords::from_codes(&active_codes).unit_mm();
+        let mut work_offset = self.axis_values("pos_offset")?;
+        for (axis, offset) in &mut work_offset {
+            if !axis.is_rotary() {
+                *offset *= unit;
+            }
+        }
         let feed_override_percent = self.number("feed_override", 0)?;
         let spindle_override = self.number("spindle_override", 1)?;
         let dir_values = self.values("spindle 0")?;
@@ -442,12 +481,25 @@ impl Controller for LinuxCnc {
         let mist = self.flag("mist")?;
         let tool = self.number("tool", 0)? as u32;
         let program = self.rsh.get_text("program").map_err(rsh_err)?;
-        let pins = self.hal.getp(&STATUS_PINS).map_err(io_err)?;
+        let offset_pins = tool_offset_pins(&self.capabilities.axes);
+        let names: Vec<&str> = STATUS_PINS
+            .into_iter()
+            .chain(offset_pins.iter().map(String::as_str))
+            .collect();
+        let pins = self.hal.getp(&names).map_err(io_err)?;
         let pin = |i: usize| -> Option<f64> {
             pins.get(i)
                 .and_then(|v| v.as_deref())
                 .and_then(|s| s.parse().ok())
         };
+        // `get rel_act_pos` leaves the tool offset in, against its man page (observed, issue
+        // #99), and `get tool_offset` gives only Z.
+        for (i, (axis, position)) in work_position.iter_mut().enumerate() {
+            let offset = pin(STATUS_PINS.len() + i).ok_or_else(|| {
+                CommandError::Refused(format!("cannot read the tool offset of {axis:?}"))
+            })?;
+            *position -= offset;
+        }
         let velocity = pin(0);
         #[allow(clippy::cast_possible_truncation)]
         let hal_motion_line = pin(4).map(|v| v.round() as i64);
@@ -473,7 +525,6 @@ impl Controller for LinuxCnc {
                 hal_motion_line,
             )
         };
-        let active_codes = self.values("program_codes")?;
         Ok(MachineStatus {
             state: parse::machine_state(estop, machine),
             mode,
@@ -533,7 +584,7 @@ impl Controller for LinuxCnc {
                 let t = self.jog_target(*axis)?;
                 self.set(&format!("jog_stop {t}"))
             }
-            Command::ManualDataInput(block) => self.set(&format!("mdi {block}")),
+            Command::ManualDataInput(block) => self.mdi(block),
             Command::OpenProgram(path) => {
                 self.set(&format!("open {path}"))?;
                 self.line.on_open();
@@ -590,6 +641,48 @@ impl Controller for LinuxCnc {
             }
             Command::Flood(on) => self.set(&format!("flood {}", if *on { "on" } else { "off" })),
             Command::Mist(on) => self.set(&format!("mist {}", if *on { "on" } else { "off" })),
+            // LinuxCNC G-code and M-code references: "M61 Set Current Tool" (no tool change;
+            // the offsets need a `G43` after it), "G10 L1", "G10 L10" and "G10 L20". `G43`
+            // comes before `G10` within one block and has to follow it in a block of its own
+            // (both observed).
+            Command::ToolInPlace(tool) => self.mdi(&format!("M61 Q{tool} G43")),
+            Command::SetTool(t) => {
+                let w = self.words()?;
+                self.mdi(&format!(
+                    "G10 L1 P{} {} {} R{} Q{}",
+                    t.number,
+                    w.word(Axis::X, t.x_offset),
+                    w.word(Axis::Z, t.z_offset),
+                    w.length(t.nose_radius),
+                    t.orientation
+                ))?;
+                if self.tool_in_use()? == t.number {
+                    self.mdi("G43")?;
+                }
+                Ok(())
+            }
+            Command::TouchOffTool { axis, position } => {
+                let axis = self.configured(*axis)?;
+                let tool = self.tool_in_use()?;
+                if tool == 0 {
+                    return Err(CommandError::NotAllowed("no tool is in place".into()));
+                }
+                let word = self.words()?.word(axis, *position);
+                self.mdi(&format!("G10 L10 P{tool} {word}"))?;
+                self.mdi("G43")
+            }
+            Command::SelectWorkOffset(n) => {
+                let word = usize::from(*n)
+                    .checked_sub(1)
+                    .and_then(|i| WORK_OFFSETS.get(i))
+                    .ok_or(CommandError::Unsupported)?;
+                self.mdi(word)
+            }
+            Command::TouchOffWork { axis, position } => {
+                let axis = self.configured(*axis)?;
+                let word = self.words()?.word(axis, *position);
+                self.mdi(&format!("G43 G10 L20 P0 {word}"))
+            }
         }
     }
 

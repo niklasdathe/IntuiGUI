@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::Controller;
 use intuigui_protocol::{
-    Axis, Command, Event, MachineState, MachineStatus, OperatingMode, ProgramState,
+    Axis, Command, CommandError, Event, MachineState, MachineStatus, OperatingMode, ProgramState,
+    ToolValues,
 };
 
 /// What is compared at each checkpoint: the operator-visible state, not timing.
@@ -182,8 +183,175 @@ pub fn run(c: &mut dyn Controller, sc: &Scenario) -> Result<Vec<Checkpoint>, Fai
     Ok(out)
 }
 
+/// What is compared after each step of [`run_setup`]: the tool in place, the offsets and
+/// what the position reads with them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetupCheckpoint {
+    /// Step name.
+    pub step: String,
+    /// Tool in place.
+    pub tool: Option<u32>,
+    /// Number of the active work offset (1 = `G54`).
+    pub work_offset_number: Option<u8>,
+    /// The active work offset, rounded to 1 µm like every length here.
+    pub work_offset: Vec<(Axis, f64)>,
+    /// Machine position.
+    pub machine_position: Vec<(Axis, f64)>,
+    /// Position with the work offset and the tool's offset.
+    pub work_position: Vec<(Axis, f64)>,
+    /// Tools 1 and 2 in the table.
+    pub tools: Vec<ToolValues>,
+    /// Whether the controller refused the step or reported an error.
+    pub refused: bool,
+}
+
+/// The commands of [`run_setup`], one step each. `X` typed as a block is a diameter in `G7`
+/// and lengths are inches in `G20`; the commands themselves always give radii in
+/// millimetres, so the steps in `G8` and `G20` must come out alike.
+fn setup_steps() -> Vec<(&'static str, Command)> {
+    let block = |b: &str| Command::ManualDataInput(b.into());
+    let touch_tool = |axis, position| Command::TouchOffTool { axis, position };
+    let touch_work = |axis, position| Command::TouchOffWork { axis, position };
+    let tool_2 = ToolValues {
+        number: 2,
+        x_offset: 1.25,
+        z_offset: -3.5,
+        nose_radius: 0.2,
+        orientation: 3,
+    };
+    vec![
+        ("move to the part", block("G7 G0 X20 Z-5")),
+        ("tool 1 in place", Command::ToolInPlace(1)),
+        ("tool 1 touches a diameter", touch_tool(Axis::X, 12.5)),
+        ("tool 1 touches the face", touch_tool(Axis::Z, 0.0)),
+        ("write tool 2", Command::SetTool(tool_2)),
+        ("tool 2 in place", Command::ToolInPlace(2)),
+        (
+            "write the tool in place",
+            Command::SetTool(ToolValues {
+                x_offset: 1.5,
+                ..tool_2
+            }),
+        ),
+        ("second zero point", Command::SelectWorkOffset(2)),
+        ("zero on the face", touch_work(Axis::Z, 1.5)),
+        ("zero across", touch_work(Axis::X, 10.0)),
+        ("move with both offsets", block("G0 X30 Z2")),
+        ("first zero point again", Command::SelectWorkOffset(1)),
+        ("radius mode", block("G8")),
+        ("touch in radius mode", touch_tool(Axis::X, 11.0)),
+        ("inch mode", block("G7 G20")),
+        ("touch in inch mode", touch_tool(Axis::X, 12.7)),
+        ("zero in inch mode", touch_work(Axis::Z, 2.0)),
+        ("millimetres again", block("G21")),
+        ("offsets off", block("G49")),
+        ("zero with the offsets off", touch_work(Axis::Z, 0.0)),
+        ("a tool the table lacks", Command::ToolInPlace(40)),
+        ("no tool", Command::ToolInPlace(0)),
+    ]
+}
+
+/// Run the scripted set-up session (tool in place, touch-off, zero points) on a controller
+/// in emergency stop and return its checkpoints.
+pub fn run_setup(c: &mut dyn Controller, sc: &Scenario) -> Result<Vec<SetupCheckpoint>, Failure> {
+    let mut out = Vec::new();
+    let settle = |c: &mut dyn Controller, step: &str| -> Result<MachineStatus, Failure> {
+        let t0 = Instant::now();
+        let mut last = c.status().map_err(|e| fail(step, e.to_string()))?;
+        let mut same = 0;
+        // A controller may take a moment to start a block and to show its result.
+        while same < 4 {
+            sleep(sc.poll);
+            let s = c.status().map_err(|e| fail(step, e.to_string()))?;
+            let still = s.program_state == ProgramState::Idle && s.velocity.unwrap_or(0.0) == 0.0;
+            same = if still && s == last { same + 1 } else { 0 };
+            last = s;
+            if t0.elapsed() > sc.timeout {
+                return Err(fail(step, format!("does not settle: {last:?}")));
+            }
+        }
+        Ok(last)
+    };
+    for cmd in [
+        Command::ResetEmergencyStop,
+        Command::PowerOn,
+        Command::SetMode(OperatingMode::Manual),
+        Command::HomeAll,
+    ] {
+        c.command(&cmd)
+            .map_err(|e| fail("start", format!("{cmd:?}: {e}")))?;
+        settle(c, "start")?;
+    }
+    let t0 = Instant::now();
+    while !c
+        .status()
+        .is_ok_and(|s| s.homed.iter().all(|(_, homed)| *homed))
+    {
+        if t0.elapsed() > sc.timeout {
+            return Err(fail("start", "not homed"));
+        }
+        sleep(sc.poll);
+    }
+    c.command(&Command::SetMode(OperatingMode::ManualDataInput))
+        .map_err(|e| fail("start", e.to_string()))?;
+    c.events().map_err(|e| fail("start", e.to_string()))?;
+
+    let micron = |v: f64| (v * 1000.0).round() / 1000.0 + 0.0;
+    let round = |v: &[(Axis, f64)]| v.iter().map(|(a, x)| (*a, micron(*x))).collect();
+    for (step, cmd) in setup_steps() {
+        // A controller may refuse at once, report an error event, or both.
+        let refused = match c.command(&cmd) {
+            Ok(()) => false,
+            Err(CommandError::Refused(_)) => true,
+            Err(e) => return Err(fail(step, format!("{cmd:?}: {e}"))),
+        };
+        let s = settle(c, step)?;
+        let table = c.tool_table().map_err(|e| fail(step, e.to_string()))?;
+        let events = c.events().map_err(|e| fail(step, e.to_string()))?;
+        out.push(SetupCheckpoint {
+            step: step.into(),
+            tool: s.tool,
+            work_offset_number: s.work_offset_number(),
+            work_offset: round(&s.work_offset),
+            machine_position: round(&s.machine_position),
+            work_position: round(&s.work_position),
+            tools: table
+                .iter()
+                .filter(|t| t.number == 1 || t.number == 2)
+                .map(|t| ToolValues {
+                    number: t.number,
+                    x_offset: micron(t.x_offset),
+                    z_offset: micron(t.z_offset),
+                    nose_radius: micron(t.nose_radius),
+                    orientation: t.orientation.unwrap_or(0),
+                })
+                .collect(),
+            refused: refused || events.iter().any(|e| matches!(e, Event::Error(_))),
+        });
+    }
+    Ok(out)
+}
+
+/// A checkpoint of either session.
+pub trait Named: PartialEq + core::fmt::Debug {
+    /// The step it was taken after.
+    fn step(&self) -> &str;
+}
+
+impl Named for Checkpoint {
+    fn step(&self) -> &str {
+        &self.step
+    }
+}
+
+impl Named for SetupCheckpoint {
+    fn step(&self) -> &str {
+        &self.step
+    }
+}
+
 /// Compare a backend's checkpoints with the reference. Returns every difference.
-pub fn differences(reference: &[Checkpoint], got: &[Checkpoint]) -> Vec<String> {
+pub fn differences<C: Named>(reference: &[C], got: &[C]) -> Vec<String> {
     let mut d = Vec::new();
     if reference.len() != got.len() {
         d.push(format!(
@@ -194,7 +362,7 @@ pub fn differences(reference: &[Checkpoint], got: &[Checkpoint]) -> Vec<String> 
     }
     for (r, g) in reference.iter().zip(got) {
         if r != g {
-            d.push(format!("{}: expected {r:?}, got {g:?}", r.step));
+            d.push(format!("{}: expected {r:?}, got {g:?}", r.step()));
         }
     }
     d

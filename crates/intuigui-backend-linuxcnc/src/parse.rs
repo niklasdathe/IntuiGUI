@@ -199,6 +199,47 @@ pub fn tool_table(text: &str) -> Vec<intuigui_protocol::ToolEntry> {
     out
 }
 
+/// How lengths are written in a `G10` block under the active modes (LinuxCNC G-code
+/// reference, "G20, G21 Units" and "G7 Lathe Diameter Mode").
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LengthWords {
+    diameter: bool,
+    inch: bool,
+}
+
+impl LengthWords {
+    /// From the words of `get program_codes`.
+    pub fn from_codes(codes: &[String]) -> LengthWords {
+        let on = |code: &str| codes.iter().any(|c| c.eq_ignore_ascii_case(code));
+        LengthWords {
+            diameter: on("G7"),
+            inch: on("G20"),
+        }
+    }
+
+    /// The active unit in millimetres.
+    pub fn unit_mm(self) -> f64 {
+        if self.inch { 25.4 } else { 1.0 }
+    }
+
+    /// A length of `mm`, in the active unit. Written to 0.1 nm or finer, so that the six
+    /// decimals of the tool table file are kept.
+    pub fn length(self, mm: f64) -> String {
+        if self.inch {
+            format!("{:.8}", mm / self.unit_mm())
+        } else {
+            format!("{mm:.7}")
+        }
+    }
+
+    /// An axis word for `mm`; `X` is given as a radius and written as a diameter in `G7`.
+    pub fn word(self, axis: Axis, mm: f64) -> String {
+        let twice = self.diameter && axis == Axis::X;
+        let mm = if twice { 2.0 * mm } else { mm };
+        format!("{}{}", axis.letter(), self.length(mm))
+    }
+}
+
 /// The `linuxcncrsh` options IntuiGUI needs to connect (`linuxcncrsh(1)`, "Options").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RshOption {
@@ -317,6 +358,23 @@ mod tests {
         assert_eq!(t[1].orientation, Some(0));
         assert_eq!(t[1].comment, "rem");
         assert_eq!((t[2].pocket, t[2].orientation), (None, Some(0)));
+    }
+
+    // Reference: LinuxCNC G-code reference, "G7 Lathe Diameter Mode" (X is a diameter) and
+    // "G20, G21 Units" (1 in = 25.4 mm); that `G10` follows both is checked on LinuxCNC in
+    // `tests/conformance_reference.rs`.
+    #[test]
+    fn lengths_follow_the_active_modes() {
+        let words = |codes: &str| {
+            let v: Vec<String> = codes.split(' ').map(str::to_string).collect();
+            LengthWords::from_codes(&v)
+        };
+        let mm = words("G80 G18 G21 G7 G54");
+        assert_eq!(mm.word(Axis::X, 12.5), "X25.0000000");
+        assert_eq!(mm.word(Axis::Z, -1.0), "Z-1.0000000");
+        assert_eq!(words("G21 G8").word(Axis::X, 12.5), "X12.5000000");
+        assert_eq!(words("G20 G7").word(Axis::X, 12.7), "X1.00000000");
+        assert_eq!(words("G20 G7").length(25.4), "1.00000000");
     }
 
     #[test]

@@ -5,22 +5,41 @@
 //! table; then again after `G10 L1` changes a tool (LinuxCNC G-code reference, "G10 L1
 //! Set Tool Table"), which LinuxCNC writes back to the table file.
 //!
+//! Then the set-up session of the conformance suite (tool in place, touch-off, zero points;
+//! issue #96): after it the table, the offsets and the positions equal `linuxcnc.stat`, and
+//! its checkpoints are the reference the mock backend is held to. Re-record them with
+//! `INTUIGUI_RECORD_CONFORMANCE=1`.
+//!
 //! Needs `LINUXCNC_DIR` and `LINUXCNC_LATHE_SIM_DIR`; skips without them.
 
 mod common;
 
 use std::path::Path;
 use std::process::Command as Proc;
+use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use common::{env_dirs, python_env, start_sim};
+use common::{compare, env_dirs, python_env, start_sim};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
 use intuigui_controller::Controller;
-use intuigui_protocol::{Command, MachineState, OperatingMode, ProgramState, ToolEntry};
+use intuigui_controller::conformance::{self, Scenario, SetupCheckpoint};
+use intuigui_protocol::{Axis, Command, MachineState, OperatingMode, ProgramState, ToolEntry};
+
+/// One LinuxCNC at a time.
+static ONE: Mutex<()> = Mutex::new(());
 
 fn oracle(lcnc: &Path) -> Vec<serde_json::Value> {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/oracle/tool_table.py");
+    match run_oracle(lcnc, "tool_table.py") {
+        serde_json::Value::Array(tools) => tools,
+        other => panic!("oracle: {other}"),
+    }
+}
+
+fn run_oracle(lcnc: &Path, script: &str) -> serde_json::Value {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/oracle")
+        .join(script);
     let mut cmd = Proc::new("python3");
     cmd.arg(script);
     python_env(&mut cmd, lcnc);
@@ -85,6 +104,7 @@ fn tool_table_matches_linuxcnc_stat() {
         eprintln!("skipped: set LINUXCNC_DIR and LINUXCNC_LATHE_SIM_DIR");
         return;
     };
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let work = std::env::temp_dir().join("intuigui-tool-table");
     let _sim = start_sim(&lcnc, &sim, &work);
     let mut c = LinuxCnc::connect(&LinuxCncConfig {
@@ -129,4 +149,62 @@ fn tool_table_matches_linuxcnc_stat() {
     same("after G10 L1", &table, &oracle(&lcnc));
 
     let _ = c.shutdown();
+}
+
+#[test]
+fn setting_up_tools_and_zero_points_matches_linuxcnc_stat() {
+    let Some((lcnc, sim)) = env_dirs() else {
+        eprintln!("skipped: set LINUXCNC_DIR and LINUXCNC_LATHE_SIM_DIR");
+        return;
+    };
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let work = std::env::temp_dir().join("intuigui-set-up");
+    let _sim = start_sim(&lcnc, &sim, &work);
+    let mut c = LinuxCnc::connect(&LinuxCncConfig {
+        linuxcnc_bin: Some(lcnc.join("bin")),
+        ..LinuxCncConfig::default()
+    })
+    .unwrap_or_else(|e| panic!("connect: {e}"));
+    let sc = Scenario {
+        program: String::new(),
+        timeout: Duration::from_secs(60),
+        poll: Duration::from_millis(50),
+    };
+    let got = conformance::run_setup(&mut c, &sc).unwrap_or_else(|f| panic!("{f:?}"));
+
+    // LinuxCNC's own account of where the session ended, then of one more touch-off with a
+    // tool in place (the session ends without one).
+    let check = |c: &mut LinuxCnc, step: &str| {
+        let status = common::settled(c);
+        compare(step, &status, &run_oracle(&lcnc, "stat.py"));
+        let table = c.tool_table().unwrap_or_else(|e| panic!("{e}"));
+        same(step, &table, &oracle(&lcnc));
+    };
+    check(&mut c, "after the session");
+    for cmd in [
+        Command::ToolInPlace(2),
+        Command::TouchOffTool {
+            axis: Axis::X,
+            position: 9.876,
+        },
+    ] {
+        c.command(&cmd).unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
+    }
+    check(&mut c, "one more touch-off");
+    let s = c.status().unwrap_or_else(|e| panic!("{e}"));
+    assert!((s.work_position[0].1 - 9.876).abs() < 1e-6, "{s:?}");
+    let _ = c.shutdown();
+
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../intuigui-controller/tests/reference/conformance/setup_modulathe_v2.json");
+    if std::env::var_os("INTUIGUI_RECORD_CONFORMANCE").is_some() {
+        let text = serde_json::to_string_pretty(&got).unwrap_or_default();
+        std::fs::write(&file, text + "\n").unwrap_or_else(|e| panic!("write: {e}"));
+        return;
+    }
+    let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("read: {e}"));
+    let reference: Vec<SetupCheckpoint> =
+        serde_json::from_str(&text).unwrap_or_else(|e| panic!("parse: {e}"));
+    let d = conformance::differences(&reference, &got);
+    assert!(d.is_empty(), "{}", d.join("\n"));
 }

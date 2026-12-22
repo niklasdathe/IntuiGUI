@@ -119,6 +119,7 @@ jobs:
           export LINUXCNC_LATHE_SIM_DIR="$GITHUB_WORKSPACE/lathe-sim"
           cargo test -p intuigui-app --test machine_page_live --test program_page_live \
             --test messages_live --test program_run_live --test backplot_live \
+            --test tools_page_live \
             -- --nocapture --test-threads=1
       - name: Screenshot on LinuxCNC
         uses: actions/upload-artifact@v4
@@ -128,4 +129,5 @@ jobs:
             docs/images/machine-page-linuxcnc.png
             docs/images/program-page-linuxcnc.png
             docs/images/messages-page-linuxcnc.png
+            docs/images/tools-page-linuxcnc.png
             docs/images/program-toolpath.png

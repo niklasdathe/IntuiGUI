@@ -26,7 +26,7 @@ linuxcnc-grpc, both on the simulator, in CI only.
 | Interpreter state (idle, running, paused) | `interp_state`, `paused` | rsh `get program_status` | |
 | Homed per joint | `homed` | rsh `get joint_homed -1` | |
 | Machine position (commanded / actual) | `position`, `actual_position` | HAL `axis.L.pos-cmd`, `joint.N.pos-fb`; rsh `get abs_cmd_pos`, `get abs_act_pos` | HAL for the live DRO and twin (servo rate); rsh as a cross-check |
-| Work position | position − `g5x_offset` − `g92_offset` − tool offset | rsh `get rel_act_pos`, `get rel_cmd_pos` | |
+| Work position | position − `g5x_offset` − `g92_offset` − tool offset | rsh `get rel_act_pos` minus HAL `motion.tooloffset.*` | rsh leaves the tool offset in (#99) |
 | Active work offset values | `g5x_offset`, `g5x_index` | rsh `get pos_offset` | `G54…G59` index: from `get program_codes` |
 | Current velocity | `current_vel` | HAL `motion.current-vel` | |
 | Distance to go | `distance_to_go` | **gap** | can be derived from the preview and position; decide in 1.3 |
@@ -38,7 +38,7 @@ linuxcnc-grpc, both on the simulator, in CI only.
 | Spindle revolutions (twin angle) | — | HAL `spindle.0.revs` | IntuiCAM's C1 twin uses revs |
 | Coolant flood / mist | `flood`, `mist` | rsh `get flood`, `get mist` | |
 | Tool in spindle | `tool_in_spindle` | rsh `get tool` | |
-| Tool offset in use | `tool_offset` | rsh `get tool_offset` | |
+| Tool offset in use | `tool_offset` | HAL `motion.tooloffset.*` | rsh `get tool_offset` gives only Z |
 | Tool table | `tool_table` | the `.tbl` file named by rsh `get inifile` and `get ini TOOL_TABLE EMCIO` (`parse::tool_table`, #59) | |
 | Program file | `file` | rsh `get program` | |
 | Program line (executing) | `motion_line`, `current_line` | HAL `motion.program-line`; rsh `get program_line` | |
@@ -72,6 +72,7 @@ linuxcnc-grpc, both on the simulator, in CI only.
 | Spindle on / off / faster / slower | `spindle(…)` | rsh `set spindle` |
 | Coolant | `flood(…)`, `mist(…)` | rsh `set flood`, `set mist` |
 | Tool offset / reload table | `tool_offset(…)`, `load_tool_table()` | rsh `set tool_offset`, `set load_tool_table` |
+| Tool in place, tool values, touch-off, zero points | `mdi(text)` | rsh `set mdi` with `M61`, `G43`, `G10 L1` / `L10` / `L20`, `G54` … `G59.3` (#96) |
 | Optional stop | `set_optional_stop(b)` | rsh `set optional_stop` |
 | Override limits | `override_limits()` | rsh `set override_limits` |
 | Wait for completion | `wait_complete()` | rsh `set wait_mode done`, `set wait done` |

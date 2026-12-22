@@ -54,6 +54,12 @@ other surface stays. The scan is simulated: neither the scanner nor the lathe ha
 built. The program is checked to equal the one IntuiCAM posts for the same changes, byte
 for byte.*
 
+![IntuiGUI tools page on LinuxCNC](docs/images/tools-page-linuxcnc.png)
+
+*The tools page on LinuxCNC after the live test touched off T1: the part's front face is the
+zero point, and a measured diameter of 24.8 mm gave the tool its X offset. LinuxCNC's own
+status and tool table hold the same values.*
+
 ![IntuiGUI messages page on LinuxCNC](docs/images/messages-page-linuxcnc.png)
 
 *The messages page on LinuxCNC after the live test ran four faulty programs from the

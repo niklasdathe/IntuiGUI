@@ -11,8 +11,9 @@
 //! moves run at [`MockConfig::feed_velocity`] unless the block gives `G94 F`.
 //!
 //! The G-code it reads is a small subset of ISO 6983-1: `G0`, `G1`, `G7`/`G8` (lathe
-//! diameter/radius mode, as LinuxCNC documents them), `G94 F`, axis words for the
-//! configured axes, `M2`/`M30`; other words are accepted and ignored.
+//! diameter/radius mode, as LinuxCNC documents them), `G20`/`G21`, `G94 F`, axis words for
+//! the configured axes, `T`, `M6`, `G43`/`G49` and `G54` to `G59.3` (tools and work
+//! offsets), `M2`/`M30`; other words are accepted and ignored, a `G10` block as a whole.
 
 #![forbid(unsafe_code)]
 
@@ -26,6 +27,7 @@ use intuigui_controller::Controller;
 use intuigui_protocol::{
     Axis, Capabilities, Command, CommandError, Event, IoValue, MachineState, MachineStatus,
     OperatingMode, ProgramState, SpindleDirection, SpindleStatus, ToolChanger, ToolEntry,
+    WORK_OFFSETS,
 };
 
 /// One configured axis.
@@ -143,6 +145,23 @@ enum Effect {
     Spindle(SpindleDirection),
     Flood(bool),
     Mist(bool),
+    /// The tool in place (0: none).
+    Tool(u32),
+    /// `G43` (true) or `G49`.
+    ToolOffset(bool),
+    /// Active work offset, counted from 0.
+    WorkOffset(usize),
+    Inch(bool),
+}
+
+impl Effect {
+    /// Changes which offsets or units hold, nothing the operator sees moving or turning.
+    fn is_setup(self) -> bool {
+        matches!(
+            self,
+            Effect::Tool(_) | Effect::ToolOffset(_) | Effect::WorkOffset(_) | Effect::Inch(_)
+        )
+    }
 }
 
 /// The stand-in lathe.
@@ -164,11 +183,25 @@ pub struct MockLathe {
     spindle_speed: f64,
     velocity: f64,
     diameter_mode: bool,
+    inch: bool,
+    /// Tool in place, 0 for none.
+    tool: u32,
+    /// `G43` is active.
+    tool_offset_on: bool,
+    /// The tool offset in use, one value per axis; a table change shows here only after
+    /// the next `G43`, as on LinuxCNC.
+    tool_offset: Vec<f64>,
+    /// Work offsets `G54` … `G59.3`, one value per axis each.
+    work_offsets: Vec<Vec<f64>>,
+    /// Active work offset, counted from 0.
+    work: usize,
     feed_override: f64,
     spindle: SpindleStatus,
     flood: bool,
     mist: bool,
-    program: Option<(String, Vec<Move>)>,
+    /// Path and text of the loaded program; read again at each start, with the offsets
+    /// that hold then.
+    program: Option<(String, String)>,
     program_line: u32,
     /// Single block: hold after the move in progress ends.
     stepping: bool,
@@ -207,6 +240,12 @@ impl MockLathe {
         };
         MockLathe {
             position: vec![0.0; cfg.axes.len()],
+            inch: false,
+            tool: 0,
+            tool_offset_on: false,
+            tool_offset: vec![0.0; cfg.axes.len()],
+            work_offsets: vec![vec![0.0; cfg.axes.len()]; WORK_OFFSETS.len()],
+            work: 0,
             cfg,
             caps,
             clock,
@@ -376,7 +415,59 @@ impl MockLathe {
             Effect::Spindle(d) => self.spindle.direction = d,
             Effect::Flood(on) => self.flood = on,
             Effect::Mist(on) => self.mist = on,
+            Effect::Tool(n) => self.tool = n,
+            Effect::ToolOffset(on) => {
+                self.tool_offset_on = on;
+                self.tool_offset = self.table_offset(if on { self.tool } else { 0 });
+            }
+            Effect::WorkOffset(i) => self.work = i,
+            Effect::Inch(on) => self.inch = on,
         }
+    }
+
+    /// A tool's offsets from the table, one value per axis; zeros for no tool.
+    fn table_offset(&self, tool: u32) -> Vec<f64> {
+        let entry = self.cfg.tools.iter().find(|t| t.number == tool);
+        self.cfg
+            .axes
+            .iter()
+            .map(|a| match (entry, a.axis) {
+                (Some(t), Axis::X) => t.x_offset,
+                (Some(t), Axis::Z) => t.z_offset,
+                _ => 0.0,
+            })
+            .collect()
+    }
+
+    fn axis_index(&self, axis: Axis) -> Result<usize, CommandError> {
+        self.cfg
+            .axes
+            .iter()
+            .position(|a| a.axis == axis)
+            .ok_or(CommandError::Unsupported)
+    }
+
+    /// What setting up tools and offsets needs, as LinuxCNC's MDI does.
+    fn require_setup(&self) -> Result<(), CommandError> {
+        self.require_on()?;
+        self.require_mode(OperatingMode::ManualDataInput)?;
+        self.require_idle()?;
+        if self.homed {
+            Ok(())
+        } else {
+            Err(CommandError::NotAllowed("machine is not homed".into()))
+        }
+    }
+
+    /// Whether the table holds the tool; if not, an error event like LinuxCNC's (observed).
+    fn known_tool(&mut self, tool: u32) -> bool {
+        let known = self.cfg.tools.iter().any(|t| t.number == tool);
+        if !known {
+            self.events.push(Event::Error(format!(
+                "Requested tool {tool} not found in the tool table"
+            )));
+        }
+        known
     }
 
     fn require_on(&self) -> Result<(), CommandError> {
@@ -440,6 +531,10 @@ impl MockLathe {
         let mut rapid = true;
         let mut feed = self.cfg.feed_velocity;
         let mut per_minute = false;
+        let mut inch = self.inch;
+        let (mut tool, mut selected) = (self.tool, self.tool);
+        let mut work = self.work_offsets[self.work].clone();
+        let mut tool_offset = self.tool_offset.clone();
         let rapid_v = self
             .cfg
             .axes
@@ -447,6 +542,9 @@ impl MockLathe {
             .map(|a| a.max_velocity)
             .fold(f64::INFINITY, f64::min);
         let mut moves = Vec::new();
+        // Tool, offset and unit words of blocks without motion: they take effect with the
+        // next move, so that single block does not stop for them.
+        let mut waiting: Vec<Effect> = Vec::new();
         for (n, raw) in text.lines().enumerate() {
             let line = strip_comments(raw).to_ascii_uppercase();
             let mut words = Vec::new();
@@ -469,10 +567,48 @@ impl MockLathe {
             let mut target = pos.clone();
             let mut has_axis = false;
             let mut end = false;
-            let mut effects = Vec::new();
+            let mut effects = std::mem::take(&mut waiting);
+            // Codes in tenths, so G7 is 70 and a G-code like G33.1 stays distinct.
+            let tenths = |value: f64| (value * 10.0).round() as i64;
+            let has = |l: char, code: i64| {
+                words
+                    .iter()
+                    .any(|(letter, v)| *letter == l && tenths(*v) == code)
+            };
+            // Tool, then its offset, then the work offset, whatever their order in the block
+            // (ISO 6983-1; LinuxCNC G-code overview, "Order of Execution").
+            if let Some((_, t)) = words.iter().find(|(l, v)| *l == 'T' && *v >= 0.0) {
+                selected = *t as u32;
+            }
+            if has('M', 60) && selected != tool {
+                if selected != 0 && !self.known_tool(selected) {
+                    return Err(format!("line {}: no tool {selected}", n + 1));
+                }
+                tool = selected;
+                effects.push(Effect::Tool(tool));
+            }
+            if has('G', 430) {
+                tool_offset = self.table_offset(tool);
+                effects.push(Effect::ToolOffset(true));
+            } else if has('G', 490) {
+                tool_offset = self.table_offset(0);
+                effects.push(Effect::ToolOffset(false));
+            }
+            let chosen = WORK_OFFSETS
+                .iter()
+                .position(|w| w[1..].parse().is_ok_and(|v: f64| has('G', tenths(v))));
+            if let Some(i) = chosen {
+                work = self.work_offsets[i].clone();
+                effects.push(Effect::WorkOffset(i));
+            }
+            if has('G', 200) || has('G', 210) {
+                inch = has('G', 200);
+                effects.push(Effect::Inch(inch));
+            }
+            let sets_data = has('G', 100);
+            let unit = if inch { 25.4 } else { 1.0 };
             for (letter, value) in &words {
-                // Codes in tenths, so G7 is 70 and a G-code like G33.1 stays distinct.
-                let code = (value * 10.0).round() as i64;
+                let code = tenths(*value);
                 match (letter, code) {
                     ('G', 0) => rapid = true,
                     ('G', 10) => rapid = false,
@@ -491,10 +627,11 @@ impl MockLathe {
                         effects.push(Effect::Flood(false));
                     }
                     ('S', _) if *value >= 0.0 => effects.push(Effect::Speed(*value)),
-                    ('F', _) if per_minute && *value > 0.0 => feed = value / 60.0,
+                    ('F', _) if per_minute && *value > 0.0 => feed = value * unit / 60.0,
                     _ => {}
                 }
                 if let Some(i) = Axis::from_letter(*letter)
+                    .filter(|_| !sets_data)
                     .and_then(|a| self.cfg.axes.iter().position(|c| c.axis == a))
                 {
                     let v = if *letter == 'X' && self.diameter_mode {
@@ -502,7 +639,7 @@ impl MockLathe {
                     } else {
                         *value
                     };
-                    target[i] = v;
+                    target[i] = v * unit + work[i] + tool_offset[i];
                     has_axis = true;
                 }
             }
@@ -517,7 +654,9 @@ impl MockLathe {
                     effects,
                 });
                 pos = target;
-            } else if !effects.is_empty() {
+            } else if effects.iter().all(|e| e.is_setup()) {
+                waiting = effects;
+            } else {
                 moves.push(Move {
                     target: pos.clone(),
                     velocity: rapid_v,
@@ -528,6 +667,14 @@ impl MockLathe {
             if end {
                 break;
             }
+        }
+        if !waiting.is_empty() {
+            moves.push(Move {
+                target: pos,
+                velocity: rapid_v,
+                line: 0,
+                effects: waiting,
+            });
         }
         Ok(moves)
     }
@@ -541,8 +688,15 @@ impl MockLathe {
             program_state: self.program_state,
             homed: axes.iter().map(|a| (*a, self.homed)).collect(),
             machine_position: vals(&self.position),
-            work_position: vals(&self.position),
-            work_offset: vals(&vec![0.0; axes.len()]),
+            work_position: axes
+                .iter()
+                .enumerate()
+                .map(|(i, a)| {
+                    let offset = self.work_offsets[self.work][i] + self.tool_offset[i];
+                    (*a, self.position[i] - offset)
+                })
+                .collect(),
+            work_offset: vals(&self.work_offsets[self.work]),
             velocity: Some(self.velocity),
             feed_override_percent: self.feed_override,
             rapid_override_percent: None,
@@ -559,10 +713,18 @@ impl MockLathe {
             }],
             flood: self.flood,
             mist: self.mist,
-            tool: Some(0),
+            tool: (self.tool != 0).then_some(self.tool),
             program: self.program.as_ref().map(|(p, _)| p.clone()),
             program_line: self.program_line,
-            active_codes: Vec::new(),
+            active_codes: [
+                "G18",
+                if self.inch { "G20" } else { "G21" },
+                if self.diameter_mode { "G7" } else { "G8" },
+                WORK_OFFSETS[self.work],
+                if self.tool_offset_on { "G43" } else { "G49" },
+            ]
+            .map(str::to_string)
+            .to_vec(),
         }
     }
 }
@@ -698,8 +860,8 @@ impl Controller for MockLathe {
                 let keep = (self.diameter_mode, self.position.clone());
                 let moves = self.interpret(&text);
                 self.diameter_mode = keep.0;
-                let moves = moves.map_err(CommandError::Refused)?;
-                self.program = Some((path.clone(), moves));
+                moves.map_err(CommandError::Refused)?;
+                self.program = Some((path.clone(), text));
             }
             Command::Run { from_line } => {
                 self.single_block = false;
@@ -713,11 +875,13 @@ impl Controller for MockLathe {
                 if !self.homed {
                     return Err(CommandError::NotAllowed("machine is not homed".into()));
                 }
-                let moves = match &self.program {
-                    Some((_, m)) => m.clone(),
-                    None => return Err(CommandError::NotAllowed("no program loaded".into())),
+                let Some((_, text)) = self.program.clone() else {
+                    return Err(CommandError::NotAllowed("no program loaded".into()));
                 };
-                self.queue = moves;
+                let keep = self.diameter_mode;
+                let moves = self.interpret(&text);
+                self.diameter_mode = keep;
+                self.queue = moves.map_err(CommandError::Refused)?;
                 self.program_state = ProgramState::Running;
             }
             Command::Pause => {
@@ -783,6 +947,58 @@ impl Controller for MockLathe {
             }
             Command::Flood(on) => self.flood = *on,
             Command::Mist(on) => self.mist = *on,
+            Command::ToolInPlace(n) => {
+                self.require_setup()?;
+                if *n == 0 || self.known_tool(*n) {
+                    self.apply(Effect::Tool(*n));
+                    self.apply(Effect::ToolOffset(true));
+                }
+            }
+            Command::SetTool(v) => {
+                self.require_setup()?;
+                if !self.known_tool(v.number) {
+                    return Ok(());
+                }
+                for t in self.cfg.tools.iter_mut().filter(|t| t.number == v.number) {
+                    t.x_offset = v.x_offset;
+                    t.z_offset = v.z_offset;
+                    t.nose_radius = v.nose_radius;
+                    t.orientation = Some(v.orientation);
+                }
+                if self.tool == v.number {
+                    self.apply(Effect::ToolOffset(true));
+                }
+            }
+            Command::TouchOffTool { axis, position } => {
+                self.require_setup()?;
+                let i = self.axis_index(*axis)?;
+                if self.tool == 0 {
+                    return Err(CommandError::NotAllowed("no tool is in place".into()));
+                }
+                let offset = self.position[i] - self.work_offsets[self.work][i] - position;
+                for t in self.cfg.tools.iter_mut().filter(|t| t.number == self.tool) {
+                    match axis {
+                        Axis::X => t.x_offset = offset,
+                        Axis::Z => t.z_offset = offset,
+                        _ => return Err(CommandError::Unsupported),
+                    }
+                }
+                self.apply(Effect::ToolOffset(true));
+            }
+            Command::SelectWorkOffset(n) => {
+                self.require_setup()?;
+                let i = usize::from(*n)
+                    .checked_sub(1)
+                    .filter(|i| *i < WORK_OFFSETS.len())
+                    .ok_or(CommandError::Unsupported)?;
+                self.apply(Effect::WorkOffset(i));
+            }
+            Command::TouchOffWork { axis, position } => {
+                self.require_setup()?;
+                let i = self.axis_index(*axis)?;
+                self.apply(Effect::ToolOffset(true));
+                self.work_offsets[self.work][i] = self.position[i] - self.tool_offset[i] - position;
+            }
         }
         Ok(())
     }

@@ -14,7 +14,7 @@
 pub mod conformance;
 
 pub use intuigui_protocol::{
-    Axis, Capabilities, Command, CommandError, Event, IoValue, MachineStatus, ToolEntry,
+    Axis, Capabilities, Command, CommandError, Event, IoValue, MachineStatus, ToolEntry, ToolValues,
 };
 
 /// A machine controller, as IntuiGUI sees it.

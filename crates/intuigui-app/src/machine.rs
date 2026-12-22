@@ -136,6 +136,8 @@ pub const HISTORY: usize = 8;
 
 /// How often the program page reads the controller's tool table.
 const TOOL_TABLE_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+/// The same for the tools page, where a touch-off has to show at once.
+const TOOL_TABLE_EVERY_ON_TOOLS: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// What the operator may do now, and if not, why.
 #[derive(Debug, Clone, PartialEq)]
@@ -187,7 +189,7 @@ pub struct MachinePage {
     log: crate::log::Log,
     // `web_time`: `std::time::Instant` panics in the browser.
     started: web_time::Instant,
-    /// When the controller's tool table was last read for the program page.
+    /// When the controller's tool table was last read for the program and tools pages.
     tools_read: Option<web_time::Instant>,
     jog_step: Option<f64>,
     jog_speed: f64,
@@ -198,6 +200,7 @@ pub struct MachinePage {
     view: View,
     twin: crate::twin::Twin,
     program: crate::program::ProgramPage,
+    tools: crate::tools::ToolsPage,
     /// A note at the end of the page tabs on every page, such as the browser demo's
     /// "not a machine" line.
     pub notice: Option<String>,
@@ -210,6 +213,8 @@ pub enum View {
     Machine,
     /// Open and run a program.
     Program,
+    /// The tool table, touch-off and the zero point.
+    Tools,
     /// Every error and message, newest first.
     Messages,
     /// Read-only ModuLathe simulation driven by the latest status.
@@ -235,6 +240,7 @@ impl MachinePage {
             view: View::Machine,
             twin: crate::twin::Twin::new(),
             program: crate::program::ProgramPage::new(None),
+            tools: crate::tools::ToolsPage::default(),
         }
     }
 
@@ -289,16 +295,21 @@ impl MachinePage {
         if let Ok(s) = &self.status {
             self.program.observe(s);
         }
-        // The program page compares the job's tools with the controller's table; read
-        // it while that page shows, once a second (a G10 L1 or an edited file shows up).
-        if self.view == View::Program
-            && self
-                .tools_read
-                .is_none_or(|t| t.elapsed() >= TOOL_TABLE_EVERY)
+        // The program page compares the job's tools with the controller's table and the
+        // tools page shows it; read it while one of them shows (a G10 L1 or an edited file
+        // shows up).
+        let every = if self.view == View::Tools {
+            TOOL_TABLE_EVERY_ON_TOOLS
+        } else {
+            TOOL_TABLE_EVERY
+        };
+        if matches!(self.view, View::Program | View::Tools)
+            && self.tools_read.is_none_or(|t| t.elapsed() >= every)
         {
             self.tools_read = Some(web_time::Instant::now());
             let table = self.controller.tool_table().map_err(|e| e.to_string());
-            self.program.set_tool_table(table);
+            self.program.set_tool_table(table.clone());
+            self.tools.set_tool_table(table);
         }
         if let Ok(events) = self.controller.events() {
             let at = self.started.elapsed();
@@ -385,6 +396,7 @@ impl MachinePage {
             for (v, label) in [
                 (View::Machine, "Machine"),
                 (View::Program, "Program"),
+                (View::Tools, "Tools"),
                 (View::Messages, "Messages"),
                 (View::Twin, "3D twin"),
             ] {
@@ -449,6 +461,10 @@ impl MachinePage {
         } else if self.view == View::Program {
             let mode = self.in_mode(OperatingMode::Automatic, Vec::new());
             self.program.ui(ui, &status, mode, &mut out);
+        } else if self.view == View::Tools {
+            let mode = self.in_mode(OperatingMode::ManualDataInput, Vec::new());
+            let why_not = allow.commands.err();
+            self.tools.ui(ui, &status, why_not, mode, &mut out);
         } else {
             // In a window too short for the three columns (a 1280 × 720 panel), the page
             // scrolls, so every control stays reachable (issue #50). Jog buttons take
@@ -600,6 +616,8 @@ impl MachinePage {
             });
 
             let enabled = allow.jog.is_ok();
+            // after a typed command or a touch-off the controller is still in that mode
+            let to_manual = self.in_mode(OperatingMode::Manual, Vec::new());
             let mut held = None;
             let w = (ui.available_width() - 2.0 * space::S) / 3.0;
             let mut jog_button = |ui: &mut Ui, label: &str, axis: Axis, sign: f64| {
@@ -614,14 +632,15 @@ impl MachinePage {
                     None if r.is_pointer_button_down_on() => {
                         held = Some((axis, sign * self.jog_speed));
                     }
-                    Some(step) if r.clicked() => out.push((
-                        format!("Jog {label}"),
-                        vec![Command::JogIncrement {
+                    Some(step) if r.clicked() => {
+                        let mut commands = to_manual.clone();
+                        commands.push(Command::JogIncrement {
                             axis,
                             velocity: self.jog_speed,
                             distance: sign * step,
-                        }],
-                    )),
+                        });
+                        out.push((format!("Jog {label}"), commands));
+                    }
                     _ => {}
                 }
             };
