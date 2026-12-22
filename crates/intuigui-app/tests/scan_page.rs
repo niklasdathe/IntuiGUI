@@ -321,6 +321,12 @@ fn the_material_is_asked_for_and_the_program_is_for_it() {
     shot(&mut h, "issues/93/choose.png");
     h.key_press(egui::Key::Escape);
     h.step();
+    // however long its name, the step stays beside the run controls
+    material(&mut h, "Carbon steel C45");
+    let done = h.get_by_label("Held like this").rect();
+    let run = h.get_by_label("Run program").rect();
+    assert!(done.right() < run.left(), "{done:?} reaches {run:?}");
+    shot(&mut h, "issues/93/long-name.png");
     material(&mut h, "Aluminium EN AW-6082");
     press(&mut h, "Held like this");
     h.get_by_label_contains("Aluminium EN AW-6082");

@@ -406,21 +406,30 @@ impl OpenScan {
         ui.horizontal(|ui| {
             let l = muted(ui, "Material");
             let chosen = self.material().unwrap_or("Choose it").to_string();
-            let menu = egui::ComboBox::from_id_salt("scan-material")
-                .selected_text(chosen)
-                .width(ui.available_width() - DONE - space::M - space::S)
-                .height(MENU)
-                .truncate()
-                .show_ui(ui, |ui| {
-                    for m in intuicam_tooling::builtin_materials() {
-                        let on = self.material_chosen && m.id == self.settings.material.id;
-                        if ui.selectable_label(on, &m.name).clicked() {
-                            self.settings.material = m;
-                            self.material_chosen = true;
+            // a box of its own: a long name is cut off there instead of widening the page
+            let room = egui::vec2(
+                ui.available_width() - DONE - space::M - space::S,
+                design::TOUCH_MIN,
+            );
+            let row = egui::Layout::left_to_right(egui::Align::Center);
+            let menu = ui.allocate_ui_with_layout(room, row, |ui| {
+                egui::ComboBox::from_id_salt("scan-material")
+                    .selected_text(chosen)
+                    .width(room.x)
+                    .height(MENU)
+                    .truncate()
+                    .show_ui(ui, |ui| {
+                        for m in intuicam_tooling::builtin_materials() {
+                            let on = self.material_chosen && m.id == self.settings.material.id;
+                            if ui.selectable_label(on, &m.name).clicked() {
+                                self.settings.material = m;
+                                self.material_chosen = true;
+                            }
                         }
-                    }
-                });
-            menu.response.labelled_by(l.id);
+                    })
+                    .response
+            });
+            menu.inner.labelled_by(l.id);
             done = button(ui, "Held like this", Role::Mandatory, DONE, ok);
         });
         if done && let Some((jaws, gripped_mm)) = lengths {
