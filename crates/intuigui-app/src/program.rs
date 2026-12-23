@@ -534,6 +534,12 @@ impl ProgramPage {
         self.backplot.as_ref()
     }
 
+    /// The lines of the program the controller has open, if it is the one shown here.
+    pub fn running(&self, status: &MachineStatus) -> Option<&[String]> {
+        let (path, lines) = self.selected.as_ref()?;
+        (status.program == Some(path.display().to_string())).then_some(lines)
+    }
+
     /// Feed a status read to the toolpath's trace, while the picked program is the one
     /// the controller has loaded.
     pub fn observe(&mut self, status: &MachineStatus) {

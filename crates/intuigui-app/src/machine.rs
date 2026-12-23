@@ -211,6 +211,7 @@ pub struct MachinePage {
     twin: crate::twin::Twin,
     program: crate::program::ProgramPage,
     tools: crate::tools::ToolsPage,
+    stop: crate::stop::StopWatch,
     /// A note at the end of the page tabs on every page, such as the browser demo's
     /// "not a machine" line.
     pub notice: Option<String>,
@@ -251,6 +252,7 @@ impl MachinePage {
             twin: crate::twin::Twin::new(),
             program: crate::program::ProgramPage::new(None),
             tools: crate::tools::ToolsPage::default(),
+            stop: crate::stop::StopWatch::default(),
         }
     }
 
@@ -305,6 +307,7 @@ impl MachinePage {
         self.status = self.controller.status().map_err(|e| e.to_string());
         if let Ok(s) = &self.status {
             self.program.observe(s);
+            self.stop.observe(s);
         }
         // The program page compares the job's tools with the controller's table and the
         // tools page shows it; read it while one of them shows (a G10 L1 or an edited file
@@ -335,7 +338,11 @@ impl MachinePage {
 
     fn send_all(&mut self, label: &str, commands: &[Command]) {
         for c in commands {
-            if let Err(e) = self.controller.command(c) {
+            let sent = self.controller.command(c);
+            if sent.is_ok() {
+                self.stop.sent(c);
+            }
+            if let Err(e) = sent {
                 self.log.push(
                     self.started.elapsed(),
                     Kind::Refused,
@@ -389,6 +396,7 @@ impl MachinePage {
                         title: "No connection",
                         detail: "IntuiGUI cannot reach the controller.",
                     },
+                    None,
                     &self.controller.capabilities().controller.clone(),
                 );
                 ui.label(RichText::new(e).font(text::small()));
@@ -398,9 +406,14 @@ impl MachinePage {
             }
         };
         let caps = self.controller.capabilities().controller.clone();
+        let asks = self
+            .program
+            .running(&status)
+            .and_then(|p| self.stop.asks(&status, p));
         banner(
             ui,
             &headline(&status),
+            asks.as_deref(),
             &format!("{} · {caps}", mode_words(status.mode)),
         );
         ui.add_space(space::S);
@@ -880,15 +893,21 @@ fn choice(ui: &mut Ui, label: &str, selected: bool) -> egui::Response {
 /// The always-visible machine state.
 /// In IntuiCAM's quiet style: a page-coloured bar with the state's IEC 60073 colour
 /// as a stripe on the left; only an emergency fills the whole bar red.
-fn banner(ui: &mut Ui, h: &Headline, right: &str) {
+/// The state bar. `asks` is what the program asks for where it stopped, in place of the
+/// headline's own sentence.
+fn banner(ui: &mut Ui, h: &Headline, asks: Option<&str>, right: &str) {
     let show = |ui: &mut Ui, ink: egui::Color32| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             ui.label(RichText::new(h.title).font(text::title()).color(ink));
             ui.add_space(space::M);
-            ui.label(RichText::new(h.detail).color(ink));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(RichText::new(right).font(text::small()).color(ink));
+                ui.add_space(space::M);
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    let t = RichText::new(asks.unwrap_or(h.detail)).color(ink);
+                    ui.add(egui::Label::new(t).wrap());
+                });
             });
         });
     };

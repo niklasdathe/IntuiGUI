@@ -131,7 +131,12 @@ fn the_demo_notice_never_covers_a_tab() {
         h.step();
         let note = h.get_by_label(demo::NOTICE).rect();
         assert!(note.right() <= width, "{width}: {note:?}");
-        for tab in ["Machine", "Program", "Messages", "3D twin"] {
+        if width >= 1280.0 {
+            // beside the tabs, so that a 720 px high page keeps its room (issue #112)
+            let tab = h.get_by_label("3D twin").rect();
+            assert!(note.top() < tab.bottom(), "{width}: {note:?} under {tab:?}");
+        }
+        for tab in ["Machine", "Program", "Tools", "Messages", "3D twin"] {
             let r = h.get_by_label(tab).rect();
             assert!(!r.intersects(note), "{width}: {tab} {r:?} under {note:?}");
         }
@@ -215,6 +220,25 @@ fn a_scanned_part_can_be_changed_and_run_in_the_demo() {
     let s = status(&mut h);
     assert_eq!(s.program, Some(path.display().to_string()));
     assert_ne!(s.program_state, ProgramState::Idle);
+
+    // Reference: the comment IntuiCAM writes before the program stop; issue #110
+    let t0 = std::time::Instant::now();
+    while status(&mut h).program_state != ProgramState::Paused {
+        assert!(t0.elapsed().as_secs() < 10, "no stop for the first tool");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    h.step();
+    h.step();
+    let load = "LOAD T1 SCLCR1212-06 right, turning, facing, chamfering BY HAND, THEN CYCLE START";
+    h.get_by_label(load);
+    if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
+        let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
+        let to = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/images/issues/110/program-stop.png");
+        img.save(to).unwrap_or_else(|e| panic!("save: {e}"));
+    }
+    press(&mut h, "Continue");
+    assert!(h.query_by_label(load).is_none());
 }
 
 // Reference: as for the demo programs above: the program IntuiCAM posts for the changed scan
