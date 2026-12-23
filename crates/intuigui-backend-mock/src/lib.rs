@@ -1035,6 +1035,8 @@ impl Controller for MockLathe {
                 self.stepping = false;
                 self.queue.clear();
                 self.program_state = ProgramState::Idle;
+                // as LinuxCNC's `motion_line` after an abort (observed, issue #40)
+                self.program_line = 0;
                 self.velocity = 0.0;
             }
             Command::SetFeedOverride(p) => self.feed_override = p.max(0.0),

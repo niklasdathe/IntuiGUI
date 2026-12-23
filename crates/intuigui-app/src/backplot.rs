@@ -95,6 +95,18 @@ impl Backplot {
         }
     }
 
+    /// The lines of the first cutting move and of the last move that goes anywhere, or
+    /// `None` where the program cannot be read or does not cut.
+    pub fn cutting_lines(&self) -> Option<(usize, usize)> {
+        let m = self.motions().ok()?;
+        let moves = |m: &&Motion| m.from != m.to;
+        let first = m
+            .iter()
+            .filter(moves)
+            .find(|m| m.kind != MotionKind::Rapid)?;
+        Some((first.line, m.iter().rfind(moves)?.line))
+    }
+
     /// The trace recorded since the last run started.
     pub fn trace(&self) -> &[TracePoint] {
         &self.trace

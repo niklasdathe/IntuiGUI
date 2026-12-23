@@ -14,10 +14,12 @@ use std::path::{Path, PathBuf};
 
 use egui::{Button, Frame, RichText, ScrollArea, Ui};
 use intuigui_core::job::{self, JobCheck, ToolProblem};
-use intuigui_protocol::{Command, MachineState, MachineStatus, ProgramState, ToolEntry};
+use intuigui_protocol::{
+    Command, MachineState, MachineStatus, OperatingMode, ProgramState, ToolEntry,
+};
 
 use crate::design::{self, Role, space, text};
-use crate::scan::{self, Made, OpenScan};
+use crate::scan::{self, CutEnd, Made, OpenScan};
 
 /// Program files the page lists (ISO 6983 programs by their usual extensions).
 pub const EXTENSIONS: [&str; 4] = ["ngc", "nc", "tap", "gcode"];
@@ -86,6 +88,8 @@ pub struct ProgramPage {
     tool_table: Option<Result<Vec<ToolEntry>, String>>,
     /// IntuiCAM's notes stand in the middle column, in place of the program (issue #98).
     show_notes: bool,
+    /// The program that is cutting the scanned part now.
+    cutting: Option<PathBuf>,
 }
 
 /// List the program files, IntuiCAM projects and scans of a folder, sorted by name.
@@ -180,6 +184,7 @@ impl ProgramPage {
             backplot: None,
             tool_table: None,
             show_notes: false,
+            cutting: None,
         }
     }
 
@@ -213,6 +218,7 @@ impl ProgramPage {
             backplot: None,
             tool_table: None,
             show_notes: false,
+            cutting: None,
         }
     }
 
@@ -557,6 +563,50 @@ impl ProgramPage {
         {
             b.observe(status);
         }
+        self.observe_cut(status);
+    }
+
+    /// Records on the scanned part when a program cuts it, from its first cutting move on,
+    /// and how it ended: a controller leaves the line at the last move when a program ends
+    /// by itself, and reports 0 after a stop (`docs/bridge/linuxcnc-observed.md`).
+    fn observe_cut(&mut self, status: &MachineStatus) {
+        let runs = status.program_state != ProgramState::Idle;
+        let here = self
+            .selected
+            .as_ref()
+            .map(|(p, _)| p)
+            .filter(|p| self.scan.is_some() && status.program == Some(p.display().to_string()));
+        let line = status.program_line as usize;
+        let lines = self.backplot.as_ref().and_then(|b| b.cutting_lines());
+        if runs {
+            let begins = self.cutting.is_none()
+                && status.mode == OperatingMode::Automatic
+                && lines.map_or(line > 0, |(first, _)| line >= first);
+            if let Some(p) = here.filter(|_| begins).cloned()
+                && let Some((s, _)) = &mut self.scan
+            {
+                let now = web_time::SystemTime::now()
+                    .duration_since(web_time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs());
+                s.cut_began(p.file_name().and_then(|n| n.to_str()).unwrap_or(""), now);
+                self.cutting = Some(p);
+                self.save_changes();
+            }
+        } else if let Some(p) = self.cutting.take() {
+            // another file may have been picked meanwhile; then the end stays "not seen"
+            if here == Some(&p)
+                && let Some((s, _)) = &mut self.scan
+            {
+                let whole = lines.is_some_and(|(_, last)| line >= last);
+                s.cut_ended(if whole {
+                    CutEnd::Finished
+                } else {
+                    CutEnd::Stopped
+                });
+                s.show_part = true;
+                self.save_changes();
+            }
+        }
     }
 
     /// The open IntuiCAM project, if a project was picked.
@@ -582,6 +632,13 @@ impl ProgramPage {
             && controls.why_not.as_deref() == Some(PICK)
         {
             controls.why_not = Some(s.next_step().to_string());
+        }
+        if let Some((s, _)) = &self.scan
+            && s.is_outdated()
+            && status.program_state == ProgramState::Idle
+        {
+            (controls.run, controls.step) = (false, false);
+            controls.why_not = controls.why_not.or(Some(s.next_step().to_string()));
         }
         let gap = space::M;
         let total = ui.available_width() - 2.0 * gap;
@@ -983,9 +1040,11 @@ fn check_card(
         });
         return;
     }
+    // two lines of the verdict above the button need about 154 px
+    let rows = if ui.available_height() < 156.0 { 1 } else { 2 };
     card_frame(ui).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        marked_verdict(ui, role, &headline, Some(2));
+        marked_verdict(ui, role, &headline, Some(rows));
         let label = match (*show_notes, findings.len()) {
             (true, _) => "Close the notes".to_string(),
             (false, 0) => "Check the tools".to_string(),
