@@ -8,7 +8,7 @@ use crate::IntuiGui;
 use intuigui_backend_mock::{MockConfig, MockLathe};
 
 /// Shown above every page of the demo.
-pub const NOTICE: &str = "Demo: a stand-in lathe, not connected to any machine.";
+pub const NOTICE: &str = "Demo: a stand-in lathe, no real machine.";
 
 /// The demo's program folder, as the program page shows it.
 const DEMO_DIR: &str = "/demo";
