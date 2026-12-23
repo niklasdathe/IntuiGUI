@@ -84,6 +84,8 @@ pub struct ProgramPage {
     /// The controller's tool table as last read (issue #59); `None` before the first
     /// read.
     tool_table: Option<Result<Vec<ToolEntry>, String>>,
+    /// IntuiCAM's notes stand in the middle column, in place of the program (issue #98).
+    show_notes: bool,
 }
 
 /// List the program files, IntuiCAM projects and scans of a folder, sorted by name.
@@ -177,6 +179,7 @@ impl ProgramPage {
             hand_over: None,
             backplot: None,
             tool_table: None,
+            show_notes: false,
         }
     }
 
@@ -209,6 +212,7 @@ impl ProgramPage {
             hand_over: Some(hand_over),
             backplot: None,
             tool_table: None,
+            show_notes: false,
         }
     }
 
@@ -243,6 +247,9 @@ impl ProgramPage {
     /// Reads `path` (a program, or an IntuiCAM project posted here) and IntuiCAM's
     /// check of it; `false` when it cannot be read.
     fn select(&mut self, path: &Path) -> bool {
+        if self.picked.as_deref() != Some(path) {
+            self.show_notes = false;
+        }
         self.picked = Some(path.to_path_buf());
         self.project = None;
         if let Some((s, _)) = self.scan.take() {
@@ -667,10 +674,21 @@ impl ProgramPage {
         } else {
             "Program"
         };
+        self.show_notes &= self.selected.is_some();
+        let problems = self.tool_problems();
+        let show_notes = &mut self.show_notes;
+        let tools = self.check.tools();
         let project = &mut self.project;
         let backplot = &mut self.backplot;
         let scan = &mut self.scan;
+        let title = if *show_notes { "IntuiCAM check" } else { title };
         card(&mut cols[1], title, |ui| {
+            if *show_notes {
+                if notes_page(ui, &check, tools, &problems) {
+                    *show_notes = false;
+                }
+                return;
+            }
             if let Some((s, _)) = scan {
                 if self.selected.is_some() {
                     two_views(ui, &mut s.show_part, "Part", |_| {});
@@ -841,6 +859,7 @@ impl ProgramPage {
             if let Some((s, _)) = &mut self.scan {
                 s.show_part = false;
             }
+            self.show_notes = false;
             out.push(("Run program".into(), v));
         }
         ui.add_space(space::S);
@@ -860,7 +879,8 @@ impl ProgramPage {
         }
         if self.selected.is_some() {
             ui.add_space(space::S);
-            check_card(ui, &check, self.check.tools(), &self.tool_problems());
+            let tools = self.check.tools();
+            check_card(ui, &check, tools, &problems, &mut self.show_notes);
         }
     }
 }
@@ -899,17 +919,16 @@ fn is_job_file(p: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case(job::EXTENSION))
 }
 
+/// Least room for reading IntuiCAM's notes in the check card itself, px: about ten lines.
+/// With less, a button opens them in the middle column (issue #98).
+const NOTES: f32 = 200.0;
+
 /// What IntuiCAM's check says, in IEC 60073 colours: red when it blocks the start
 /// (a hazard), yellow when parts of the job will not be as modelled, green when clean,
 /// grey for a program IntuiCAM did not check.
-fn check_card(
-    ui: &mut Ui,
-    check: &JobCheck,
-    tools: &[intuicam_job::Tool],
-    problems: &[ToolProblem],
-) {
+fn verdict(check: &JobCheck) -> (Role, String, &[intuicam_job::Finding]) {
     use intuicam_job::Severity;
-    let (role, headline, findings): (Role, String, &[intuicam_job::Finding]) = match check {
+    match check {
         JobCheck::NotChecked => (Role::Neutral, "Not checked by IntuiCAM".into(), &[]),
         JobCheck::Blocked {
             reasons, findings, ..
@@ -942,43 +961,133 @@ fn check_card(
                 ),
             }
         }
-    };
-    card(ui, "IntuiCAM check", |ui| {
-        design::marked(ui, role, space::S, |ui, ink| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(headline).font(text::body()).color(ink));
+    }
+}
+
+/// The check under the run controls: its verdict, and the notes or, where they have no
+/// room, a button for them.
+fn check_card(
+    ui: &mut Ui,
+    check: &JobCheck,
+    tools: &[intuicam_job::Tool],
+    problems: &[ToolProblem],
+    show_notes: &mut bool,
+) {
+    let (role, headline, findings) = verdict(check);
+    let nothing = findings.is_empty() && tools.is_empty();
+    // the verdict's box and the card's own margins take about 130 px
+    if nothing || (ui.available_height() - 130.0 >= NOTES && !*show_notes) {
+        card(ui, "IntuiCAM check", |ui| {
+            marked_verdict(ui, role, &headline, None);
+            notes(ui, findings, tools, problems);
         });
-        let mut sorted: Vec<&intuicam_job::Finding> = findings.iter().collect();
-        sorted.sort_by_key(|f| std::cmp::Reverse(f.severity));
-        // tools and findings scroll together inside the card, so the card ends at the
-        // foot of the column
-        ScrollArea::vertical()
-            .id_salt("job-findings")
-            .min_scrolled_height(24.0)
-            .max_height((ui.available_height() - space::M).max(24.0))
-            .show(ui, |ui| {
-                if !tools.is_empty() {
-                    tools_list(ui, tools, problems);
-                }
-                for f in sorted {
-                    let colour = match f.severity {
-                        Severity::Critical => Role::Emergency.swatch(ui.ctx()).fill,
-                        _ => design::palette(ui.ctx()).ink,
-                    };
-                    ui.add_space(space::S);
-                    ui.label(
-                        RichText::new(f.severity.label().to_uppercase())
-                            .font(text::small())
-                            .color(colour),
-                    );
-                    ui.label(
-                        RichText::new(&f.message)
-                            .font(text::small())
-                            .color(design::palette(ui.ctx()).ink),
-                    );
-                }
-            });
+        return;
+    }
+    card_frame(ui).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        marked_verdict(ui, role, &headline, Some(2));
+        let label = match (*show_notes, findings.len()) {
+            (true, _) => "Close the notes".to_string(),
+            (false, 0) => "Check the tools".to_string(),
+            (false, 1) => "Read 1 note".to_string(),
+            (false, n) => format!("Read {n} notes"),
+        };
+        let look = design::unselected(ui.ctx());
+        let b = Button::new(RichText::new(label).font(text::body()).color(look.text))
+            .fill(look.fill)
+            .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
+        if ui.add(b).clicked() {
+            *show_notes = !*show_notes;
+        }
     });
+}
+
+/// The notes in the middle column; `true` when they are closed.
+fn notes_page(
+    ui: &mut Ui,
+    check: &JobCheck,
+    tools: &[intuicam_job::Tool],
+    problems: &[ToolProblem],
+) -> bool {
+    let (role, headline, findings) = verdict(check);
+    marked_verdict(ui, role, &headline, None);
+    let list = (ui.available_height() - design::TOUCH_MIN - space::M - space::S).max(24.0);
+    ui.allocate_ui(egui::vec2(ui.available_width(), list), |ui| {
+        ui.set_min_height(list);
+        notes(ui, findings, tools, problems);
+    });
+    let look = design::unselected(ui.ctx());
+    let b = Button::new(
+        RichText::new("Back to the program")
+            .font(text::body())
+            .color(look.text),
+    )
+    .fill(look.fill)
+    .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
+    ui.add(b).clicked()
+}
+
+/// The verdict in its colour, cut off after `rows` lines.
+fn marked_verdict(ui: &mut Ui, role: Role, headline: &str, rows: Option<usize>) {
+    design::marked(ui, role, space::S, |ui, ink| {
+        ui.set_width(ui.available_width());
+        let mut job = egui::text::LayoutJob::simple(
+            headline.to_string(),
+            text::body(),
+            ink,
+            ui.available_width(),
+        );
+        job.wrap.max_rows = rows.unwrap_or(usize::MAX);
+        ui.label(job);
+    });
+}
+
+/// IntuiCAM's findings, the worst first, and the job's tools, scrolling together so that
+/// they end with the card. Tools that differ from the machine's table come first.
+fn notes(
+    ui: &mut Ui,
+    findings: &[intuicam_job::Finding],
+    tools: &[intuicam_job::Tool],
+    problems: &[ToolProblem],
+) {
+    use intuicam_job::Severity;
+    let mut sorted: Vec<&intuicam_job::Finding> = findings.iter().collect();
+    sorted.sort_by_key(|f| std::cmp::Reverse(f.severity));
+    let tools = |ui: &mut Ui| {
+        if !tools.is_empty() {
+            tools_list(ui, tools, problems);
+        }
+    };
+    ScrollArea::vertical()
+        .id_salt("job-findings")
+        .min_scrolled_height(24.0)
+        .max_height((ui.available_height() - space::M).max(24.0))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if !problems.is_empty() {
+                tools(ui);
+            }
+            for f in sorted {
+                let colour = match f.severity {
+                    Severity::Critical => Role::Emergency.swatch(ui.ctx()).fill,
+                    _ => design::palette(ui.ctx()).ink,
+                };
+                ui.add_space(space::S);
+                ui.label(
+                    RichText::new(f.severity.label().to_uppercase())
+                        .font(text::small())
+                        .color(colour),
+                );
+                ui.label(
+                    RichText::new(&f.message)
+                        .font(text::small())
+                        .color(design::palette(ui.ctx()).ink),
+                );
+            }
+            if problems.is_empty() {
+                tools(ui);
+            }
+        });
 }
 
 /// The job's tools beside the controller's table: each in the table as planned, or what
@@ -1042,21 +1151,24 @@ fn big(ui: &mut Ui, label: &str, role: Role, enabled: bool) -> egui::Response {
     ui.add_enabled(enabled, b)
 }
 
-fn card(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
+fn card_frame(ui: &Ui) -> Frame {
     Frame::new()
         .fill(design::palette(ui.ctx()).surface)
         .stroke(egui::Stroke::new(1.0, design::palette(ui.ctx()).line))
         .inner_margin(space::M)
         .corner_radius(6.0)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(
-                RichText::new(title)
-                    .font(text::small())
-                    .color(design::palette(ui.ctx()).ink_muted),
-            );
-            body(ui);
-        });
+}
+
+fn card(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
+    card_frame(ui).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new(title)
+                .font(text::small())
+                .color(design::palette(ui.ctx()).ink_muted),
+        );
+        body(ui);
+    });
 }
 
 #[cfg(test)]
