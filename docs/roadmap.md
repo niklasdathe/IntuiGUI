@@ -453,9 +453,11 @@ built.
   refused, and the thinnest wall is shown. Stretches that are not round are marked and cannot
   be picked.
 - The material is asked for, never assumed, and shown above *Run program*. Every step fits a
-  1280 × 720 panel.
+  1280 × 720 panel, and IntuiCAM's notes open in the middle column.
 - Holding, material and changes are saved beside the scan (`part.changes.json`). After a
   restart they are offered, never applied unasked, and only while the scan file is the same.
+- Every cut is recorded there from its first cutting move on. The page then asks for a new
+  scan and runs nothing, unless the operator goes on with the old one.
 - The [browser demo](https://niklasdathe.github.io/IntuiGUI/) has a simulated scan to try it on.
 - Left in 8.3: lengths and threads, and bores that are stepped or open at the back only. Left in 8.4: work zero is set by hand
   on the front face, as for any program. 8.1, 8.5 and 8.6 are not started.

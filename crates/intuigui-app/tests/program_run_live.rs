@@ -257,6 +257,11 @@ fn differential(folder: &Path, ngc: &Path, g54_z: f64, pick: impl FnOnce(&mut H)
     assert_eq!(named, loads, "the page asked for {asked:?}");
     h.step();
     h.step();
+    // the runner ran the program to its end, and so says the scanned part's record (#106)
+    if let Some(scan) = h.state().machine.program_page().scan() {
+        let ends: Vec<_> = scan.cuts().iter().map(|c| c.end).collect();
+        assert_eq!(ends, [intuigui_app::scan::CutEnd::Finished]);
+    }
     let errors: Vec<_> = h
         .state()
         .machine

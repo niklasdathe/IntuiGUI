@@ -54,6 +54,50 @@ struct Saved {
     #[serde(default)]
     inside: Option<Inside>,
     edits: Vec<Edit>,
+    /// When it was cut since the scan, oldest first (issue #106).
+    #[serde(default)]
+    cuts: Vec<Cut>,
+}
+
+/// A program that cut into the part.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cut {
+    /// File name of the program, which differs for every program text.
+    pub program: String,
+    /// When its first cut began, in seconds since 1970-01-01 UTC.
+    pub began_unix: u64,
+    /// How it ended.
+    pub end: CutEnd,
+}
+
+/// How a cut ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CutEnd {
+    /// Not seen: it still runs, or the screen was closed or the power lost.
+    NotSeen,
+    /// The program ran to its last move.
+    Finished,
+    /// It stopped before.
+    Stopped,
+}
+
+/// `2026-12-23 11:40 UTC`, as ISO 8601 orders it.
+fn date(unix: u64) -> String {
+    // the civil calendar in years that begin in March, so a leap day is a year's last
+    let (days, rest) = (unix / 86_400 + 719_468, unix % 86_400);
+    let (era, day) = (days / 146_097, days % 146_097);
+    let year = (day - day / 1_460 + day / 36_524 - day / 146_096) / 365;
+    let day = day - (365 * year + year / 4 - year / 100);
+    let march = (5 * day + 2) / 153;
+    let month = if march < 10 { march + 3 } else { march - 9 };
+    format!(
+        "{:04}-{month:02}-{:02} {:02}:{:02} UTC",
+        era * 400 + year + u64::from(month <= 2),
+        day - (153 * march + 2) / 5 + 1,
+        rest / 3_600,
+        rest % 3_600 / 60
+    )
 }
 
 /// Where the changes to the scan at `path` are saved: `part.changes.json` for `part.json`.
@@ -168,6 +212,10 @@ pub struct OpenScan {
     error: Option<String>,
     /// Changes saved earlier, until the operator goes on with them or starts again.
     offered: Option<Saved>,
+    /// When the part was cut since the scan.
+    cuts: Vec<Cut>,
+    /// The operator goes on with the scan although the part was cut.
+    old_scan: bool,
     /// Show the part and its changes; otherwise the toolpath and the program.
     pub show_part: bool,
 }
@@ -259,6 +307,8 @@ impl OpenScan {
             rework: None,
             error: None,
             offered: None,
+            cuts: Vec::new(),
+            old_scan: false,
             show_part: true,
         })
     }
@@ -274,6 +324,7 @@ impl OpenScan {
             clamping: self.held?,
             inside: self.inside(),
             edits: self.edits.clone(),
+            cuts: self.cuts.clone(),
         };
         serde_json::to_string_pretty(&s).ok()
     }
@@ -288,7 +339,14 @@ impl OpenScan {
         let same = |a: &[f64], b: &[f64]| {
             a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-6)
         };
-        let why_not = match serde_json::from_str::<Saved>(text) {
+        let saved = serde_json::from_str::<Saved>(text);
+        if let Ok(s) = &saved
+            && s.scan_sha256 == intuicam_job::sha256_hex(self.json.as_bytes())
+        {
+            // whatever becomes of the changes, the part was cut
+            self.cuts.clone_from(&s.cuts);
+        }
+        let why_not = match saved {
             Ok(s) if s.format != SAVED_FORMAT || s.version != SAVED_VERSION => {
                 "Changes saved by another version of IntuiGUI are not used."
             }
@@ -308,6 +366,34 @@ impl OpenScan {
             Err(_) => "The saved changes cannot be read and are not used.",
         };
         self.error = Some(why_not.into());
+    }
+
+    /// A program has begun to cut the part: its scan is out of date from here on.
+    pub fn cut_began(&mut self, program: &str, unix: u64) {
+        self.old_scan = false;
+        self.cuts.push(Cut {
+            program: program.into(),
+            began_unix: unix,
+            end: CutEnd::NotSeen,
+        });
+    }
+
+    /// The program that cut last has ended.
+    pub fn cut_ended(&mut self, end: CutEnd) {
+        if let Some(c) = self.cuts.last_mut() {
+            c.end = end;
+        }
+    }
+
+    /// When the part was cut since the scan, oldest first.
+    pub fn cuts(&self) -> &[Cut] {
+        &self.cuts
+    }
+
+    /// Whether the part was cut since the scan, and the operator has not said to go on
+    /// with the old scan. Nothing runs before that.
+    pub fn is_outdated(&self) -> bool {
+        !self.cuts.is_empty() && !self.old_scan
     }
 
     /// Whether this was read from the same scan.
@@ -350,6 +436,8 @@ impl OpenScan {
             } else {
                 "Say how the part is held."
             }
+        } else if self.is_outdated() {
+            "Scan the part again."
         } else {
             "Change a surface of the part."
         }
@@ -543,6 +631,9 @@ impl OpenScan {
                     self.go_on(ui, &s)
                 } else if self.held.is_none() {
                     self.holding(ui)
+                } else if self.is_outdated() {
+                    self.already_cut(ui);
+                    None
                 } else {
                     self.change(ui)
                 };
@@ -592,7 +683,10 @@ impl OpenScan {
         );
         self.error_or(
             ui,
-            "Is it still held like this, and not cut since the scan? If not, start again.",
+            &self.last_cut().unwrap_or_else(|| {
+                "Is it still held like this, and not cut since the scan? If not, start again."
+                    .into()
+            }),
         );
         let (go_on, again) = two(ui, "Go on with these", true, "Start again");
         // under the buttons: a long list scrolls without pushing them out of view
@@ -622,6 +716,35 @@ impl OpenScan {
             return made;
         }
         None
+    }
+
+    /// When the part was cut last, in a sentence.
+    fn last_cut(&self) -> Option<String> {
+        self.cuts.last().map(|c| {
+            format!(
+                "It was cut on {}{}",
+                date(c.began_unix),
+                match c.end {
+                    CutEnd::Finished => ", to the end of the program.",
+                    CutEnd::Stopped => ". The program stopped before its end.",
+                    CutEnd::NotSeen => ". How that ended is not known.",
+                }
+            )
+        })
+    }
+
+    /// The part was cut since the scan: a new scan is due.
+    fn already_cut(&mut self, ui: &mut Ui) {
+        ui.label("This part was cut since the scan. Scan it again.");
+        self.error_or(ui, &self.last_cut().unwrap_or_default());
+        muted(
+            ui,
+            "The old scan still shows the part before that. Its program can run again, for \
+             example after a tool's offset was corrected.",
+        );
+        if button(ui, "Go on with the old scan", Role::Neutral, 280.0, true) {
+            self.old_scan = true;
+        }
     }
 
     /// Fills in what was said about the inside before.
@@ -1280,6 +1403,16 @@ mod tests {
             assert!(*l < mid && mid < *r, "{i}: {l}..{r} is not on its surface");
         }
         assert_eq!(t[4], (880.0, 884.0));
+    }
+
+    // Reference: POSIX.1-2017 §4.16, seconds since the Epoch: 0 is 1970-01-01 00:00 UTC, and
+    // 1234567890 is 2009-02-13 23:31:30 UTC. A leap day in a year divisible by 400.
+    #[test]
+    fn dates_are_those_of_the_civil_calendar() {
+        assert_eq!(date(0), "1970-01-01 00:00 UTC");
+        assert_eq!(date(1_234_567_890), "2009-02-13 23:31 UTC");
+        assert_eq!(date(951_782_400), "2000-02-29 00:00 UTC");
+        assert_eq!(date(951_868_800), "2000-03-01 00:00 UTC");
     }
 
     // Reference: ISO 286-1 notation of a toleranced size (nominal size, then the class,
