@@ -93,7 +93,17 @@ fn a_changed_scan_covers_what_the_runner_covers() {
     // the jaws' face is 50 mm behind the part's front face
     let g54_z = intuicam_nc::MachineKinematics::MODULATHE_V2_SIM.jaw_face_z_mm + 50.0;
     let expected = scans.join("collar_shaft.ngc.expected");
-    differential(&scans, &expected, g54_z, |h| {
+    // the page saves the changes beside the scan, so it works on a copy
+    let dir = std::env::temp_dir().join(format!("intuigui-run-scan-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| {
+            std::fs::copy(
+                scans.join("collar_shaft.json"),
+                dir.join("collar_shaft.json"),
+            )
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+    differential(&dir, &expected, g54_z, |h| {
         press(h, "collar_shaft.json");
         enter(h, "Front face to jaws", "50");
         enter(h, "In the jaws", "25");

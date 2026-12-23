@@ -279,7 +279,12 @@ impl ProgramPage {
             .map_err(|e| e.to_string())
             .and_then(|t| match self.parked.iter().position(|s| s.is_of(&t)) {
                 Some(i) => Ok(self.parked.remove(i)),
-                None => OpenScan::read(stem, &t),
+                None => OpenScan::read(stem, &t).map(|mut s| {
+                    if let Ok(saved) = std::fs::read_to_string(scan::saved_path(path)) {
+                        s.offer(&saved);
+                    }
+                    s
+                }),
             });
         match read {
             Ok(mut s) => {
@@ -320,6 +325,18 @@ impl ProgramPage {
         self.selected = Some((path, m.text.lines().map(String::from).collect()));
         if let Some((_, manifest)) = &mut self.scan {
             *manifest = m.manifest;
+        }
+    }
+
+    /// Saves the changes beside the scan. The old file stays whole until the new one is.
+    fn save_changes(&mut self) {
+        let (Some(path), Some(text)) = (&self.picked, self.scan().and_then(OpenScan::saved)) else {
+            return;
+        };
+        let to = scan::saved_path(path);
+        let part = to.with_extension("json.part");
+        if let Err(e) = std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, &to)) {
+            self.error = Some(format!("The changes are not saved: {}: {e}", to.display()));
         }
     }
 
@@ -728,6 +745,7 @@ impl ProgramPage {
 
         if let Some(m) = made {
             self.take_made(m);
+            self.save_changes();
         }
 
         // Right: run controls.

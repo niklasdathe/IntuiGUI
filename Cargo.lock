@@ -1725,6 +1725,7 @@ dependencies = [
  "intuigui-controller",
  "intuigui-core",
  "intuigui-protocol",
+ "serde",
  "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
