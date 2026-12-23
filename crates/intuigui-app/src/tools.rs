@@ -87,7 +87,7 @@ fn show(v: f64) -> String {
     format!("{r:.3}")
 }
 
-fn value(values: &[(Axis, f64)], axis: Axis) -> f64 {
+pub(crate) fn value(values: &[(Axis, f64)], axis: Axis) -> f64 {
     values
         .iter()
         .find(|(a, _)| *a == axis)
