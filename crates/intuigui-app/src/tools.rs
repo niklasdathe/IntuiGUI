@@ -21,7 +21,7 @@ use crate::pad::{self, Keys, Side};
 
 /// Offsets that differ by less than this are the same (the tool table holds 1 nm steps in
 /// millimetres, LinuxCNC's status six decimals).
-const SAME: f64 = 1e-4;
+pub(crate) const SAME: f64 = 1e-4;
 
 /// Height of a tool in the list, logical points.
 const ROW: f32 = 60.0;
@@ -72,7 +72,7 @@ pub fn tip_words(orientation: u8) -> String {
 }
 
 /// A typed number; a decimal comma counts as a point.
-fn number(typed: &str) -> Option<f64> {
+pub(crate) fn number(typed: &str) -> Option<f64> {
     typed
         .trim()
         .replace(',', ".")
@@ -81,7 +81,7 @@ fn number(typed: &str) -> Option<f64> {
         .filter(|v: &f64| v.is_finite())
 }
 
-fn show(v: f64) -> String {
+pub(crate) fn show(v: f64) -> String {
     // no "-0.000"
     let r = (v * 1000.0).round() / 1000.0 + 0.0;
     format!("{r:.3}")
@@ -218,6 +218,7 @@ impl Draft {
 enum Task {
     TouchOff,
     Values,
+    SetAll,
 }
 
 /// A tool that is being added, as typed.
@@ -251,7 +252,7 @@ impl NewTool {
 }
 
 /// Commands to send, with what to call them when one is refused.
-type Out = Vec<(String, Vec<Command>)>;
+pub(crate) type Out = Vec<(String, Vec<Command>)>;
 
 /// The tools page's own state.
 pub struct ToolsPage {
@@ -268,6 +269,10 @@ pub struct ToolsPage {
     diameter: String,
     face: String,
     front: String,
+    set_all: crate::set_tools::SetTools,
+    correction: crate::set_tools::Correction,
+    /// Folder of the programs and scans.
+    dir: Option<std::path::PathBuf>,
 }
 
 impl Default for ToolsPage {
@@ -283,11 +288,20 @@ impl Default for ToolsPage {
             diameter: String::new(),
             face: "0".into(),
             front: "0".into(),
+            set_all: crate::set_tools::SetTools::new(),
+            correction: crate::set_tools::Correction::default(),
+            dir: None,
         }
     }
 }
 
 impl ToolsPage {
+    /// Where the programs and scans lie.
+    pub fn set_dir(&mut self, dir: std::path::PathBuf) {
+        self.set_all.set_dir(dir.clone());
+        self.dir = Some(dir);
+    }
+
     /// Takes the controller's tool table, read by the machine page.
     pub fn set_tool_table(&mut self, table: Result<Vec<ToolEntry>, String>) {
         self.table = Some(table);
@@ -365,6 +379,7 @@ impl ToolsPage {
                         self.draft = None;
                         self.removing = None;
                         self.diameter.clear();
+                        self.correction.clear();
                     }
                 }
             });
@@ -387,6 +402,12 @@ impl ToolsPage {
                     ui.add_space(space::S);
                 }
                 let can = why_not.is_none();
+                if self.task == Task::SetAll {
+                    ui.spacing_mut().item_spacing.x = space::S;
+                    self.task_choice(ui);
+                    self.set_all.ui(ui, s, &table, why_not, out);
+                    return;
+                }
                 ui.spacing_mut().item_spacing.x = space::M;
                 ui.columns(2, |cols| {
                     // not justified, as egui's columns are
@@ -496,15 +517,7 @@ impl ToolsPage {
             }
         });
         ui.add_space(space::S);
-        ui.horizontal(|ui| {
-            let w = (ui.available_width() - space::S) / 2.0;
-            for (task, label) in [(Task::TouchOff, "Touch off"), (Task::Values, "Values")] {
-                if choice(ui, label, self.task == task, w).clicked() {
-                    self.task = task;
-                }
-            }
-        });
-        ui.add_space(space::S);
+        self.task_choice(ui);
         match self.task {
             Task::TouchOff => self.touch_off(ui, s, t, can && in_place, set),
             Task::Values => {
@@ -512,7 +525,30 @@ impl ToolsPage {
                 ui.add_space(space::S);
                 self.remove_tool(ui, t, can, in_place, set);
             }
+            Task::SetAll => {}
         }
+        if self.task == Task::TouchOff {
+            ui.add_space(space::S);
+            if let Some(v) = self.correction.ui(ui, t, self.dir.as_ref(), can) {
+                set.push((format!("Correction of T{n}"), Command::SetTool(v)));
+            }
+        }
+    }
+
+    fn task_choice(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            let w = (ui.available_width() - 2.0 * space::S) / 3.0;
+            for (task, label) in [
+                (Task::TouchOff, "Touch off"),
+                (Task::Values, "Values"),
+                (Task::SetAll, "Set all"),
+            ] {
+                if choice(ui, label, self.task == task, w).clicked() {
+                    self.task = task;
+                }
+            }
+        });
+        ui.add_space(space::S);
     }
 
     fn touch_off(
@@ -751,7 +787,7 @@ fn position(ui: &mut Ui, s: &MachineStatus) {
 }
 
 /// What an offset is and what it will become.
-fn preview(ui: &mut Ui, axis: Axis, now: f64, new: Option<f64>) {
+pub(crate) fn preview(ui: &mut Ui, axis: Axis, now: f64, new: Option<f64>) {
     let name = axis.letter();
     let line = match new {
         Some(v) => format!("{name} offset: {} now, will be {}", show(now), show(v)),
@@ -764,7 +800,7 @@ fn preview(ui: &mut Ui, axis: Axis, now: f64, new: Option<f64>) {
     );
 }
 
-fn field(ui: &mut Ui, label: &str, typed: &mut String, enabled: bool) {
+pub(crate) fn field(ui: &mut Ui, label: &str, typed: &mut String, enabled: bool) {
     ui.horizontal(|ui| {
         let l = ui.label(label);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -842,14 +878,14 @@ fn typed_number(
     .inner
 }
 
-fn note(ui: &mut Ui, words: &str) {
+pub(crate) fn note(ui: &mut Ui, words: &str) {
     design::marked(ui, Role::Abnormal, space::S, |ui, ink| {
         ui.set_width(ui.available_width());
         ui.label(RichText::new(words).font(text::small()).color(ink));
     });
 }
 
-fn button(ui: &mut Ui, label: &str, next_step: bool, enabled: bool) -> egui::Response {
+pub(crate) fn button(ui: &mut Ui, label: &str, next_step: bool, enabled: bool) -> egui::Response {
     let role = if next_step {
         Role::Mandatory
     } else {
@@ -863,7 +899,7 @@ fn button(ui: &mut Ui, label: &str, next_step: bool, enabled: bool) -> egui::Res
     ui.add_enabled(enabled, b)
 }
 
-fn choice(ui: &mut Ui, label: &str, picked: bool, width: f32) -> egui::Response {
+pub(crate) fn choice(ui: &mut Ui, label: &str, picked: bool, width: f32) -> egui::Response {
     let s = if picked {
         design::selected(ui.ctx())
     } else {
@@ -876,7 +912,7 @@ fn choice(ui: &mut Ui, label: &str, picked: bool, width: f32) -> egui::Response 
     )
 }
 
-fn card(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
+pub(crate) fn card(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
     Frame::new()
         .fill(design::palette(ui.ctx()).surface)
         .stroke(egui::Stroke::new(1.0, design::palette(ui.ctx()).line))

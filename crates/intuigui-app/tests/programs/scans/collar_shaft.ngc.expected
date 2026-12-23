@@ -29,7 +29,7 @@
 (NOTE: the part is taken as solid, as stated: the scanner cannot see a)
 (bore)
 G7 G18 G21 G40 G80 G90 G95
-G64 P0.001
+G64 P0.0001
 (OP1 Rough turning - contouring_rough - strongest edge <er 80deg>; passes)
 (of <= 0.64 mm, 0.32 mm left for finishing)
 (T1 SCLCR1212-06 right, turning, facing, chamfering - r0.4 orientation 2)

@@ -10,7 +10,7 @@
   ```
 
   `collar_shaft.ngc.expected` is what the CLI posts from `collar_shaft.intuicam` at the
-  current pin, IntuiCAM commit `b7c6040`
+  current pin, IntuiCAM commit `8a56b4e`
   (`intuicam plan collar_shaft.intuicam -o collar_shaft.ngc`). Against the recorded one,
   the parting blade goes deeper, because its reach counts from the turned bar
   (IntuiCAM #394), and the manual toolpost no longer gets a tool-changer comment.
