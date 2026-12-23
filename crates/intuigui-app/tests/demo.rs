@@ -202,7 +202,7 @@ fn a_scanned_part_can_be_changed_and_run_in_the_demo() {
         press(&mut h, "Change it");
     }
     tap(&mut h, "Diameter Ø20.0");
-    press(&mut h, "Add a groove");
+    press(&mut h, "Groove");
     type_in(&mut h, "From the front", "8");
     type_in(&mut h, "Width", "4");
     type_in(&mut h, "Down to Ø", "16");

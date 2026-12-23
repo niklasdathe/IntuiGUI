@@ -19,6 +19,8 @@ use intuicam_project::rework::{self, Clamping, Edit, End, Rework, ReworkError};
 use intuicam_project::scan::MeasuredProfile;
 use intuicam_project::scan_part::{ScannedFeature, ScannedPart};
 use intuicam_project::{FitRequest, Settings};
+use intuicam_tooling::ToolKind;
+use intuicam_tooling::thread::{COARSE, FINE, MetricThread};
 
 use serde::{Deserialize, Serialize};
 
@@ -174,6 +176,35 @@ struct EdgeForm {
     size: String,
 }
 
+/// A thread as chosen and typed; no length is as far as the tool gets.
+#[derive(Debug, Clone, Default)]
+struct ThreadForm {
+    thread: Option<MetricThread>,
+    length: String,
+}
+
+/// The ISO 261 threads that can be cut on a surface which cleans up at `largest` mm with an
+/// insert for one of the pitches `cuts` takes: the largest first, and of one size the
+/// coarse one first. Sizes under two thirds of the surface are left out.
+fn threads_for(largest: f64, cuts: impl Fn(f64) -> bool) -> Vec<MetricThread> {
+    let coarse = COARSE.iter().map(|&(d, p)| (d, p, true));
+    let fine = FINE
+        .iter()
+        .flat_map(|(d, ps)| ps.iter().map(|p| (*d, *p, false)));
+    let mut v: Vec<_> = coarse
+        .chain(fine)
+        .filter(|&(d, p, _)| d >= largest * 2.0 / 3.0 && cuts(p))
+        .map(|(d, p, coarse)| (MetricThread::new(d, p, false), coarse))
+        // the crest is under the nominal size (ISO 965-1, position g)
+        .filter(|(t, _)| t.cut_diameters().0 <= largest)
+        .collect();
+    v.sort_by(|(a, ac), (b, bc)| {
+        let by_size = b.diameter.total_cmp(&a.diameter);
+        by_size.then(bc.cmp(ac)).then(b.pitch.total_cmp(&a.pitch))
+    });
+    v.into_iter().map(|(t, _)| t).collect()
+}
+
 /// What is being asked about the picked surface, beyond its size.
 #[derive(Debug, Clone)]
 enum Form {
@@ -181,6 +212,9 @@ enum Form {
     Edge(EdgeForm),
     /// How much comes off the shoulder in front of it.
     Shoulder(String),
+    /// The radius left in the corner behind it.
+    Fillet(String),
+    Thread(ThreadForm),
 }
 
 /// A scanned part open on the program page.
@@ -242,7 +276,9 @@ fn size_edit(feature: usize, typed: &str) -> Option<Edit> {
 
 fn feature_of(e: &Edit) -> Option<usize> {
     match e {
-        Edit::Diameter { feature, .. } | Edit::Fit { feature, .. } => Some(*feature),
+        Edit::Diameter { feature, .. }
+        | Edit::Fit { feature, .. }
+        | Edit::Thread { feature, .. } => Some(*feature),
         _ => None,
     }
 }
@@ -259,9 +295,14 @@ fn same_thing(a: &Edit, b: &Edit) -> bool {
         Edit::Shoulder { feature, .. } => Some(*feature),
         _ => None,
     };
+    let fillet = |e: &Edit| match e {
+        Edit::Fillet { feature, .. } => Some(*feature),
+        _ => None,
+    };
     let same = |a: Option<usize>, b| a.is_some() && a == b;
     same(feature_of(a), feature_of(b))
         || same(shoulder(a), shoulder(b))
+        || same(fillet(a), fillet(b))
         || (edge(a).is_some() && edge(a) == edge(b))
 }
 
@@ -575,6 +616,17 @@ impl OpenScan {
             } => format!("Radius {}, {end} edge of Ø{}", mm(*radius), old(*feature)),
             Edit::Shoulder { feature, depth } => {
                 format!("{} off the shoulder of Ø{}", mm(*depth), old(*feature))
+            }
+            Edit::Thread {
+                feature,
+                thread,
+                length,
+            } => {
+                let over = length.map_or_else(String::new, |l| format!(", {} long", mm(l)));
+                format!("{} on Ø{}{over}", thread.designation(), old(*feature))
+            }
+            Edit::Fillet { feature, radius } => {
+                format!("Fillet {} behind Ø{}", mm(*radius), old(*feature))
             }
             Edit::Face { depth } => format!("{} off the front face", mm(*depth)),
         }
@@ -891,21 +943,30 @@ impl OpenScan {
             })
             .inner;
         if f.depth <= 0.0 {
-            let shoulder = self.rises_from_the_front(i);
+            let mut forms = vec![
+                ("Groove", Form::Groove(GrooveForm::default())),
+                ("Edge", Form::Edge(EdgeForm::default())),
+                ("Thread", Form::Thread(ThreadForm::default())),
+            ];
+            let (front, back) = self.rises(i);
+            if back {
+                forms.push(("Fillet", Form::Fillet(String::new())));
+            }
+            if front {
+                forms.push(("Shoulder", Form::Shoulder(String::new())));
+            }
             let more = ui
                 .horizontal(|ui| {
-                    let n = if shoulder { 3.0 } else { 2.0 };
+                    #[allow(clippy::cast_precision_loss)]
+                    let n = forms.len() as f32;
                     let w = (ui.available_width() - n * space::S) / n;
-                    let b = |ui: &mut Ui, l| button(ui, l, Role::Neutral, w, true);
-                    if b(ui, "Add a groove") {
-                        Some(Form::Groove(GrooveForm::default()))
-                    } else if b(ui, "Break an edge") {
-                        Some(Form::Edge(EdgeForm::default()))
-                    } else if shoulder && b(ui, "Cut the shoulder") {
-                        Some(Form::Shoulder(String::new()))
-                    } else {
-                        None
+                    let mut taken = None;
+                    for (label, form) in forms {
+                        if button(ui, label, Role::Neutral, w, true) {
+                            taken = Some(form);
+                        }
                     }
+                    taken
                 })
                 .inner;
             if more.is_some() {
@@ -921,11 +982,37 @@ impl OpenScan {
     }
 
     /// Whether the part steps up to surface `i` from the front, so that it has a shoulder
-    /// there. An edge or a radius in between belongs to the shoulder.
-    fn rises_from_the_front(&self, i: usize) -> bool {
+    /// there, and whether it steps up behind it. An edge or a radius in between belongs to
+    /// the step.
+    fn rises(&self, i: usize) -> (bool, bool) {
         let f = &self.part.features;
         let front = f[..i].iter().rev().find(|g| editable(g));
-        front.is_some_and(|g| g.d_back < f[i].d_front)
+        let back = f[i + 1..].iter().find(|g| editable(g));
+        (
+            front.is_some_and(|g| g.d_back < f[i].d_front),
+            back.is_some_and(|g| g.d_front > f[i].d_back),
+        )
+    }
+
+    /// The threads the job's tools can cut on surface `i`.
+    fn threads(&self, i: usize) -> Vec<MetricThread> {
+        let measured = self.part.features.get(i).and_then(|f| f.measured);
+        let cuts = |p: f64| {
+            self.settings.tools.tools.iter().any(|t| match t.kind {
+                ToolKind::Threading {
+                    profile_angle_deg,
+                    min_pitch,
+                    max_pitch,
+                    internal: false,
+                    ..
+                } => {
+                    (profile_angle_deg - 60.0).abs() < 1e-6
+                        && (min_pitch - 1e-9..=max_pitch + 1e-9).contains(&p)
+                }
+                _ => false,
+            })
+        };
+        measured.map_or_else(Vec::new, |m| threads_for(m.cleans_up_at_mm, cuts))
     }
 
     /// Plans the changes with `e` among them; the surface is done with when that works.
@@ -941,6 +1028,10 @@ impl OpenScan {
     /// Step 3 for something other than the size of surface `i`.
     fn form(&mut self, ui: &mut Ui, i: usize, mut form: Form) -> Option<Option<Made>> {
         let positive = |t: &str| number(t).filter(|v| *v > 0.0);
+        let sizes = match form {
+            Form::Thread(_) => self.threads(i),
+            _ => Vec::new(),
+        };
         let (edit, (cut, back)) = match &mut form {
             Form::Groove(g) => {
                 self.error_or(ui, "");
@@ -1006,6 +1097,59 @@ impl OpenScan {
                     (edit, pressed)
                 })
                 .inner
+            }
+            Form::Fillet(radius) => {
+                self.error_or(
+                    ui,
+                    "Left standing in the corner behind this diameter when it is turned smaller.",
+                );
+                ui.horizontal(|ui| {
+                    field(ui, "Radius", radius, "mm", Keys::Number);
+                    let edit = positive(radius).map(|radius| Edit::Fillet { feature: i, radius });
+                    let pressed = two(ui, "Leave this fillet", edit.is_some(), "Back");
+                    (edit, pressed)
+                })
+                .inner
+            }
+            Form::Thread(t) => {
+                self.error_or(
+                    ui,
+                    if sizes.is_empty() {
+                        "No thread of ISO 261 fits this diameter and the threading tools."
+                    } else {
+                        "Without a length, as far back as the tool gets."
+                    },
+                );
+                ui.horizontal(|ui| {
+                    let l = muted(ui, "Size");
+                    let chosen = t.thread.map_or("Choose it".into(), |t| t.designation());
+                    egui::ComboBox::from_id_salt("scan-thread")
+                        .selected_text(chosen)
+                        .width(170.0)
+                        .height(MENU)
+                        .show_ui(ui, |ui| {
+                            for m in &sizes {
+                                let on = t.thread == Some(*m);
+                                if ui.selectable_label(on, m.designation()).clicked() {
+                                    t.thread = Some(*m);
+                                }
+                            }
+                        })
+                        .response
+                        .labelled_by(l.id);
+                    field(ui, "Length", &mut t.length, "mm", Keys::Number);
+                });
+                let length = match t.length.trim() {
+                    "" => Some(None),
+                    l => positive(l).map(Some),
+                };
+                let edit = t.thread.zip(length).map(|(thread, length)| Edit::Thread {
+                    feature: i,
+                    thread,
+                    length,
+                });
+                let pressed = two(ui, "Cut this thread", edit.is_some(), "Back");
+                (edit, pressed)
             }
         };
         if back {
@@ -1207,6 +1351,7 @@ impl OpenScan {
                     .find(|e| feature_of(e) == Some(i))
                     .map(|e| match e {
                         Edit::Fit { fit, .. } => fit.to_string(),
+                        Edit::Thread { thread, .. } => thread.designation(),
                         Edit::Diameter { diameter, .. } => format!("Ø{}", mm(*diameter)),
                         _ => String::new(),
                     });
@@ -1403,6 +1548,37 @@ mod tests {
             assert!(*l < mid && mid < *r, "{i}: {l}..{r} is not on its surface");
         }
         assert_eq!(t[4], (880.0, 884.0));
+    }
+
+    // Reference: ISO 261:1998 Table 2: Ø20 has the coarse pitch 2.5 and the fine ones 2, 1.5
+    // and 1, Ø18 the same, Ø17 only 1.5 and 1. ISO 965-1: with position g the crest of M20
+    // stays under 20 mm, so it fits a surface that cleans up at 19.99 mm.
+    #[test]
+    fn threads_offered_fit_the_surface_and_the_tool() {
+        let names = |v: Vec<MetricThread>| -> Vec<String> {
+            v.iter().map(MetricThread::designation).collect()
+        };
+        let all = names(threads_for(19.99, |_| true));
+        assert_eq!(
+            all[..8],
+            [
+                "M20-6g",
+                "M20x2-6g",
+                "M20x1.5-6g",
+                "M20x1-6g",
+                "M18-6g",
+                "M18x2-6g",
+                "M18x1.5-6g",
+                "M18x1-6g"
+            ]
+        );
+        let narrow = names(threads_for(19.99, |p| p <= 1.5));
+        assert_eq!(narrow[..2], ["M20x1.5-6g", "M20x1-6g"]);
+        assert!(
+            !names(threads_for(19.9, |_| true))
+                .iter()
+                .any(|n| n.starts_with("M20"))
+        );
     }
 
     // Reference: POSIX.1-2017 §4.16, seconds since the Epoch: 0 is 1970-01-01 00:00 UTC, and

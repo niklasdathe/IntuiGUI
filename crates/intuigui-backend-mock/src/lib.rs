@@ -693,6 +693,8 @@ impl MockLathe {
                     ('G', 0) => rapid = true,
                     // an arc is cut short along its chord
                     ('G', 10 | 20 | 30) => rapid = false,
+                    // a thread at the feed, not in step with the spindle
+                    ('G', 330) => rapid = false,
                     ('G', 70) => self.diameter_mode = true,
                     ('G', 80) => self.diameter_mode = false,
                     ('G', 940) => per_minute = true,
