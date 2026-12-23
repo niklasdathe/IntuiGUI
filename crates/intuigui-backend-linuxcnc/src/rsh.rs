@@ -32,7 +32,8 @@ impl core::fmt::Display for RshError {
             RshError::Unexpected(e) => write!(f, "unexpected linuxcncrsh reply: {e}"),
             RshError::TooOld => write!(
                 f,
-                "this LinuxCNC is older than 2.10; IntuiGUI needs version 2.10"
+                "this LinuxCNC is older than 2.10. IntuiGUI works only with LinuxCNC 2.10. \
+                 Its README says how to install that version"
             ),
         }
     }
@@ -237,7 +238,7 @@ impl Rsh {
 
     /// `shutdown`: ask LinuxCNC to shut down (documented: only when the session has
     /// control, and LinuxCNC exits only if `linuxcncrsh` is its `DISPLAY`).
-    pub fn shutdown(mut self) -> Result<(), RshError> {
+    pub fn shutdown(&mut self) -> Result<(), RshError> {
         self.send("shutdown")
     }
 }

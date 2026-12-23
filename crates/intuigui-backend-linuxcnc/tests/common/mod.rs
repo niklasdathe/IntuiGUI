@@ -41,6 +41,10 @@ impl Drop for Sim {
         let _ = Proc::new(self.lcnc.join("scripts/realtime"))
             .arg("stop")
             .env("LD_LIBRARY_PATH", self.lcnc.join("lib"))
+            .env(
+                "RTAPI_UID",
+                std::env::var("RTAPI_UID").unwrap_or_else(|_| "65534".into()),
+            )
             .output();
     }
 }

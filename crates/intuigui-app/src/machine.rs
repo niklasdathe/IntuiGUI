@@ -9,7 +9,7 @@ use egui::{Align, Button, Frame, Layout, RichText, Ui};
 use intuigui_controller::Controller;
 use intuigui_protocol::{
     Axis, Command, Event, MachineState, MachineStatus, OperatingMode, ProgramState,
-    SpindleDirection,
+    SpindleDirection, TopSpeed,
 };
 
 use crate::design::{self, Role, space, text};
@@ -163,6 +163,15 @@ pub fn allowed(s: &MachineStatus) -> Allowed {
         Ok(()) => Ok(()),
     };
     Allowed { jog, commands }
+}
+
+/// The spindle's top speed in words, beside the speed field.
+fn top_speed_words(top: &TopSpeed) -> String {
+    if (top.forward - top.reverse).abs() < 0.5 {
+        format!("up to {:.0}", top.forward)
+    } else {
+        format!("up to {:.0}, reverse {:.0}", top.forward, top.reverse)
+    }
 }
 
 /// The command to send when a continuous-jog button changes from `was` held to `now`
@@ -383,6 +392,8 @@ impl MachinePage {
                     &self.controller.capabilities().controller.clone(),
                 );
                 ui.label(RichText::new(e).font(text::small()));
+                ui.add_space(space::M);
+                self.log.ui(ui);
                 return;
             }
         };
@@ -671,9 +682,18 @@ impl MachinePage {
         allow: &Allowed,
         out: &mut Vec<(String, Vec<Command>)>,
     ) {
-        let title = match allow.commands {
-            Ok(()) => "Spindle".to_string(),
-            Err(why) => format!("Spindle: {why}"),
+        let top = self.controller.capabilities().top_speed;
+        let rpm: Option<f64> = self.rpm.trim().parse().ok().filter(|r: &f64| *r >= 0.0);
+        let below = |limit: fn(&TopSpeed) -> f64| {
+            rpm.is_some_and(|r| top.as_ref().is_none_or(|t| r <= limit(t)))
+        };
+        let (forward, reverse) = (below(|t| t.forward), below(|t| t.reverse));
+        let title = match (allow.commands, &top) {
+            (Err(why), _) => format!("Spindle: {why}"),
+            (Ok(()), Some(top)) if rpm.is_some() && !(forward && reverse) => {
+                format!("Spindle: it turns only {} rpm.", top_speed_words(top))
+            }
+            (Ok(()), _) => "Spindle".to_string(),
         };
         card(ui, &title, |ui| {
             ui.horizontal(|ui| {
@@ -682,9 +702,14 @@ impl MachinePage {
                 pad::field(ui, "Speed", &mut self.rpm, 100.0, Keys::Number, Side::Right)
                     .labelled_by(l.id);
                 ui.label("rpm");
+                if let Some(top) = &top {
+                    ui.label(
+                        RichText::new(top_speed_words(top))
+                            .color(design::palette(ui.ctx()).ink_muted),
+                    );
+                }
             });
             let enabled = allow.commands.is_ok();
-            let rpm: Option<f64> = self.rpm.trim().parse().ok().filter(|r: &f64| *r >= 0.0);
             let turning = status
                 .spindles
                 .first()
@@ -692,8 +717,8 @@ impl MachinePage {
             ui.horizontal(|ui| {
                 let w = (ui.available_width() - 2.0 * space::S) / 3.0;
                 for (label, word, ok) in [
-                    ("Forward", "M3", rpm.is_some()),
-                    ("Reverse", "M4", rpm.is_some()),
+                    ("Forward", "M3", forward),
+                    ("Reverse", "M4", reverse),
                     ("Stop", "M5", turning),
                 ] {
                     let b = Button::new(RichText::new(label))
