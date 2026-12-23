@@ -12,6 +12,8 @@
 //! scan, two smaller diameters and a groove. What the program cuts is checked in IntuiCAM
 //! (`crates/intuicam-project/tests/rework.rs`), on LinuxCNC's own positions.
 //!
+//! And for a part planned on the page from its STEP file (issue #127).
+//!
 //! Needs `LINUXCNC_DIR` and `LINUXCNC_LATHE_SIM_DIR`; skips without them. Also needs a
 //! wgpu driver (Mesa), like the other screen tests.
 
@@ -171,6 +173,45 @@ fn a_faced_part_runs_from_its_new_front_face() {
             sleep(Duration::from_millis(50));
             h.step();
         }
+    });
+}
+
+// Reference: the same runner, on the program IntuiCAM's command line posted from the same
+// STEP file (tests/programs/steps/SOURCE.md). The page finds the set of tools by itself, from
+// the tool table LinuxCNC has loaded.
+#[test]
+fn a_step_part_covers_what_the_runner_covers() {
+    let steps = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/steps");
+    // the page says: 69 mm out of the jaws, the zero 1 mm behind the front end
+    let g54_z = intuicam_nc::MachineKinematics::MODULATHE_V2_SIM.jaw_face_z_mm + 68.0;
+    let expected = steps.join("collar_shaft_modulathe.ngc.expected");
+    let wait_for = |h: &mut H, label: &str| {
+        let t0 = Instant::now();
+        while h.query_by_label_contains(label).is_none() {
+            assert!(t0.elapsed() < Duration::from_secs(120), "no \"{label}\"");
+            sleep(Duration::from_millis(50));
+            h.step();
+        }
+        h.step();
+        h.step();
+    };
+    differential(&steps, &expected, g54_z, |h| {
+        press(h, "collar_shaft.step");
+        wait_for(h, "Plan the part");
+        press(h, "Material");
+        tap(h, "Carbon steel C45");
+        press(h, "Lathe");
+        tap(h, "ModuLathe");
+        press(h, "Plan the part");
+        wait_for(h, "let it stand out 69 mm");
+        h.get_by_label_contains("its zero 1 mm behind the front end");
+        let page = h.state().machine.program_page();
+        let program = page
+            .selected_program()
+            .unwrap_or_else(|| panic!("no program"));
+        let text = |p: &Path| std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(text(program), text(&expected));
+        press(h, "It is held like this and the zero is set");
     });
 }
 

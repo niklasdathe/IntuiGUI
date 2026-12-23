@@ -1,0 +1,141 @@
+{
+  "format": "intuicam-job",
+  "version": 1,
+  "generator": "IntuiCAM 0.1.0",
+  "part": "showcase_shaft",
+  "machine": "Intui lathe (1.5 kW servo spindle)",
+  "material": "Alloy steel 42CrMo4 (1.7225), QT",
+  "findings": [],
+  "setups": [
+    {
+      "number": 1,
+      "work_offset": "G54",
+      "program": {
+        "file": "showcase_shaft.ngc",
+        "sha256": "d56f019bb7c5c589b23b0b7a811abbd94019f7e544d366a5e3fcffcd64408b91",
+        "bytes": 7386,
+        "dialect": "linuxcnc"
+      },
+      "blank": "Ø36.0 mm bar, part 74.0 mm long",
+      "tools": [
+        {
+          "number": 1,
+          "name": "SCLCR1212-06 right, turning, facing, chamfering",
+          "nose_radius_mm": 0.4,
+          "orientation": 2
+        },
+        {
+          "number": 2,
+          "name": "SDJCR1212-07 right, turning",
+          "nose_radius_mm": 0.4,
+          "orientation": 2
+        },
+        {
+          "number": 7,
+          "name": "QA1212R-03 parting and grooving, CK3",
+          "nose_radius_mm": 0.1,
+          "orientation": 2
+        }
+      ],
+      "cycle_time_s": 326.7589386327245,
+      "released_unverified": false,
+      "findings": [
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "Ø20 k5: IT5 is finer than finish turning holds (about IT6, unverified); plan a fine finishing or grinding step"
+        },
+        {
+          "source": "plan",
+          "severity": "incomplete",
+          "message": "no drill in the library opens the Ø8.500 bore; it is not machined"
+        },
+        {
+          "source": "plan",
+          "severity": "info",
+          "message": "material behind a shoulder left for setup 2, which turns this end from the other side: 14.92 mm² of material stands at z -14.00…-21.26, Ø20.00…Ø28.31, up to 0.38 mm deep"
+        },
+        {
+          "source": "plan",
+          "severity": "info",
+          "message": "material behind a shoulder left for setup 2, which turns this end from the other side: 0.48 mm² of material stands at z -72.51…-74.00, Ø21.00…Ø23.99, up to 0.45 mm deep"
+        },
+        {
+          "source": "plan",
+          "severity": "incomplete",
+          "message": "bore Ø12.000 z 0.00…-6.00: 36.0 mm² left (not machined: no matching drill: none of Ø12.000 ± 0.200, and no bar can open it)"
+        },
+        {
+          "source": "plan",
+          "severity": "incomplete",
+          "message": "bore Ø8.500 z -6.00…-16.00: 42.5 mm² left (not machined: no matching drill: none of Ø8.500 ± 0.200, and no bar can open it)"
+        },
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "workholding: VDI 3106 asks for 51897 N of clamping force with its safety factors, the chuck gives 14000 N (885 N cut on Ø24.4, 65.3 mm in front of the jaws)"
+        },
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "workholding: jaw grip length 12.0 mm is below recommended 12.6 mm for Ø36.0 stock"
+        },
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "Ø20 k5: under the 121 N finishing force the part can bend 0.0030 mm away from the tool at z -14.00, so the diameter grows by up to 0.0060 mm of its 0.0090 mm zone; take a spring pass and measure, or support the part"
+        },
+        {
+          "source": "plan",
+          "severity": "info",
+          "message": "edges: 4 sharp edge(s) broken 0.2 × 45° (ISO 13715 −0.1 / −0.3)"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "work_offset": "G55",
+      "program": {
+        "file": "showcase_shaft_op2.ngc",
+        "sha256": "a416fab18495c3e40a1c11ddea18d091757588f3bd5d51c44b34ee381f49af45",
+        "bytes": 6314,
+        "dialect": "linuxcnc"
+      },
+      "blank": "Blank: setup 1 part flipped, gripped D30.00 x 10.9 in bored soft jaws",
+      "tools": [
+        {
+          "number": 1,
+          "name": "SCLCR1212-06 right, turning, facing, chamfering",
+          "nose_radius_mm": 0.4,
+          "orientation": 2
+        },
+        {
+          "number": 2,
+          "name": "SDJCR1212-07 right, turning",
+          "nose_radius_mm": 0.4,
+          "orientation": 2
+        },
+        {
+          "number": 8,
+          "name": "LW1212R-04 external metric threads, JCL15-120E",
+          "nose_radius_mm": 0.05,
+          "orientation": 2
+        }
+      ],
+      "cycle_time_s": 210.07813325271263,
+      "released_unverified": false,
+      "findings": [
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "Ø20 k5: IT5 is finer than finish turning holds (about IT6, unverified); plan a fine finishing or grinding step"
+        },
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "workholding: VDI 3106 asks for 75934 N of clamping force with its safety factors, the chuck gives 14000 N (573 N cut on Ø24.1, 64.1 mm in front of the jaws)"
+        }
+      ]
+    }
+  ]
+}

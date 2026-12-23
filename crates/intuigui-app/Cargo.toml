@@ -24,6 +24,7 @@ intuicam-theme.workspace = true
 intuicam-view.workspace = true
 intuicam-project.workspace = true
 intuicam-nc.workspace = true
+intuicam-cam.workspace = true
 intuicam-geom.workspace = true
 intuicam-tooling.workspace = true
 eframe.workspace = true
@@ -36,6 +37,8 @@ serde_json.workspace = true
 # LinuxCNC runs beside the app (linuxcncrsh, halcmd): not in the browser.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 intuigui-backend-linuxcnc.workspace = true
+# STEP and STL parts; left out of the browser demo, whose download it would multiply.
+intuicam-io.workspace = true
 
 # The browser demo (index.html, built with trunk; .github/workflows/pages.yml).
 [target.'cfg(target_arch = "wasm32")'.dependencies]

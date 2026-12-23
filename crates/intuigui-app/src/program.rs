@@ -9,6 +9,7 @@
 //! while they block it ([`intuigui_core::job`], issue #53).
 //!
 //! A scan of an existing part (IntuiSCAN's profile) opens here too: see [`crate::scan`].
+//! So does a part from its STEP or STL file, which is planned here: see [`crate::part`].
 
 use std::path::{Path, PathBuf};
 
@@ -19,6 +20,7 @@ use intuigui_protocol::{
 };
 
 use crate::design::{self, Role, space, text};
+use crate::part::{self, OpenPart};
 use crate::scan::{self, CutEnd, Made, OpenScan};
 use crate::tools;
 
@@ -76,6 +78,10 @@ pub struct ProgramPage {
     scan: Option<(OpenScan, String)>,
     /// Changed scans left for another file, so their changes are there on return.
     parked: Vec<OpenScan>,
+    /// The part being planned from its CAD file (issue #127).
+    part: Option<OpenPart>,
+    /// Parts left for another file, as they were.
+    parked_parts: Vec<OpenPart>,
     error: Option<String>,
     /// Programs held in memory, read before the file system (the browser demo).
     memory: Vec<(PathBuf, String)>,
@@ -93,7 +99,7 @@ pub struct ProgramPage {
     cutting: Option<PathBuf>,
 }
 
-/// List the program files, IntuiCAM projects and scans of a folder, sorted by name.
+/// List the program files, IntuiCAM projects, parts and scans of a folder, sorted by name.
 pub fn list_programs(dir: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
         .map(|rd| {
@@ -102,7 +108,8 @@ pub fn list_programs(dir: &Path) -> Vec<PathBuf> {
                     p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
                         let e = e.to_ascii_lowercase();
                         EXTENSIONS.contains(&e.as_str()) || PROJECTS.contains(&e.as_str())
-                    }) || scan::is_scan(p)
+                    }) || part::is_part(p)
+                        || scan::is_scan(p)
                 })
                 .collect()
         })
@@ -179,6 +186,8 @@ impl ProgramPage {
             project: None,
             scan: None,
             parked: Vec::new(),
+            part: None,
+            parked_parts: Vec::new(),
             error: None,
             memory: Vec::new(),
             hand_over: None,
@@ -213,6 +222,8 @@ impl ProgramPage {
             project: None,
             scan: None,
             parked: Vec::new(),
+            part: None,
+            parked_parts: Vec::new(),
             error: None,
             memory: programs,
             hand_over: Some(hand_over),
@@ -262,6 +273,7 @@ impl ProgramPage {
         if let Some((s, _)) = self.scan.take() {
             self.parked.push(s);
         }
+        self.parked_parts.extend(self.part.take());
         let is_project = path
             .extension()
             .and_then(|e| e.to_str())
@@ -273,6 +285,14 @@ impl ProgramPage {
         if held.map_or_else(|| scan::is_scan(path), |(p, t)| scan::is_scan_text(p, t)) {
             return self.select_scan(path);
         }
+        if part::is_part(path) {
+            return self.select_part(path);
+        }
+        self.load(path)
+    }
+
+    /// Reads the program at `path` and IntuiCAM's check of it.
+    fn load(&mut self, path: &Path) -> bool {
         match self.read(path) {
             Ok(bytes) => {
                 let text = String::from_utf8_lossy(&bytes);
@@ -358,6 +378,59 @@ impl ProgramPage {
         }
     }
 
+    /// Opens the part at `path`: there is no program until it is planned.
+    fn select_part(&mut self, path: &Path) -> bool {
+        self.no_program();
+        match self.read(path) {
+            Ok(bytes) => {
+                self.error = None;
+                let parked = self.parked_parts.iter().position(|p| p.is_of(&bytes));
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("part");
+                self.part = Some(match parked {
+                    Some(i) => self.parked_parts.remove(i),
+                    None => OpenPart::open(name, bytes),
+                });
+                self.take_planned();
+                true
+            }
+            Err(e) => {
+                self.error = Some(format!("{}: {e}", path.display()));
+                false
+            }
+        }
+    }
+
+    /// Takes the programs of the planned part. The controller runs files, so they are
+    /// written, with their job file, to a folder of their own in the temporary folder. It is
+    /// named after their content, so a controller that holds an earlier version is never
+    /// taken to hold this one.
+    fn take_planned(&mut self) {
+        self.no_program();
+        let Some((files, program)) = self
+            .part
+            .as_ref()
+            .and_then(|p| Some((p.files()?.to_vec(), p.program()?.to_string())))
+        else {
+            return;
+        };
+        let all: String = files.iter().map(|(_, t)| t.as_str()).collect();
+        let dir = std::env::temp_dir()
+            .join("intuigui-parts")
+            .join(&intuicam_job::sha256_hex(all.as_bytes())[..12]);
+        for (name, text) in &files {
+            if let Err(e) = self.write(&dir.join(name), text) {
+                self.error = Some(format!("{}: {e}", dir.join(name).display()));
+                return;
+            }
+        }
+        self.load(&dir.join(program));
+    }
+
+    /// The part being planned, if one was picked.
+    pub fn part(&self) -> Option<&OpenPart> {
+        self.part.as_ref()
+    }
+
     fn no_program(&mut self) {
         self.selected = None;
         self.check = JobCheck::NotChecked;
@@ -427,6 +500,11 @@ impl ProgramPage {
                     self.error = Some(format!("{}: {e}", made.display()));
                     return false;
                 }
+            }
+        } else if let (Some(_), Some((made, _))) = (&self.part, &self.selected) {
+            // the plan stays; only its program is read again
+            if !self.load(&made.clone()) {
+                return false;
             }
         } else if !self.select(&path) {
             return false;
@@ -586,6 +664,15 @@ impl ProgramPage {
             b.observe(status);
         }
         self.observe_cut(status);
+        if picked.is_some()
+            && status.program == picked
+            && let Some(p) = &mut self.part
+        {
+            p.observe(
+                status.program_state != ProgramState::Idle
+                    && status.mode == OperatingMode::Automatic,
+            );
+        }
     }
 
     /// Records on the scanned part when a program cuts it, from its first cutting move on,
@@ -655,6 +742,15 @@ impl ProgramPage {
         {
             self.save_changes();
         }
+        if let Some(p) = &mut self.part {
+            p.poll();
+            if let Some(Ok(table)) = &self.tool_table {
+                p.sees_table(table);
+            }
+            if p.take_changed() {
+                self.take_planned();
+            }
+        }
         let loaded = status.program.as_deref();
         let selected_path = self.selected.as_ref().map(|(p, _)| p.display().to_string());
         let check = self.effective_check();
@@ -671,6 +767,15 @@ impl ProgramPage {
         {
             (controls.run, controls.step) = (false, false);
             controls.why_not = controls.why_not.or(Some(s.next_step().to_string()));
+        }
+        if let Some(p) = &self.part
+            && status.program_state == ProgramState::Idle
+            && (self.selected.is_none() || p.holds_back())
+        {
+            (controls.run, controls.step) = (false, false);
+            if controls.why_not.is_none() || controls.why_not.as_deref() == Some(PICK) {
+                controls.why_not = Some(p.next_step().to_string());
+            }
         }
         let gap = space::M;
         let total = ui.available_width() - 2.0 * gap;
@@ -758,6 +863,8 @@ impl ProgramPage {
         let running_this = loaded.is_some() && loaded == selected_path.as_deref();
         let title = if self.scan.is_some() {
             "Scanned part"
+        } else if self.part.is_some() {
+            "Part"
         } else if self.project.is_some() {
             "Part and program"
         } else {
@@ -770,6 +877,8 @@ impl ProgramPage {
         let project = &mut self.project;
         let backplot = &mut self.backplot;
         let scan = &mut self.scan;
+        let part = &mut self.part;
+        let mut orders = Vec::new();
         let title = if *show_notes { "IntuiCAM check" } else { title };
         card(&mut cols[1], title, |ui| {
             if *show_notes {
@@ -788,6 +897,11 @@ impl ProgramPage {
                     made = made.take().or(s.ui(ui, idle));
                     return;
                 }
+            }
+            if let Some(p) = part
+                && !p.ui(ui, status, &mut orders)
+            {
+                return;
             }
             let Some((path, lines)) = &self.selected else {
                 ui.label("Pick a program on the left.");
@@ -913,6 +1027,13 @@ impl ProgramPage {
             out.push(("Zero point".into(), self.set_zero(status, to)));
         }
 
+        for mut commands in orders {
+            if status.mode != OperatingMode::ManualDataInput {
+                commands.insert(0, Command::SetMode(OperatingMode::ManualDataInput));
+            }
+            out.push(("Zero point".into(), commands));
+        }
+
         // Right: run controls.
         let ui = &mut cols[2];
         let sel = self.selected.as_ref().map(|(p, _)| p.display().to_string());
@@ -931,7 +1052,9 @@ impl ProgramPage {
         {
             ui.label(RichText::new(why).color(design::palette(ui.ctx()).ink_muted));
         }
-        if let Some(m) = self.scan.as_ref().and_then(|(s, _)| s.material()) {
+        let of_scan = self.scan.as_ref().and_then(|(s, _)| s.material());
+        let of_part = self.part.as_ref().and_then(OpenPart::material);
+        if let Some(m) = of_scan.map(str::to_string).or(of_part) {
             let m = RichText::new(m)
                 .font(text::small())
                 .color(design::palette(ui.ctx()).ink);
@@ -951,6 +1074,9 @@ impl ProgramPage {
             v.push(Command::Run { from_line: None });
             if let Some((s, _)) = &mut self.scan {
                 s.show_part = false;
+            }
+            if let Some(p) = &mut self.part {
+                p.starts();
             }
             self.show_notes = false;
             out.push(("Run program".into(), v));

@@ -32,7 +32,11 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = ["https://github.com/niklasdathe/IntuiCAM"]
+allow-git = [
+    "https://github.com/niklasdathe/IntuiCAM",
+    # the STEP kernel under intuicam-io (Apache-2.0), at the commit IntuiCAM pins
+    "https://github.com/tangency-labs/solidcore",
+]
 
 [advisories]
 yanked = "deny"

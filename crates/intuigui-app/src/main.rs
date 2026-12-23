@@ -6,8 +6,8 @@
 //! file (default: port 5007 and LinuxCNC's published passwords).
 //! `intuigui --setup FILE` prepares that INI file: own passwords, and LinuxCNC opens
 //! IntuiGUI when it starts. `--version` prints the version.
-//! `--programs DIR` lists the programs, IntuiCAM projects and scans of `DIR` on the program page (default: the
-//! current folder).
+//! `--programs DIR` lists the programs, IntuiCAM projects, parts (STEP, STL) and scans of
+//! `DIR` on the program page (default: the current folder).
 //!
 //! In a browser (`trunk serve` in `crates/intuigui-app`) it runs the demo on the mock
 //! controller instead, see `web.rs`.

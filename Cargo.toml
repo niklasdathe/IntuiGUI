@@ -31,7 +31,10 @@ intuicam-view = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4
 intuicam-project = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
 # The job hand-off from IntuiCAM (IntuiCAM docs/job-handoff.md): the manifest and its gate.
 intuicam-job = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
+# Reads the STEP and STL parts of the program page (roadmap phase 5), through solidcore.
+intuicam-io = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
 intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
+intuicam-cam = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
 intuicam-geom = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
 intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland", "accesskit"] }
@@ -45,6 +48,19 @@ missing_docs = "warn"
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
+
+# The largest crates of solidcore, IntuiCAM's STEP kernel, take most of the build when
+# optimised, and reading a part uses little of them (as in IntuiCAM's Cargo.toml).
+[profile.dev.package.solidcore-kernel]
+opt-level = 0
+[profile.dev.package.solidcore-blend]
+opt-level = 0
+[profile.dev.package.solidcore-offset]
+opt-level = 0
+[profile.dev.package.solidcore-ops]
+opt-level = 0
+[profile.dev.package.solidcore-sweep]
+opt-level = 0
 
 # The browser demo: small download (crates/intuigui-app/index.html).
 [profile.wasm-release]
