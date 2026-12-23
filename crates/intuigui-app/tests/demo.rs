@@ -131,9 +131,147 @@ fn the_demo_notice_never_covers_a_tab() {
         h.step();
         let note = h.get_by_label(demo::NOTICE).rect();
         assert!(note.right() <= width, "{width}: {note:?}");
-        for tab in ["Machine", "Program", "Messages", "3D twin"] {
+        if width >= 1280.0 {
+            // beside the tabs, so that a 720 px high page keeps its room (issue #112)
+            let tab = h.get_by_label("3D twin").rect();
+            assert!(note.top() < tab.bottom(), "{width}: {note:?} under {tab:?}");
+        }
+        for tab in ["Machine", "Program", "Tools", "Messages", "3D twin"] {
             let r = h.get_by_label(tab).rect();
             assert!(!r.intersects(note), "{width}: {tab} {r:?} under {note:?}");
         }
     }
+}
+
+fn press(h: &mut Harness<'static, IntuiGui>, label: &str) {
+    h.get_by_label(label).click();
+    for _ in 0..3 {
+        h.step();
+    }
+}
+
+fn status(h: &mut Harness<'static, IntuiGui>) -> intuigui_protocol::MachineStatus {
+    let c = h.state_mut().machine.controller_mut();
+    c.status().unwrap_or_else(|e| panic!("{e}"))
+}
+
+// Reference: IntuiCAM's CLI, byte for byte (`tests/programs/scans/SOURCE.md`): the demo makes
+// the same change without a file system, and the mock controller, which only has what it was
+// handed, opens and starts it (issue #95). Only the program's name differs, since IntuiCAM
+// writes the scan's file name into it.
+#[test]
+fn a_scanned_part_can_be_changed_and_run_in_the_demo() {
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280.0, 720.0))
+        .with_context_setup(design::install)
+        .with_theme(egui::Theme::Light)
+        .with_render_cursor(false)
+        .build_ui_state(|ui, app: &mut IntuiGui| app.ui(ui), demo::demo_app());
+    h.step();
+    for b in ["Reset emergency stop", "Switch on", "Home all axes"] {
+        press(&mut h, b);
+    }
+    let t0 = std::time::Instant::now();
+    while !status(&mut h).homed.iter().all(|(_, homed)| *homed) {
+        assert!(t0.elapsed().as_secs() < 10, "homing timed out");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    press(&mut h, "Program");
+    press(&mut h, demo::SCAN.0);
+    let type_in = |h: &mut Harness<'static, IntuiGui>, field: &str, text: &str| {
+        h.get_by_label(field).focus();
+        h.step();
+        h.get_by_label(field).type_text(text);
+        h.step();
+        h.step();
+    };
+    type_in(&mut h, "Front face to jaws", "50");
+    type_in(&mut h, "In the jaws", "25");
+    press(&mut h, "Material");
+    press(&mut h, "Carbon steel C45 (1.0503), normalized");
+    press(&mut h, "Held like this");
+    let tap = |h: &mut Harness<'static, IntuiGui>, surface: &str| {
+        h.get_by_label_contains(surface).click();
+        h.step();
+        h.step();
+    };
+    for (surface, size) in [("Diameter Ø20.0", "19.6"), ("Diameter Ø19.99", "19 h6")] {
+        tap(&mut h, surface);
+        type_in(&mut h, "New diameter", size);
+        press(&mut h, "Change it");
+    }
+    tap(&mut h, "Diameter Ø20.0");
+    press(&mut h, "Add a groove");
+    type_in(&mut h, "From the front", "8");
+    type_in(&mut h, "Width", "4");
+    type_in(&mut h, "Down to Ø", "16");
+    press(&mut h, "Cut this groove");
+    // the page says that no real part was scanned: in the drawing, and in the program
+    h.get_by_label(demo::NOTICE);
+    if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
+        let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
+        img.save(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/images/web-demo-scan.png"))
+            .unwrap_or_else(|e| panic!("save: {e}"));
+    }
+    let path = h.state().machine.program_page().selected_program();
+    let path = path.unwrap_or_else(|| panic!("no program")).to_path_buf();
+    assert!(path.starts_with("/demo") && !path.exists(), "{path:?}");
+    press(&mut h, "Run program");
+    let s = status(&mut h);
+    assert_eq!(s.program, Some(path.display().to_string()));
+    assert_ne!(s.program_state, ProgramState::Idle);
+
+    // Reference: the comment IntuiCAM writes before the program stop; issue #110
+    let t0 = std::time::Instant::now();
+    while status(&mut h).program_state != ProgramState::Paused {
+        assert!(t0.elapsed().as_secs() < 10, "no stop for the first tool");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    h.step();
+    h.step();
+    let load = "LOAD T1 SCLCR1212-06 right, turning, facing, chamfering BY HAND, THEN CYCLE START";
+    h.get_by_label(load);
+    if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
+        let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
+        let to = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/images/issues/110/program-stop.png");
+        img.save(to).unwrap_or_else(|e| panic!("save: {e}"));
+    }
+    press(&mut h, "Continue");
+    assert!(h.query_by_label(load).is_none());
+}
+
+// Reference: as for the demo programs above: the program IntuiCAM posts for the changed scan
+// (`collar_shaft.ngc.expected`) runs to its end on the mock without an error. It stops at
+// M00 for each tool change (LinuxCNC's documented program pause), and goes on when resumed.
+#[test]
+fn the_changed_scan_runs_to_its_end_on_the_mock() {
+    let text = include_str!("programs/scans/collar_shaft.ngc.expected");
+    let mut c = MockLathe::with_manual_clock(MockConfig::modulathe_v2());
+    c.programs().add("/demo/changed.ngc", text);
+    ok(&mut c, Command::ResetEmergencyStop);
+    ok(&mut c, Command::PowerOn);
+    ok(&mut c, Command::HomeAll);
+    c.advance(Duration::from_secs(2));
+    ok(&mut c, Command::SetMode(OperatingMode::Automatic));
+    ok(&mut c, Command::OpenProgram("/demo/changed.ngc".into()));
+    ok(&mut c, Command::Run { from_line: None });
+    let mut state = ProgramState::Running;
+    for _ in 0..20_000 {
+        c.advance(Duration::from_millis(100));
+        state = c.status().unwrap_or_else(|e| panic!("{e}")).program_state;
+        match state {
+            ProgramState::Idle => break,
+            ProgramState::Paused => ok(&mut c, Command::Resume),
+            ProgramState::Running => {}
+        }
+    }
+    assert_eq!(state, ProgramState::Idle, "did not end");
+    let errors: Vec<Event> = c
+        .events()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .into_iter()
+        .filter(|e| matches!(e, Event::Error(_)))
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
 }

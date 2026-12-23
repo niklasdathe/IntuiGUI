@@ -287,6 +287,7 @@ fn a_tool_is_added_renamed_and_removed_on_the_page() {
     enter(&mut h, "Number", "100000");
     h.get_by_label("The number has to be from 1 to 99999.");
     enter(&mut h, "Number", "17");
+    press(&mut h, "Done");
     enter(&mut h, "New name", "Knurling tool 21 TPI");
     shot(&mut h, "tools-add.png");
     press(&mut h, "Add T17");
@@ -323,4 +324,36 @@ fn a_tool_is_added_renamed_and_removed_on_the_page() {
         .controller_mut()
         .command(&Command::RemoveTool(1));
     assert!(refused.is_err());
+}
+
+// Reference: the closed form at the top of this file, X offset = x - d/2 and the zero point
+// at the face's Z, with every number entered on the pad (issue #92 for this page).
+#[test]
+fn touching_off_works_without_a_keyboard() {
+    let mut h = harness(1280.0, 720.0);
+    at(&mut h, "G7 G0 X37 Z32");
+    press(&mut h, "Tools");
+    press(&mut h, "T1 is in the toolpost");
+    press(&mut h, "Measured Ø");
+    for k in ["Key 2", "Key 4", "Key .", "Key 8"] {
+        press(&mut h, k);
+    }
+    let pad = h.get_by_label("Measured Ø:").rect();
+    let done = h.get_by_label("Done").rect();
+    let set = h.get_by_label("Set X").rect();
+    assert!(!pad.union(done).intersects(set), "the pad covers Set X");
+    shot(&mut h, "tools-pad.png");
+    press(&mut h, "Done");
+    press(&mut h, "Set X");
+    assert!((tool(&mut h, 1).x_offset - (18.5 - 12.4)).abs() < 1e-9);
+
+    // the front face stands 2 mm behind the zero point
+    press(&mut h, "Z of the front face");
+    for k in ["Key 2", "Key -"] {
+        press(&mut h, k);
+    }
+    press(&mut h, "Done");
+    press(&mut h, "Set the zero point here");
+    let s = state(&mut h);
+    assert!((axis(&s.work_offset, Axis::Z) - 34.0).abs() < 1e-9, "{s:?}");
 }

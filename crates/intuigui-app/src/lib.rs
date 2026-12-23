@@ -11,6 +11,7 @@ pub mod machine;
 pub mod pad;
 pub mod program;
 pub mod scan;
+pub mod stop;
 pub mod tools;
 mod twin;
 
