@@ -15,11 +15,12 @@ use std::path::{Path, PathBuf};
 use egui::{Button, Frame, RichText, ScrollArea, Ui};
 use intuigui_core::job::{self, JobCheck, ToolProblem};
 use intuigui_protocol::{
-    Command, MachineState, MachineStatus, OperatingMode, ProgramState, ToolEntry,
+    Axis, Command, MachineState, MachineStatus, OperatingMode, ProgramState, ToolEntry,
 };
 
 use crate::design::{self, Role, space, text};
 use crate::scan::{self, CutEnd, Made, OpenScan};
+use crate::tools;
 
 /// Program files the page lists (ISO 6983 programs by their usual extensions).
 pub const EXTENSIONS: [&str; 4] = ["ngc", "nc", "tap", "gcode"];
@@ -442,6 +443,27 @@ impl ProgramPage {
         self.tool_table = Some(table);
     }
 
+    fn table(&self) -> Option<&[ToolEntry]> {
+        self.tool_table.as_ref()?.as_deref().ok()
+    }
+
+    /// The commands that give the work offset the `Z` in `to` (mm).
+    fn set_zero(&self, status: &MachineStatus, to: f64) -> Vec<Command> {
+        let mut v = Vec::new();
+        if status.mode != OperatingMode::ManualDataInput {
+            v.push(Command::SetMode(OperatingMode::ManualDataInput));
+        }
+        let table = self.table().unwrap_or_default();
+        let tool = status
+            .tool
+            .and_then(|n| table.iter().find(|t| t.number == n));
+        v.push(Command::TouchOffWork {
+            axis: Axis::Z,
+            position: tools::new_work_offset(status, tool, Axis::Z, to),
+        });
+        v
+    }
+
     /// What is wrong with the job's tools in the controller's table (roadmap 5.2,
     /// issue #59): nothing for a program without a job, or before the table was read.
     pub fn tool_problems(&self) -> Vec<ToolProblem> {
@@ -623,6 +645,16 @@ impl ProgramPage {
         to_auto: Vec<Command>,
         out: &mut Vec<(String, Vec<Command>)>,
     ) {
+        // without the table the tool's length is not known, and nothing can be set
+        let sees = self.table().map(|_| scan::Zero {
+            number: status.work_offset_number().unwrap_or(1),
+            z: tools::value(&status.work_offset, Axis::Z),
+        });
+        if let Some((s, _)) = &mut self.scan
+            && s.sees_zero(sees)
+        {
+            self.save_changes();
+        }
         let loaded = status.program.as_deref();
         let selected_path = self.selected.as_ref().map(|(p, _)| p.display().to_string());
         let check = self.effective_check();
@@ -634,7 +666,7 @@ impl ProgramPage {
             controls.why_not = Some(s.next_step().to_string());
         }
         if let Some((s, _)) = &self.scan
-            && s.is_outdated()
+            && s.holds_back()
             && status.program_state == ProgramState::Idle
         {
             (controls.run, controls.step) = (false, false);
@@ -875,6 +907,10 @@ impl ProgramPage {
         if let Some(m) = made {
             self.take_made(m);
             self.save_changes();
+        }
+
+        if let Some(to) = self.scan.as_mut().and_then(|(s, _)| s.take_zero()) {
+            out.push(("Zero point".into(), self.set_zero(status, to)));
         }
 
         // Right: run controls.

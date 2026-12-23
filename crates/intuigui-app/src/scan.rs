@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::design::{self, Role, space, text};
 use crate::pad::{self, Keys, Side};
+use intuigui_protocol::WORK_OFFSETS;
 
 /// What marks a file as a scan: IntuiSCAN's `format` value, near the start of the file.
 const FORMAT: &str = "intuiscan-profile";
@@ -59,6 +60,34 @@ struct Saved {
     /// When it was cut since the scan, oldest first (issue #106).
     #[serde(default)]
     cuts: Vec<Cut>,
+    /// Where the zero was put for a new front face (issue #113).
+    #[serde(default)]
+    zero: Option<ZeroSet>,
+}
+
+/// A work offset that has its zero on the new front face.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+struct ZeroSet {
+    /// The work offset and its `Z`. Once the machine has another one, this no longer holds.
+    at: Zero,
+    /// How far behind the scanned front face the zero is (mm).
+    behind: f64,
+}
+
+/// The work offset in use.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Zero {
+    /// 1 for `G54` ([`intuigui_protocol::MachineStatus::work_offset_number`]).
+    pub number: u8,
+    /// Its `Z` (mm). Along `+Z` is away from the chuck (ISO 841).
+    pub z: f64,
+}
+
+impl Zero {
+    /// Whether both are the same, to the 0.1 µm controllers write offsets with.
+    fn is(self, o: Zero) -> bool {
+        self.number == o.number && (self.z - o.z).abs() < 2e-4
+    }
 }
 
 /// A program that cut into the part.
@@ -215,6 +244,8 @@ enum Form {
     /// The radius left in the corner behind it.
     Fillet(String),
     Thread(ThreadForm),
+    /// How much comes off the front face; no surface is picked for it.
+    Face(String),
 }
 
 /// A scanned part open on the program page.
@@ -248,6 +279,14 @@ pub struct OpenScan {
     offered: Option<Saved>,
     /// When the part was cut since the scan.
     cuts: Vec<Cut>,
+    /// The work offset now, as the controller reports it.
+    zero_now: Option<Zero>,
+    /// The one that is known to have its zero on the new front face.
+    zero: Option<ZeroSet>,
+    /// The one that was asked for and is not reported yet.
+    zero_asked: Option<ZeroSet>,
+    /// Whether a zero was asked for in this frame.
+    zero_wanted: bool,
     /// The operator goes on with the scan although the part was cut.
     old_scan: bool,
     /// Show the part and its changes; otherwise the toolpath and the program.
@@ -303,6 +342,7 @@ fn same_thing(a: &Edit, b: &Edit) -> bool {
     same(feature_of(a), feature_of(b))
         || same(shoulder(a), shoulder(b))
         || same(fillet(a), fillet(b))
+        || matches!((a, b), (Edit::Face { .. }, Edit::Face { .. }))
         || (edge(a).is_some() && edge(a) == edge(b))
 }
 
@@ -349,6 +389,10 @@ impl OpenScan {
             error: None,
             offered: None,
             cuts: Vec::new(),
+            zero_now: None,
+            zero: None,
+            zero_asked: None,
+            zero_wanted: false,
             old_scan: false,
             show_part: true,
         })
@@ -366,6 +410,7 @@ impl OpenScan {
             inside: self.inside(),
             edits: self.edits.clone(),
             cuts: self.cuts.clone(),
+            zero: self.zero,
         };
         serde_json::to_string_pretty(&s).ok()
     }
@@ -384,8 +429,9 @@ impl OpenScan {
         if let Ok(s) = &saved
             && s.scan_sha256 == intuicam_job::sha256_hex(self.json.as_bytes())
         {
-            // whatever becomes of the changes, the part was cut
+            // whatever becomes of the changes, the part was cut and the zero moved
             self.cuts.clone_from(&s.cuts);
+            self.zero = s.zero;
         }
         let why_not = match saved {
             Ok(s) if s.format != SAVED_FORMAT || s.version != SAVED_VERSION => {
@@ -437,6 +483,43 @@ impl OpenScan {
         !self.cuts.is_empty() && !self.old_scan
     }
 
+    /// Takes the work offset the controller reports. True when it is the one asked for.
+    pub fn sees_zero(&mut self, now: Option<Zero>) -> bool {
+        self.zero_now = now;
+        let arrived = self.zero_asked.filter(|a| now.is_some_and(|n| n.is(a.at)));
+        if arrived.is_some() {
+            self.zero = arrived;
+            self.zero_asked = None;
+        }
+        arrived.is_some()
+    }
+
+    /// The `Z` the operator wants the work offset to have, once.
+    pub fn take_zero(&mut self) -> Option<f64> {
+        std::mem::take(&mut self.zero_wanted).then_some(self.zero_asked?.at.z)
+    }
+
+    /// How far the zero still has to go towards the chuck (mm; negative: away from it), so
+    /// that it is on the front face the program counts from. A zero that was set otherwise
+    /// is taken to be on the scanned face.
+    pub fn zero_is_off(&self) -> Option<f64> {
+        let known = self
+            .zero
+            .filter(|z| self.zero_now.is_some_and(|n| n.is(z.at)));
+        let off = self.faced() - known.map_or(0.0, |z| z.behind);
+        (off.abs() > 1e-6).then_some(off)
+    }
+
+    /// What comes off the front face (mm).
+    fn faced(&self) -> f64 {
+        self.rework.as_ref().map_or(0.0, |r| r.faced)
+    }
+
+    /// What holds back the program although there is one, if anything does.
+    pub fn holds_back(&self) -> bool {
+        self.is_outdated() || (self.rework.is_some() && self.zero_is_off().is_some())
+    }
+
     /// Whether this was read from the same scan.
     pub fn is_of(&self, json: &str) -> bool {
         self.json == json
@@ -479,6 +562,8 @@ impl OpenScan {
             }
         } else if self.is_outdated() {
             "Scan the part again."
+        } else if self.zero_is_off().is_some() {
+            "Put the zero on the front face."
         } else {
             "Change a surface of the part."
         }
@@ -880,6 +965,15 @@ impl OpenScan {
             .selected
             .and_then(|i| Some((i, self.part.features.get(i)?.clone())))
         else {
+            if let Some(form) = self.form.take() {
+                // the only form without a surface is the one of the front face
+                return self.form(ui, 0, form);
+            }
+            if let Some(off) = self.zero_is_off() {
+                self.zero_step(ui, off);
+                self.other_steps(ui);
+                return None;
+            }
             ui.label("Tap a surface to change it.");
             let hint = self.rework.as_ref().map_or_else(String::new, |r| {
                 let wall = r.wall.map_or_else(String::new, |w| {
@@ -892,9 +986,7 @@ impl OpenScan {
             });
             // also why a change could not be taken back
             self.error_or(ui, &hint);
-            if button(ui, "Change holding or material", Role::Neutral, 280.0, true) {
-                self.held = None;
-            }
+            self.other_steps(ui);
             return None;
         };
         let Some(m) = f.measured.filter(|_| editable(&f)) else {
@@ -979,6 +1071,61 @@ impl OpenScan {
             return self.add(e);
         }
         None
+    }
+
+    /// What can be done without picking a surface.
+    fn other_steps(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            if button(ui, "Change holding or material", Role::Neutral, 280.0, true) {
+                self.held = None;
+            }
+            let w = ui.available_width() - space::S;
+            if button(ui, "Face the front end", Role::Neutral, w, true) {
+                let now = self.edits.iter().find_map(|e| match e {
+                    Edit::Face { depth } => Some(mm(*depth)),
+                    _ => None,
+                });
+                self.form = Some(Form::Face(now.unwrap_or_default()));
+                self.error = None;
+            }
+        });
+    }
+
+    /// The program counts from the front face it leaves, `off` mm further towards the chuck
+    /// than the zero is: move the zero there, or hear that it is there. A zero moved twice
+    /// would cut too deep, so where it was put is kept.
+    fn zero_step(&mut self, ui: &mut Ui, off: f64) {
+        let faced = self.faced();
+        ui.label(if faced > 0.0 {
+            "The program's zero is the new front face."
+        } else {
+            "The front face stays now, so the zero has to go back to it."
+        });
+        let to = self.zero_now.map(|n| Zero { z: n.z - off, ..n });
+        let hint = self.zero_now.zip(to).map_or_else(
+            || "The machine does not say where the zero is.".to_string(),
+            |(n, to)| {
+                let word = WORK_OFFSETS
+                    .get(usize::from(n.number).wrapping_sub(1))
+                    .unwrap_or(&"The offset");
+                format!(
+                    "{word} Z goes from {:.3} to {:.3}, {} the chuck.",
+                    n.z,
+                    to.z,
+                    if off > 0.0 { "towards" } else { "away from" }
+                )
+            },
+        );
+        self.error_or(ui, &hint);
+        let label = format!("Move the zero {} mm", mm(off.abs()));
+        let (go, there) = two(ui, &label, to.is_some(), "It is there already");
+        let at = if go { to } else { self.zero_now };
+        if (go || there)
+            && let Some(at) = at
+        {
+            self.zero_asked = Some(ZeroSet { at, behind: faced });
+            self.zero_wanted = go;
+        }
     }
 
     /// Whether the part steps up to surface `i` from the front, so that it has a shoulder
@@ -1107,6 +1254,17 @@ impl OpenScan {
                     field(ui, "Radius", radius, "mm", Keys::Number);
                     let edit = positive(radius).map(|radius| Edit::Fillet { feature: i, radius });
                     let pressed = two(ui, "Leave this fillet", edit.is_some(), "Back");
+                    (edit, pressed)
+                })
+                .inner
+            }
+            Form::Face(depth) => {
+                ui.label("The part gets shorter: the new front face is the program's zero.");
+                self.error_or(ui, "Sizes and changes still count from the scanned face.");
+                ui.horizontal(|ui| {
+                    field(ui, "Take off", depth, "mm", Keys::Number);
+                    let edit = positive(depth).map(|depth| Edit::Face { depth });
+                    let pressed = two(ui, "Face it", edit.is_some(), "Back");
                     (edit, pressed)
                 })
                 .inner
