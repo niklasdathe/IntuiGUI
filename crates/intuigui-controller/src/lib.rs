@@ -49,4 +49,17 @@ pub trait Controller {
 
     /// The tools the controller knows (its tool table), in the controller's order.
     fn tool_table(&mut self) -> Result<Vec<ToolEntry>, CommandError>;
+
+    /// End the controller, so that the machine is not left without a screen. Refused while
+    /// the machine is not [at rest](MachineStatus::at_rest). Only where
+    /// [`Capabilities::shut_down`] says so; [`Controller::ended`] tells when it is done.
+    fn shut_down(&mut self) -> Result<(), CommandError> {
+        Err(CommandError::Unsupported)
+    }
+
+    /// Whether the controller has ended. Asked once [`Controller::status`] fails, to tell
+    /// an ended controller from a disturbed connection.
+    fn ended(&mut self) -> bool {
+        false
+    }
 }

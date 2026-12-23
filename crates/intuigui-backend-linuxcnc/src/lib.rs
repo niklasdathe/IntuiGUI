@@ -25,7 +25,7 @@ use std::path::PathBuf;
 use intuigui_controller::Controller;
 use intuigui_protocol::{
     Axis, Capabilities, Command, CommandError, Event, IoValue, MachineStatus, ProgramState,
-    SpindleDirection, SpindleStatus, ToolChanger, ToolEntry, WORK_OFFSETS,
+    SpindleDirection, SpindleStatus, ToolChanger, ToolEntry, TopSpeed, WORK_OFFSETS,
 };
 
 use hal::HalCmd;
@@ -70,6 +70,13 @@ impl Default for LinuxCncConfig {
 
 /// How long `set resume` waits for LinuxCNC before `linuxcncrsh` answers.
 const RESUME_WAIT: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// Longest wait for LinuxCNC to be idle before a typed block. Clearing up a refused move took
+/// at most 94 ms on an overloaded computer (observed, issue #94).
+const LONGEST_CLEAR_UP: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// How often LinuxCNC is asked during that wait.
+const IDLE_POLL: std::time::Duration = std::time::Duration::from_millis(2);
 
 /// Most reads of one kind in a row, so that a flood of errors cannot stall a status poll.
 const MAX_EVENTS: usize = 32;
@@ -172,6 +179,8 @@ impl LineTracker {
 /// A LinuxCNC machine, reached through `linuxcncrsh` and `halcmd`.
 pub struct LinuxCnc {
     rsh: Rsh,
+    /// Where `linuxcncrsh` listens.
+    address: String,
     /// Tracks abort and pre-motion program line state (issues #40, #43).
     line: LineTracker,
     /// A `set step` was sent and no run, resume or abort since (issue #39).
@@ -235,6 +244,23 @@ impl LinuxCnc {
             .ok()
             .and_then(|r| r.split_once('=').and_then(|(_, v)| v.trim().parse().ok()))
             .unwrap_or(1);
+        // "INI Configuration", `[SPINDLE_<num>]`: `MAX_FORWARD_VELOCITY` is in rpm and holds
+        // in reverse too, unless `MAX_REVERSE_VELOCITY` (negative) says otherwise.
+        let mut speed = |name: &str| -> Option<f64> {
+            let answer = rsh.get(&format!("ini {name} SPINDLE_0")).ok()?;
+            let value: f64 = answer.split_once('=')?.1.trim().parse().ok()?;
+            Some(value.abs())
+        };
+        let top_speed = speed("MAX_FORWARD_VELOCITY").map(|forward| TopSpeed {
+            forward,
+            reverse: speed("MAX_REVERSE_VELOCITY").unwrap_or(forward),
+        });
+        // `linuxcncrsh(1)`: `shutdown` ends LinuxCNC only when `linuxcncrsh` is its display,
+        // and only for a session in control.
+        let shut_down = config.rsh.enable_password.is_some()
+            && rsh
+                .get("ini DISPLAY DISPLAY")
+                .is_ok_and(|r| r.contains("linuxcncrsh"));
         let (queue, queue_notice) = match config.queue_address.as_deref().map(Queue::connect) {
             Some(Ok(q)) => (Some(q), None),
             Some(Err(e)) => (None, Some(queue_lost(&e))),
@@ -242,6 +268,7 @@ impl LinuxCnc {
         };
         let mut me = LinuxCnc {
             rsh,
+            address: config.rsh.address.clone(),
             queue,
             queue_notice,
             exposure: exposure::Watch::start(config.local_ports()),
@@ -253,10 +280,12 @@ impl LinuxCnc {
                 controller: "LinuxCNC (linuxcncrsh)".into(),
                 axes,
                 spindles,
+                top_speed,
                 rapid_override: false,
                 probe: false,
                 tool_changer: ToolChanger::Manual,
                 run_from_line: true,
+                shut_down,
             },
             joint_axes,
         };
@@ -352,7 +381,19 @@ impl LinuxCnc {
         Ok(self.number("tool", 0)? as u32)
     }
 
+    /// Send one block once LinuxCNC is idle. While it still clears up a refused move it can
+    /// accept a block and never run it, or run it late (issue #94), so a block that cannot
+    /// start now is refused here instead.
     fn mdi(&mut self, block: &str) -> Result<(), CommandError> {
+        let asked = std::time::Instant::now();
+        while parse::program_state(&self.word("program_status")?) != Some(ProgramState::Idle) {
+            if asked.elapsed() > LONGEST_CLEAR_UP {
+                return Err(CommandError::NotAllowed(
+                    "the machine is still busy with the last command".into(),
+                ));
+            }
+            std::thread::sleep(IDLE_POLL);
+        }
         self.set(&format!("mdi {block}"))
     }
 
@@ -417,7 +458,7 @@ impl LinuxCnc {
     }
 
     /// Ask LinuxCNC to shut down (only when `linuxcncrsh` is its display).
-    pub fn shutdown(self) -> Result<(), CommandError> {
+    pub fn shutdown(mut self) -> Result<(), CommandError> {
         self.rsh.shutdown().map_err(rsh_err)
     }
 }
@@ -719,6 +760,21 @@ impl Controller for LinuxCnc {
             }
         }
         Ok(out)
+    }
+
+    fn shut_down(&mut self) -> Result<(), CommandError> {
+        if !self.capabilities.shut_down {
+            return Err(CommandError::Unsupported);
+        }
+        if !self.status()?.at_rest() {
+            return Err(CommandError::NotAllowed("the machine is working".into()));
+        }
+        self.rsh.shutdown().map_err(rsh_err)
+    }
+
+    /// LinuxCNC has ended when nobody listens on `linuxcncrsh`'s port any more.
+    fn ended(&mut self) -> bool {
+        std::net::TcpStream::connect(&self.address).is_err()
     }
 
     /// Control ports that answer on the network (issue #78, see [`exposure`]).

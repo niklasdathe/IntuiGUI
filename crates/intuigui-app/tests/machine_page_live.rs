@@ -133,5 +133,14 @@ fn page_actions_match_linuxcnc() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/images");
         img.save(dir.join("machine-page-linuxcnc.png"))
             .unwrap_or_else(|e| panic!("save: {e}"));
+        h.get_by_label("Speed").focus();
+        h.step();
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.get_by_label("Speed").type_text("9000");
+        h.run_steps(3);
+        h.render()
+            .unwrap_or_else(|e| panic!("render: {e}"))
+            .save(dir.join("spindle-top-speed.png"))
+            .unwrap_or_else(|e| panic!("save: {e}"));
     }
 }

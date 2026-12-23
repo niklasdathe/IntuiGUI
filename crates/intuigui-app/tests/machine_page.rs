@@ -13,10 +13,10 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_mock::{MockConfig, MockLathe};
-use intuigui_protocol::{Command, MachineState, OperatingMode, ProgramState};
+use intuigui_protocol::{Command, MachineState, OperatingMode, ProgramState, TopSpeed};
 
 fn harness() -> Harness<'static, IntuiGui> {
     harness_with(MockConfig::modulathe_v2())
@@ -193,4 +193,45 @@ fn start_up_home_and_run_from_the_page() {
     assert_eq!(state(&mut h).program_state, ProgramState::Paused);
     press(&mut h, "Stop program");
     assert_eq!(state(&mut h).program_state, ProgramState::Idle);
+}
+
+// Reference: LinuxCNC holds a spindle at `[SPINDLE_0] MAX_FORWARD_VELOCITY` and
+// `MAX_REVERSE_VELOCITY` (LinuxCNC manual, "INI Configuration"; checked on LinuxCNC in the
+// backend's `tests/top_speed.rs`), 2000 rpm on the ModuLathe v2 of `linuxcnc-lathe-sim`. That
+// the page refuses more instead of sending it: regression test (issue #83).
+#[test]
+fn a_speed_above_the_spindles_top_speed_is_not_sent() {
+    let mut h = harness_with(MockConfig {
+        top_speed: Some(TopSpeed {
+            forward: 2000.0,
+            reverse: 1500.0,
+        }),
+        ..MockConfig::modulathe_v2()
+    });
+    h.step();
+    for label in ["Reset emergency stop", "Switch on", "Home all axes"] {
+        press(&mut h, label);
+    }
+    sleep(Duration::from_millis(500));
+    h.step();
+    h.get_by_label("up to 2000, reverse 1500");
+    let mut type_speed = |rpm: &str| {
+        h.get_by_label("Speed").focus();
+        h.step();
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.get_by_label("Speed").type_text(rpm);
+        h.step();
+        h.step();
+        ["Forward", "Reverse"].map(|l| !h.get_by_label(l).accesskit_node().is_disabled())
+    };
+    assert_eq!(type_speed("9000"), [false, false]);
+    assert_eq!(type_speed("2000"), [true, false]);
+    assert_eq!(type_speed("1500"), [true, true]);
+    assert_eq!(type_speed("9000"), [false, false]);
+    h.get_by_label("Spindle: it turns only up to 2000, reverse 1500 rpm.");
+    press(&mut h, "Forward");
+    assert_eq!(
+        state(&mut h).spindles[0].direction,
+        intuigui_protocol::SpindleDirection::Stopped
+    );
 }

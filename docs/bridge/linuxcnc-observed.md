@@ -182,6 +182,28 @@ between LinuxCNC's Python module (its `nmlfile` set to a remote configuration) a
 
 ![How late the message came](../images/bridge/message-delay.png)
 
+### Typed blocks straight after a refused move (issue #94)
+
+Measured with `G7 G0 X200` (past the limit) and then `(MSG,done)`, thousands of times, with
+`linuxcnc.stat` read between the two:
+
+- `set mdi` answers `ACK` before the move has failed. LinuxCNC then clears up; mostly the next
+  block still runs. Rarely it is refused (`SET MDI NAK`) or, worse, **accepted and never run**:
+  LinuxCNC goes to `RCS_ERROR` and idle about 20 ms later and the block is gone. Both times
+  `stat.exec_state` was 5 (`EXEC_WAITING_FOR_IO`) when it was sent.
+- It depends on the computer's load: 0 of about 28 000 rounds with free processor time, 4 of
+  10 235 (3 refused, 1 lost) with 20 busy loops on 4 cores.
+- `set wait done` before the next block does not help: 1 of 1 466 was still refused.
+- Waiting until `get program_status` answers `IDLE` does: 0 of 12 587 under the same load, and
+  the wait took 94 ms at most. LinuxCNC's manual ("Python Interface") asks for the same
+  condition before a typed block.
+- So the backend waits up to 0.5 s for `IDLE` before each block and otherwise refuses it as
+  "still busy" (`tests/top_speed.rs`). A command never starts long after the button was pressed.
+  The delays of up to 1.6 s on GitHub's machines did not show here, so their cause is a guess:
+  the same clearing up on a busy machine.
+
+![Commands that did not run](../images/bridge/idle-before-command.png)
+
 ## Control ports on the network (issue #78)
 
 Measured on LinuxCNC 2.10 (`f6d2c4e`), ModuLathe v2, from a second network host (a Linux
@@ -212,9 +234,20 @@ network namespace on a virtual cable, `tests/network.rs`):
 - `linuxcncrsh`'s passwords are on its command line, which other users of the same computer
   can read (`ps`).
 
+## Ending LinuxCNC (issue #87, `tests/closing_live.rs` of the app)
+
+- `shutdown` from a session in control answers `SHUTDOWN ACK`. Where `linuxcncrsh` is the
+  display, its port closes within 0.6 s and LinuxCNC's own script stops everything else, also
+  with IntuiGUI's `halcmd` still running; LinuxCNC then starts again normally.
+- LinuxCNC takes `shutdown` at any time, so the backend refuses it itself unless the machine is
+  at rest. A stopped spindle that still runs down is not at rest.
+- `spindle.0.speed-out` stays at `[SPINDLE_0] MAX_FORWARD_VELOCITY` for a higher `S`, and at
+  `MAX_REVERSE_VELOCITY` for `M4` (issue #83, `tests/top_speed.rs`).
+
 ## LinuxCNC 2.9 (Debian 12's package `2.9.0~pre1+git20230208`, observed 2026-12-22)
 
-IntuiGUI does not work with it and says so; everything else here is about 2.10. Seen with the
+IntuiGUI does not work with it and says so (owner's decision, 2026-12-23: only 2.10 is
+supported, issue #85); everything else here is about 2.10. Seen with the
 sim's ModuLathe v2 on a clean Debian 12 machine (other 2.9 versions were not tried):
 
 - **`get spindle_override` crashes `linuxcncrsh`** (the connection closes, the process is

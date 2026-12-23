@@ -95,8 +95,10 @@ linuxcnc ~/linuxcnc/configs/my-lathe/my-lathe.ini   # opens IntuiGUI
 - `--setup` gives LinuxCNC its own passwords on this machine, makes it open IntuiGUI and
   lets only the file's owner read the file. It adds one marked block at the top of the INI
   file and changes nothing else; delete the block to go back to the old screen.
-- IntuiGUI needs **LinuxCNC 2.10**. Debian 12's own package is 2.9, which IntuiGUI refuses
-  with a message (its command interface crashes at one of the status queries, issue #85).
+- IntuiGUI works **only with LinuxCNC 2.10**, see below. Debian 12's own package is 2.9, which
+  it refuses with a message.
+- Closing IntuiGUI asks whether to end LinuxCNC too, once the machine stands still. When
+  LinuxCNC ends, IntuiGUI closes after five seconds.
 - `sudo apt remove intuigui` takes the firewall rule away again.
 
 ![IntuiGUI on a clean Debian 12 machine, opened by LinuxCNC](docs/images/issues/78/installed-debian12.png)
@@ -107,6 +109,30 @@ virtual ModuLathe v2 opened it, and the ports are closed, so there is no warning
 CI installs the package on a clean Debian 12 machine and checks from a second computer that
 the ports stay closed through restarts, an update and restarts of Debian's own firewall. A
 Raspberry Pi has not been tried yet.
+
+### Getting LinuxCNC 2.10
+
+LinuxCNC's download page still offers 2.9 (checked 2026-12-23), so 2.10 has to be built on the
+machine's computer or on another one with the same Debian version and processor. LinuxCNC's
+manual describes it in [Building LinuxCNC](https://linuxcnc.org/docs/devel/html/code/building-linuxcnc.html);
+in short, at the commit IntuiGUI is tested with:
+
+```sh
+sudo apt install git dpkg-dev
+git clone https://github.com/LinuxCNC/linuxcnc.git linuxcnc-dev
+cd linuxcnc-dev
+git checkout f6d2c4efbe7be7a5d8fd3aef4f9cd42fc2ee022f
+./debian/configure no-docs
+sudo apt build-dep .
+DEB_BUILD_OPTIONS=nocheck dpkg-buildpackage -b -uc
+sudo apt install ../linuxcnc-uspace_2.10*.deb
+```
+
+Copy your machine's configuration folder first. IntuiGUI's CI builds this commit on Debian 12
+without the packaging step ([`build-linuxcnc.sh`](packaging/test/build-linuxcnc.sh)); making the
+package, and a Raspberry Pi, have not been tried here.
+
+![IntuiGUI refuses LinuxCNC 2.9](docs/images/no-controller.png)
 
 ## Try it
 
