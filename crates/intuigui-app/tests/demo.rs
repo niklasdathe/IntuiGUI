@@ -187,6 +187,7 @@ fn a_scanned_part_can_be_changed_and_run_in_the_demo() {
     };
     type_in(&mut h, "Front face to jaws", "50");
     type_in(&mut h, "In the jaws", "25");
+    press(&mut h, "Solid");
     press(&mut h, "Material");
     press(&mut h, "Carbon steel C45 (1.0503), normalized");
     press(&mut h, "Held like this");

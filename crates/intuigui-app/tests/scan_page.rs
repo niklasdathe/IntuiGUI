@@ -131,6 +131,7 @@ fn clear(h: &mut H, label: &str) {
 fn hold(h: &mut H) {
     enter(h, "Front face to jaws", "50");
     enter(h, "In the jaws", "25");
+    press(h, "Solid");
     material(h, "Carbon steel C45");
     press(h, "Held like this");
 }
@@ -290,14 +291,19 @@ fn every_step_fits_a_720p_panel_without_scrolling() {
     let holding = [
         "Front face to jaws",
         "In the jaws",
+        "Solid",
+        "Hollow",
         "Material",
         "Held like this",
     ];
     in_view(&h, "holding", &holding);
     shot(&mut h, "issues/90/after.png");
+    press(&mut h, "Hollow");
+    in_view(&h, "hollow", &holding);
+    in_view(&h, "hollow", &["Bore Ø", "Depth"]);
     hold(&mut h);
     in_view(&h, "held", &["Change holding or material"]);
-    let size = ["New diameter", "Change it", "Add a groove"];
+    let size = ["New diameter", "Change it", "Add a groove", "Break an edge"];
     let groove = [
         "From the front",
         "Width",
@@ -333,11 +339,16 @@ fn every_step_fits_a_720p_panel_without_scrolling() {
 // before (issue #93).
 #[test]
 fn the_material_is_asked_for_and_the_program_is_for_it() {
+    use intuicam_project::hollow::Inside;
     use intuicam_project::rework::{self, Clamping, Edit};
     let mut h = page();
     enter(&mut h, "Front face to jaws", "50");
     enter(&mut h, "In the jaws", "25");
-    // nothing is assumed: the step does not end without a material, and the page says why
+    // nothing is assumed: the step does not end without the inside and a material, and the
+    // page says why
+    press(&mut h, "Held like this");
+    h.get_by_label("Say whether the part is hollow.");
+    press(&mut h, "Solid");
     press(&mut h, "Held like this");
     h.get_by_label("Choose the material.");
     shot(&mut h, "issues/93/ask.png");
@@ -378,7 +389,7 @@ fn the_material_is_asked_for_and_the_program_is_for_it() {
             feature: 1,
             diameter: 19.6,
         }];
-        rework::plan(&settings, part, held, &edits)
+        rework::plan(&settings, part, held, &Inside::Solid, &edits)
             .unwrap_or_else(|e| panic!("{e}"))
             .post(&settings)
             .unwrap_or_else(|e| panic!("{e}"))
@@ -410,6 +421,7 @@ fn the_whole_change_works_without_a_keyboard() {
     let mut h = page_sized(720.0);
     key_in(&mut h, "Front face to jaws", &["5", "0"]);
     key_in(&mut h, "In the jaws", &["2", "5"]);
+    press(&mut h, "Solid");
     material(&mut h, "Carbon steel C45");
     press(&mut h, "Held like this");
     tap(&mut h, "Diameter Ø20.0");
@@ -548,4 +560,153 @@ fn saved_changes_are_not_put_on_another_scan() {
     let h = open(&dir, 800.0);
     h.get_by_label("Say how the part is held.");
     h.get_by_label_contains("The saved changes cannot be read");
+}
+
+/// The program on the page.
+fn made(h: &H) -> Option<String> {
+    let page = h.state().machine.program_page();
+    std::fs::read_to_string(page.selected_program()?).ok()
+}
+
+// Reference: IntuiCAM's CLI, byte for byte (`tests/programs/scans/SOURCE.md`): a hollow part
+// with a chamfer, a radius and a cleaned shoulder, made on a 1280 × 720 panel (issue #105).
+#[test]
+fn a_hollow_part_gets_edges_and_a_clean_shoulder() {
+    let dir = folder();
+    let mut h = open(&dir, 720.0);
+    enter(&mut h, "Front face to jaws", "50");
+    enter(&mut h, "In the jaws", "25");
+    material(&mut h, "Carbon steel C45");
+    press(&mut h, "Hollow");
+    press(&mut h, "Held like this");
+    h.get_by_label("Say how wide the bore is.");
+    enter(&mut h, "Bore Ø", "10");
+    shot(&mut h, "issues/105/hollow.png");
+    press(&mut h, "Held like this");
+
+    tap(&mut h, "Diameter Ø20.0");
+    enter(&mut h, "New diameter", "19.6");
+    press(&mut h, "Change it");
+    tap(&mut h, "Diameter Ø29.99");
+    let more = ["Add a groove", "Break an edge", "Cut the shoulder"];
+    in_view(&h, "a shoulder", &more);
+    press(&mut h, "Break an edge");
+    let edge = [
+        "Front edge",
+        "Back edge",
+        "Chamfer 45°",
+        "Radius",
+        "Size",
+        "Cut this edge",
+        "Back",
+    ];
+    in_view(&h, "an edge", &edge);
+    enter(&mut h, "Size", "1");
+    shot(&mut h, "issues/105/edge.png");
+    press(&mut h, "Cut this edge");
+    tap(&mut h, "Diameter Ø20.0");
+    press(&mut h, "Break an edge");
+    press(&mut h, "Radius");
+    enter(&mut h, "Size", "1.5");
+    press(&mut h, "Cut this edge");
+    tap(&mut h, "Diameter Ø29.99");
+    press(&mut h, "Cut the shoulder");
+    enter(&mut h, "Take off", "0.1");
+    in_view(
+        &h,
+        "the shoulder",
+        &["Take off", "Cut the shoulder", "Back"],
+    );
+    press(&mut h, "Cut the shoulder");
+    // Reference: closed form: a radius of 1.5 on Ø19.6 leaves Ø16.6 at the front face, so
+    // (16.6 - 10) / 2 = 3.30 mm over the bore
+    h.get_by_label_contains("The thinnest wall is 3.30 mm.");
+    shot(&mut h, "issues/105/changed.png");
+    let want = std::fs::read_to_string(scans().join("hollow_shaft.ngc.expected"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(made(&h).as_deref(), Some(want.as_str()));
+
+    // a size for the same edge takes the place of the earlier one
+    tap(&mut h, "Diameter Ø29.99");
+    press(&mut h, "Break an edge");
+    enter(&mut h, "Size", "0.8");
+    press(&mut h, "Cut this edge");
+    let edits = |h: &H| {
+        let page = h.state().machine.program_page();
+        page.scan().map(|s| s.edits().to_vec()).unwrap_or_default()
+    };
+    assert_eq!(edits(&h).len(), 4);
+    let last = made(&h);
+    let kept = edits(&h);
+    drop(h);
+
+    // and the bore is among what is saved
+    let mut h = open(&dir, 720.0);
+    press(&mut h, "Go on with these");
+    assert_eq!(edits(&h), kept);
+    assert!(last.is_some());
+    assert_eq!(made(&h), last);
+}
+
+// Reference: the file IntuiGUI wrote before it asked for the inside (issue #91): the same,
+// without the entry `inside`. Its changes are kept, and the page asks for what is missing.
+#[test]
+fn changes_saved_before_the_page_asked_for_a_bore_still_open() {
+    let dir = folder();
+    let mut h = open(&dir, 720.0);
+    change_all(&mut h);
+    drop(h);
+    let file = dir.join("collar_shaft.changes.json");
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    let mut json: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
+    let inside = json.as_object_mut().and_then(|o| o.remove("inside"));
+    assert_eq!(inside, Some("solid".into()));
+    std::fs::write(&file, json.to_string()).unwrap_or_else(|e| panic!("{e}"));
+
+    let mut h = open(&dir, 720.0);
+    press(&mut h, "Go on with these");
+    h.get_by_label_contains("Please also say whether");
+    assert!(made(&h).is_none());
+    press(&mut h, "Solid");
+    press(&mut h, "Held like this");
+    let want = std::fs::read_to_string(scans().join("collar_shaft.ngc.expected")).ok();
+    assert!(want.is_some());
+    assert_eq!(made(&h), want);
+}
+
+// Reference: closed form: a hexagon 26 mm across flats is 26 / cos 30° = 30.02 mm across its
+// corners, and its silhouette turns between the two, 3/π of the larger on average. IntuiCAM
+// tells such a stretch from a round one; the page marks it.
+#[test]
+fn a_hexagon_is_marked_and_cannot_be_picked() {
+    let dir = folder();
+    let text = std::fs::read_to_string(dir.join(SCAN)).unwrap_or_default();
+    let mut json: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
+    let corner = 13.0 / (std::f64::consts::PI / 6.0).cos();
+    for s in json["samples"].as_array_mut().into_iter().flatten() {
+        if s["z"]
+            .as_f64()
+            .is_some_and(|z| (-44.0..=-36.0).contains(&z))
+        {
+            s["r_min"] = 13.0.into();
+            s["r_max"] = corner.into();
+            s["r_mean"] = (corner * 3.0 / std::f64::consts::PI).into();
+        }
+    }
+    std::fs::write(dir.join(SCAN), json.to_string()).unwrap_or_else(|e| panic!("{e}"));
+    let mut h = open(&dir, 720.0);
+    hold(&mut h);
+    shot(&mut h, "issues/105/hexagon.png");
+    let page = h.state().machine.program_page();
+    let part = page.scan().unwrap_or_else(|| panic!("no scan")).part();
+    assert_eq!(part.not_round.len(), 1, "{:?}", part.not_round);
+    let n = part.not_round[0];
+    assert!((n.d_min - 26.0).abs() < 0.01 && (n.d_max - 2.0 * corner).abs() < 0.01);
+    // no surface to tap there
+    let inside = |z: f64| z < n.z_front - 0.5 && z > n.z_back + 0.5;
+    assert!(
+        part.features
+            .iter()
+            .all(|f| !inside((f.z_front + f.z_back) / 2.0))
+    );
 }

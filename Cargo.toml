@@ -26,14 +26,14 @@ wasm-bindgen-futures = "0.4"
 web-sys = "0.3"
 egui = { version = "0.38", default-features = false }
 # The Intui theme shared with IntuiCAM (IntuiCAM docs/theme.md), pinned like IntuiCAM pins solidcore.
-intuicam-theme = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "94d92b3bf879021449dc811e5187f58db98b6edb" }
-intuicam-view = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "94d92b3bf879021449dc811e5187f58db98b6edb" }
-intuicam-project = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "94d92b3bf879021449dc811e5187f58db98b6edb" }
+intuicam-theme = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "da967f651645ef59f287fa34048537598131a9c5" }
+intuicam-view = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "da967f651645ef59f287fa34048537598131a9c5" }
+intuicam-project = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "da967f651645ef59f287fa34048537598131a9c5" }
 # The job hand-off from IntuiCAM (IntuiCAM docs/job-handoff.md): the manifest and its gate.
-intuicam-job = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "94d92b3bf879021449dc811e5187f58db98b6edb" }
-intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "94d92b3bf879021449dc811e5187f58db98b6edb" }
-intuicam-geom = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "94d92b3bf879021449dc811e5187f58db98b6edb" }
-intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "94d92b3bf879021449dc811e5187f58db98b6edb" }
+intuicam-job = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "da967f651645ef59f287fa34048537598131a9c5" }
+intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "da967f651645ef59f287fa34048537598131a9c5" }
+intuicam-geom = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "da967f651645ef59f287fa34048537598131a9c5" }
+intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "da967f651645ef59f287fa34048537598131a9c5" }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland", "accesskit"] }
 egui_kittest = { version = "0.38", features = ["wgpu"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
