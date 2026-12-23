@@ -321,6 +321,12 @@ fn the_material_is_asked_for_and_the_program_is_for_it() {
     shot(&mut h, "issues/93/choose.png");
     h.key_press(egui::Key::Escape);
     h.step();
+    // however long its name, the step stays beside the run controls
+    material(&mut h, "Carbon steel C45");
+    let done = h.get_by_label("Held like this").rect();
+    let run = h.get_by_label("Run program").rect();
+    assert!(done.right() < run.left(), "{done:?} reaches {run:?}");
+    shot(&mut h, "issues/93/long-name.png");
     material(&mut h, "Aluminium EN AW-6082");
     press(&mut h, "Held like this");
     h.get_by_label_contains("Aluminium EN AW-6082");
@@ -361,4 +367,71 @@ fn the_material_is_asked_for_and_the_program_is_for_it() {
         .unwrap_or_default();
     assert_eq!(made, posted("en-aw-6082"));
     assert_ne!(made, posted("c45"), "the material makes no difference");
+}
+
+/// Fills in a field with the pad's keys only: a tap on the field, then the keys.
+fn key_in(h: &mut H, field: &str, keys: &[&str]) {
+    press(h, field);
+    for k in keys {
+        key(h, k);
+    }
+    press(h, "Done");
+    assert!(h.query_by_label("Done").is_none(), "the pad stays open");
+}
+
+// Reference: IntuiCAM's CLI, byte for byte as above, with no keyboard: every number comes
+// from the pad (issue #92). The page is a 1280 × 720 panel.
+#[test]
+fn the_whole_change_works_without_a_keyboard() {
+    let mut h = page_sized(720.0);
+    key_in(&mut h, "Front face to jaws", &["5", "0"]);
+    key_in(&mut h, "In the jaws", &["2", "5"]);
+    material(&mut h, "Carbon steel C45");
+    press(&mut h, "Held like this");
+    tap(&mut h, "Diameter Ø20.0");
+    press(&mut h, "New diameter");
+    press(&mut h, "Largest: Ø19.999");
+    // the pad covers neither its field nor the buttons that stop the machine
+    let pad = h
+        .get_by_label("Clear")
+        .rect()
+        .union(h.get_by_label("Largest: Ø19.999").rect());
+    for label in ["New diameter", "Change it", "Run program", "Stop program"] {
+        let r = h.get_by_label(label).rect();
+        assert!(
+            !pad.expand(design::space::M).intersects(r),
+            "the pad covers {label}"
+        );
+    }
+    press(&mut h, "Clear");
+    for k in ["1", "9", ".", "6"] {
+        key(&mut h, k);
+    }
+    shot(&mut h, "issues/92/size.png");
+    press(&mut h, "Done");
+    press(&mut h, "Change it");
+    tap(&mut h, "Diameter Ø19.99");
+    key_in(&mut h, "New diameter", &["1", "9", "h6"]);
+    press(&mut h, "Change it");
+    tap(&mut h, "Diameter Ø20.0");
+    press(&mut h, "Add a groove");
+    key_in(&mut h, "From the front", &["8"]);
+    key_in(&mut h, "Width", &["4"]);
+    key_in(&mut h, "Down to Ø", &["1", "7", "Delete", "6"]);
+    press(&mut h, "Cut this groove");
+    let made = h.state().machine.program_page().selected_program();
+    let made = made.and_then(|p| std::fs::read_to_string(p).ok());
+    let want = std::fs::read_to_string(scans().join("collar_shaft.ngc.expected")).ok();
+    assert!(want.is_some());
+    assert_eq!(made, want);
+}
+
+/// Presses a key of the pad: a single character, or a key with a name.
+fn key(h: &mut H, k: &str) {
+    let name = if k.len() == 1 {
+        format!("Key {k}")
+    } else {
+        k.to_string()
+    };
+    press(h, &name);
 }

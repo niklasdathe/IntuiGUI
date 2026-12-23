@@ -7,6 +7,7 @@ pub mod demo;
 pub mod design;
 pub mod log;
 pub mod machine;
+pub mod pad;
 pub mod program;
 pub mod scan;
 pub mod tools;

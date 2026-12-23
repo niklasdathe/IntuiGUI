@@ -68,6 +68,11 @@ Roboto's figures are tabular, so a changing readout does not jump.
 
 - Touch targets at least 48 pt (Material Design 48 dp, Apple HIG 44 pt; the larger one).
 - Buttons that start or change machine motion: 64 pt high, full column width.
+- Every text field opens a pad (`crates/intuigui-app/src/pad.rs`), so no page needs a
+  keyboard. Digits lie 7 8 9 at the top. The pad never covers its field, the machine state,
+  the position or a button that stops something. A keyboard still works.
+
+![The number pad for a new diameter](images/issues/92/size.png)
 - Spacing 8 / 16 / 24 pt (inside a control / between controls / between areas).
 
 ## Words

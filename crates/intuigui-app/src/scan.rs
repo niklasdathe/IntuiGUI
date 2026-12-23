@@ -20,6 +20,7 @@ use intuicam_project::scan_part::{ScannedFeature, ScannedPart};
 use intuicam_project::{FitRequest, Settings};
 
 use crate::design::{self, Role, space, text};
+use crate::pad::{self, Keys, Side};
 
 /// What marks a file as a scan: IntuiSCAN's `format` value, near the start of the file.
 const FORMAT: &str = "intuiscan-profile";
@@ -137,7 +138,7 @@ fn mm(v: f64) -> String {
 }
 
 /// The largest size that cleans up, rounded down, so the size shown is always accepted.
-fn largest_shown(v: f64) -> String {
+pub(crate) fn largest_shown(v: f64) -> String {
     mm((v * 1e3).floor() / 1e3)
 }
 
@@ -395,9 +396,9 @@ impl OpenScan {
         ui.label("The scanner cannot see the jaws. How is the part held?");
         self.error_or(ui, "");
         ui.horizontal(|ui| {
-            field(ui, "Front face to jaws", &mut self.jaws, "mm");
+            field(ui, "Front face to jaws", &mut self.jaws, "mm", Keys::Number);
             ui.add_space(space::S);
-            field(ui, "In the jaws", &mut self.gripped, "mm");
+            field(ui, "In the jaws", &mut self.gripped, "mm", Keys::Number);
         });
         let lengths = self.lengths();
         let ok = lengths.is_some() && self.material_chosen;
@@ -405,21 +406,30 @@ impl OpenScan {
         ui.horizontal(|ui| {
             let l = muted(ui, "Material");
             let chosen = self.material().unwrap_or("Choose it").to_string();
-            let menu = egui::ComboBox::from_id_salt("scan-material")
-                .selected_text(chosen)
-                .width(ui.available_width() - DONE - space::M - space::S)
-                .height(MENU)
-                .truncate()
-                .show_ui(ui, |ui| {
-                    for m in intuicam_tooling::builtin_materials() {
-                        let on = self.material_chosen && m.id == self.settings.material.id;
-                        if ui.selectable_label(on, &m.name).clicked() {
-                            self.settings.material = m;
-                            self.material_chosen = true;
+            // a box of its own: a long name is cut off there instead of widening the page
+            let room = egui::vec2(
+                ui.available_width() - DONE - space::M - space::S,
+                design::TOUCH_MIN,
+            );
+            let row = egui::Layout::left_to_right(egui::Align::Center);
+            let menu = ui.allocate_ui_with_layout(room, row, |ui| {
+                egui::ComboBox::from_id_salt("scan-material")
+                    .selected_text(chosen)
+                    .width(room.x)
+                    .height(MENU)
+                    .truncate()
+                    .show_ui(ui, |ui| {
+                        for m in intuicam_tooling::builtin_materials() {
+                            let on = self.material_chosen && m.id == self.settings.material.id;
+                            if ui.selectable_label(on, &m.name).clicked() {
+                                self.settings.material = m;
+                                self.material_chosen = true;
+                            }
                         }
-                    }
-                });
-            menu.response.labelled_by(l.id);
+                    })
+                    .response
+            });
+            menu.inner.labelled_by(l.id);
             done = button(ui, "Held like this", Role::Mandatory, DONE, ok);
         });
         if done && let Some((jaws, gripped_mm)) = lengths {
@@ -476,9 +486,9 @@ impl OpenScan {
         }
         if let Some(g) = &mut self.groove {
             ui.horizontal(|ui| {
-                field(ui, "From the front", &mut g.from, "");
-                field(ui, "Width", &mut g.width, "");
-                field(ui, "Down to Ø", &mut g.floor, "mm");
+                field(ui, "From the front", &mut g.from, "", Keys::Number);
+                field(ui, "Width", &mut g.width, "", Keys::Number);
+                field(ui, "Down to Ø", &mut g.floor, "mm", Keys::Number);
             });
             let edit = number(&g.from)
                 .zip(number(&g.width))
@@ -516,7 +526,14 @@ impl OpenScan {
         let mut edit = None;
         let (turn, add) = ui
             .horizontal(|ui| {
-                field(ui, "New diameter", &mut self.size, "mm");
+                let largest = m.cleans_up_at_mm;
+                field(
+                    ui,
+                    "New diameter",
+                    &mut self.size,
+                    "mm",
+                    Keys::Size { largest },
+                );
                 edit = size_edit(i, &self.size);
                 two(
                     ui,
@@ -833,13 +850,11 @@ fn muted(ui: &mut Ui, s: &str) -> egui::Response {
     )
 }
 
-fn field(ui: &mut Ui, label: &str, value: &mut String, unit: &str) {
+/// A number field with its label. Its pad opens over the list of programs, so it stays
+/// off the part and the run controls.
+fn field(ui: &mut Ui, label: &str, value: &mut String, unit: &str, keys: Keys) {
     let l = muted(ui, label);
-    ui.add_sized(
-        egui::vec2(FIELD, design::TOUCH_MIN),
-        egui::TextEdit::singleline(value).font(text::body()),
-    )
-    .labelled_by(l.id);
+    pad::field(ui, label, value, FIELD, keys, Side::Left).labelled_by(l.id);
     if !unit.is_empty() {
         muted(ui, unit);
     }
