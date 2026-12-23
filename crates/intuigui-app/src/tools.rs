@@ -13,6 +13,7 @@ use egui::{Button, Frame, RichText, ScrollArea, Sense, Ui, Vec2};
 use intuigui_protocol::{Axis, Command, MachineStatus, ToolEntry, ToolValues, WORK_OFFSETS};
 
 use crate::design::{self, Role, space, text};
+use crate::pad::{self, Keys, Side};
 
 /// Offsets that differ by less than this are the same (the tool table holds 1 nm steps in
 /// millimetres, LinuxCNC's status six decimals).
@@ -612,7 +613,7 @@ fn field(ui: &mut Ui, label: &str, typed: &mut String, enabled: bool) {
         let l = ui.label(label);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(RichText::new("mm").color(design::palette(ui.ctx()).ink_muted));
-            typed_number(ui, typed, enabled, 120.0).labelled_by(l.id);
+            typed_number(ui, label, typed, enabled, 120.0).labelled_by(l.id);
         });
     });
 }
@@ -636,20 +637,28 @@ fn field_and_set(
                 .min_size(egui::vec2(80.0, design::TOUCH_MIN));
             pressed = ui.add_enabled(enabled && position.is_some(), b).clicked();
             ui.label(RichText::new("mm").color(design::palette(ui.ctx()).ink_muted));
-            typed_number(ui, typed, enabled, 90.0).labelled_by(l.id);
+            typed_number(ui, label, typed, enabled, 90.0).labelled_by(l.id);
         });
     });
     position.filter(|_| pressed)
 }
 
-fn typed_number(ui: &mut Ui, typed: &mut String, enabled: bool, width: f32) -> egui::Response {
+/// A number field. Its pad opens over the list of tools, clear of the position.
+fn typed_number(
+    ui: &mut Ui,
+    label: &str,
+    typed: &mut String,
+    enabled: bool,
+    width: f32,
+) -> egui::Response {
+    // a diameter and a radius are never negative, a place along an axis may be
+    let keys = if label.ends_with('Ø') || label.ends_with("radius") {
+        Keys::Number
+    } else {
+        Keys::Signed
+    };
     ui.add_enabled_ui(enabled, |ui| {
-        ui.add_sized(
-            egui::vec2(width, design::TOUCH_MIN),
-            egui::TextEdit::singleline(typed)
-                .font(text::body())
-                .align(egui::Align2::LEFT_CENTER),
-        )
+        pad::field(ui, label, typed, width, keys, Side::Left)
     })
     .inner
 }

@@ -18,7 +18,7 @@ use crate::design::{self, Role, space, text};
 fn keys_width(keys: Keys) -> f32 {
     match keys {
         Keys::Command => 7.0 * design::TOUCH_MIN + 6.0 * space::S,
-        Keys::Number | Keys::Size { .. } => 252.0,
+        Keys::Number | Keys::Signed | Keys::Size { .. } => 252.0,
     }
 }
 
@@ -31,6 +31,8 @@ const FITS: [&str; 3] = ["h6", "h7", "g6"];
 pub enum Keys {
     /// A number.
     Number,
+    /// A number that may be negative, such as an offset.
+    Signed,
     /// A diameter (mm) or a fit such as `19 h6`.
     Size {
         /// The largest diameter that is possible, offered as one key, as shown.
@@ -100,6 +102,13 @@ fn rows(keys: Keys) -> Vec<Vec<Key>> {
     };
     match keys {
         Keys::Number => digits(),
+        Keys::Signed => vec![
+            chars("789"),
+            chars("456"),
+            chars("123"),
+            chars("-0."),
+            vec![Key::Clear, Key::Delete, Key::Done],
+        ],
         Keys::Size { largest } => {
             let mut v = vec![
                 vec![Key::Set(crate::scan::largest_shown(largest))],
@@ -143,6 +152,11 @@ fn pressed(value: &str, key: &Key, keys: Keys, fresh: bool) -> String {
             let gap = c.is_ascii_alphabetic() && !value.is_empty() && !value.ends_with(' ');
             format!("{value}{}{c}", if gap { " " } else { "" })
         }
+        // changes the sign of what stands there, as on a calculator
+        Key::Char('-') => match value.trim().strip_prefix('-') {
+            Some(v) => v.into(),
+            None => format!("-{}", value.trim()),
+        },
         Key::Char(c) => {
             // a digit after `19 h6` starts a new size, it does not change the class
             let old = if fresh || value.contains(char::is_alphabetic) {
@@ -153,7 +167,11 @@ fn pressed(value: &str, key: &Key, keys: Keys, fresh: bool) -> String {
             if *c == '.' && old.contains(['.', ',']) {
                 return old.into();
             }
-            let zero = if *c == '.' && old.is_empty() { "0" } else { "" };
+            let zero = if *c == '.' && old.trim_matches('-').is_empty() {
+                "0"
+            } else {
+                ""
+            };
             format!("{old}{zero}{c}")
         }
         Key::Delete if keys != Keys::Command && value.contains(char::is_alphabetic) => {
@@ -375,6 +393,9 @@ mod tests {
         assert_eq!(all("800", Keys::Number, "1200"), "1200");
         assert_eq!(all("800", Keys::Number, "<"), "80");
         assert_eq!(all("", Keys::Number, ".5.2"), "0.52");
+        assert_eq!(all("0", Keys::Signed, "12-"), "-12");
+        assert_eq!(all("-12", Keys::Signed, "-"), "12");
+        assert_eq!(all("", Keys::Signed, "-.5"), "-0.5");
     }
 
     // Reference: ISO 286-1 notation of a toleranced size, the nominal size and then the
@@ -402,7 +423,12 @@ mod tests {
     // Reference: WCAG 2.2 success criterion 2.5.5 (44 px) and docs/design-system.md (48 px).
     #[test]
     fn every_key_is_a_full_touch_target() {
-        for keys in [Keys::Number, Keys::Size { largest: 19.999 }, Keys::Command] {
+        for keys in [
+            Keys::Number,
+            Keys::Signed,
+            Keys::Size { largest: 19.999 },
+            Keys::Command,
+        ] {
             for row in rows(keys) {
                 let n = row.len() as f32;
                 assert!((keys_width(keys) - (n - 1.0) * space::S) / n >= design::TOUCH_MIN);
