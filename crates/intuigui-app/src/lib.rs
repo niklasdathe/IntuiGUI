@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod backplot;
+pub mod closing;
 pub mod demo;
 pub mod design;
 pub mod log;
@@ -41,6 +42,7 @@ pub struct IntuiGui {
     pub machine: machine::MachinePage,
     /// The user's theme file, shared with IntuiCAM, when the app reads one.
     theme: Option<ThemeFile>,
+    closing: closing::Closing,
 }
 
 /// What the operator sees instead of the pages when there is no controller to work with:
@@ -66,6 +68,7 @@ impl IntuiGui {
         IntuiGui {
             machine: machine::MachinePage::new(controller),
             theme: None,
+            closing: closing::Closing::default(),
         }
     }
 
@@ -82,6 +85,7 @@ impl IntuiGui {
         IntuiGui {
             machine: machine::MachinePage::new(controller),
             theme: Some(watcher),
+            closing: closing::Closing::default(),
         }
     }
 
@@ -100,6 +104,7 @@ impl IntuiGui {
                     .frame(egui::Frame::new())
                     .show(ui, |ui| self.screen_choice(ui));
                 self.machine.ui(ui);
+                self.closing.ui(ui, &mut self.machine);
             });
     }
 

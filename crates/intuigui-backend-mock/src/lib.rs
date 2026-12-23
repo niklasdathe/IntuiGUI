@@ -26,7 +26,7 @@ use web_time::Instant;
 use intuigui_controller::Controller;
 use intuigui_protocol::{
     Axis, Capabilities, Command, CommandError, Event, IoValue, MachineState, MachineStatus,
-    OperatingMode, ProgramState, SpindleDirection, SpindleStatus, ToolChanger, ToolEntry,
+    OperatingMode, ProgramState, SpindleDirection, SpindleStatus, ToolChanger, ToolEntry, TopSpeed,
     WORK_OFFSETS,
 };
 
@@ -58,11 +58,16 @@ pub struct MockConfig {
     pub tools: Vec<ToolEntry>,
     /// Standing warnings to report (`Controller::warnings`).
     pub warnings: Vec<String>,
+    /// Top speed of the spindle.
+    pub top_speed: Option<TopSpeed>,
+    /// Whether the screen can end this controller, as it can end LinuxCNC. A demo has
+    /// nothing to end.
+    pub shut_down: bool,
 }
 
 impl MockConfig {
     /// The ModuLathe v2 of `linuxcnc-lathe-sim` (`configs/modulathe_v2/machine.inc` at the
-    /// pinned commit: X −5…67, Z −120…280, home 0, 50 mm/s).
+    /// pinned commit: X −5…67, Z −120…280, home 0, 50 mm/s, spindle up to 2000 rpm).
     pub fn modulathe_v2() -> MockConfig {
         let axis = |axis, min, max| AxisConfig {
             axis,
@@ -77,6 +82,11 @@ impl MockConfig {
             homing_time: Duration::from_millis(300),
             tools: modulathe_v2_tools(),
             warnings: Vec::new(),
+            top_speed: Some(TopSpeed {
+                forward: 2000.0,
+                reverse: 2000.0,
+            }),
+            shut_down: false,
         }
     }
 }
@@ -215,6 +225,8 @@ pub struct MockLathe {
     /// Programs held in memory, by path, opened before the file system is asked (the
     /// browser demo has no file system).
     files: Vec<(String, String)>,
+    /// The screen ended this controller.
+    ended: bool,
 }
 
 impl MockLathe {
@@ -233,10 +245,12 @@ impl MockLathe {
             controller: format!("intuigui-backend-mock {}", env!("CARGO_PKG_VERSION")),
             axes: cfg.axes.iter().map(|a| a.axis).collect(),
             spindles: 1,
+            top_speed: cfg.top_speed,
             rapid_override: false,
             probe: false,
             tool_changer: ToolChanger::Manual,
             run_from_line: false,
+            shut_down: cfg.shut_down,
         };
         MockLathe {
             position: vec![0.0; cfg.axes.len()],
@@ -279,6 +293,7 @@ impl MockLathe {
             read_ahead_done: false,
             events: Vec::new(),
             files: Vec::new(),
+            ended: false,
         }
     }
 
@@ -411,7 +426,11 @@ impl MockLathe {
 
     fn apply(&mut self, e: Effect) {
         match e {
-            Effect::Speed(s) => self.spindle_speed = s,
+            // Held back at the top speed, as LinuxCNC does (`tests/top_speed.rs` of its
+            // backend).
+            Effect::Speed(s) => {
+                self.spindle_speed = self.cfg.top_speed.map_or(s, |top| s.min(top.forward));
+            }
             Effect::Spindle(d) => self.spindle.direction = d,
             Effect::Flood(on) => self.flood = on,
             Effect::Mist(on) => self.mist = on,
@@ -750,6 +769,11 @@ impl Controller for MockLathe {
     }
 
     fn status(&mut self) -> Result<MachineStatus, CommandError> {
+        if self.ended {
+            return Err(CommandError::Disconnected(
+                "the controller has ended".into(),
+            ));
+        }
         self.step();
         Ok(self.snapshot())
     }
@@ -1017,6 +1041,21 @@ impl Controller for MockLathe {
 
     fn tool_table(&mut self) -> Result<Vec<ToolEntry>, CommandError> {
         Ok(self.cfg.tools.clone())
+    }
+
+    fn shut_down(&mut self) -> Result<(), CommandError> {
+        if !self.cfg.shut_down {
+            return Err(CommandError::Unsupported);
+        }
+        if !self.status()?.at_rest() {
+            return Err(CommandError::NotAllowed("the machine is working".into()));
+        }
+        self.ended = true;
+        Ok(())
+    }
+
+    fn ended(&mut self) -> bool {
+        self.ended
     }
 }
 

@@ -19,7 +19,9 @@ use serde::{Deserialize, Serialize};
 /// and a bridge of different versions refuse each other instead of misreading fields.
 ///
 /// 2: tools and work offsets can be set ([`Command::ToolInPlace`] and the commands after it).
-pub const PROTOCOL_VERSION: u32 = 2;
+///
+/// 3: [`Capabilities`] has the spindle's top speed and whether the screen can end the controller.
+pub const PROTOCOL_VERSION: u32 = 3;
 
 /// A machine axis, by its ISO 841 letter.
 ///
@@ -206,6 +208,16 @@ impl MachineStatus {
                 .position(|w| w.eq_ignore_ascii_case(c))?;
             u8::try_from(i + 1).ok()
         })
+    }
+
+    /// Whether nothing moves or turns and no program is under way. A spindle that still
+    /// runs down after its stop command turns.
+    pub fn at_rest(&self) -> bool {
+        self.program_state == ProgramState::Idle
+            && self.velocity.unwrap_or(0.0) == 0.0
+            && self.spindles.iter().all(|s| {
+                s.direction == SpindleDirection::Stopped && s.actual_rpm.unwrap_or(0.0).abs() < 1.0
+            })
     }
 }
 
@@ -423,6 +435,16 @@ pub enum ToolChanger {
     },
 }
 
+/// The highest speeds a spindle may turn at, in rpm. The controller holds higher values
+/// back by itself; the screen refuses them, so that the operator knows.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct TopSpeed {
+    /// Clockwise (`M3`).
+    pub forward: f64,
+    /// Counter-clockwise (`M4`), a positive number.
+    pub reverse: f64,
+}
+
 /// What a controller can do, so the screen shows only what works.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Capabilities {
@@ -432,6 +454,8 @@ pub struct Capabilities {
     pub axes: Vec<Axis>,
     /// Number of spindles.
     pub spindles: u8,
+    /// Top speed of the first spindle, if the controller knows one.
+    pub top_speed: Option<TopSpeed>,
     /// Whether rapid override exists.
     pub rapid_override: bool,
     /// Whether the controller has a probe input.
@@ -440,6 +464,8 @@ pub struct Capabilities {
     pub tool_changer: ToolChanger,
     /// Whether a program can be started from a given line.
     pub run_from_line: bool,
+    /// Whether the screen can end the controller (`Controller::shut_down`).
+    pub shut_down: bool,
 }
 
 /// A message on the wire between bridge and screen: one envelope type, versioned.
