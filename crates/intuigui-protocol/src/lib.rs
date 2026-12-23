@@ -21,7 +21,9 @@ use serde::{Deserialize, Serialize};
 /// 2: tools and work offsets can be set ([`Command::ToolInPlace`] and the commands after it).
 ///
 /// 3: [`Capabilities`] has the spindle's top speed and whether the screen can end the controller.
-pub const PROTOCOL_VERSION: u32 = 3;
+///
+/// 4: tools can be added, removed and renamed ([`Command::AddTool`] and so on).
+pub const PROTOCOL_VERSION: u32 = 4;
 
 /// A machine axis, by its ISO 841 letter.
 ///
@@ -332,7 +334,29 @@ pub enum Command {
         /// What the position shall read, mm; `X` as a radius.
         position: f64,
     },
+    /// Put a new tool into the tool table, with offsets, nose radius and orientation 0.
+    /// The number must be free ([`HIGHEST_TOOL`] at most).
+    ///
+    /// This and the two commands below need a machine that is on and idle.
+    AddTool {
+        /// Tool number.
+        number: u32,
+        /// The table's remark for the tool, one line.
+        name: String,
+    },
+    /// Take a tool out of the tool table, with its offsets. Not the tool in use.
+    RemoveTool(u32),
+    /// Give a tool another name.
+    RenameTool {
+        /// Tool number, one the table holds.
+        number: u32,
+        /// The table's new remark for the tool, one line.
+        name: String,
+    },
 }
+
+/// The highest tool number, as LinuxCNC's documentation gives it ("Tool Table Format").
+pub const HIGHEST_TOOL: u32 = 99_999;
 
 /// Why a command did not take effect.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

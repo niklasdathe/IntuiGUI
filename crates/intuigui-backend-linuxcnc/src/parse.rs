@@ -199,6 +199,58 @@ pub fn tool_table(text: &str) -> Vec<intuigui_protocol::ToolEntry> {
     out
 }
 
+/// The number a line of the tool table file is for.
+fn tool_line(line: &str) -> Option<u32> {
+    let words = line.split(';').next().unwrap_or_default();
+    words
+        .split_whitespace()
+        .filter_map(|w| w.strip_prefix(['T', 't']))
+        .find_map(|n| n.parse().ok())
+}
+
+/// The table file with a line for a new tool at its end.
+pub fn with_tool(text: &str, number: u32, name: &str) -> String {
+    let end = if text.is_empty() || text.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    format!("{text}{end}T{number} P{number} ;{name}\n")
+}
+
+/// The table file without a tool.
+pub fn without_tool(text: &str, number: u32) -> String {
+    text.split_inclusive('\n')
+        .filter(|l| tool_line(l) != Some(number))
+        .collect()
+}
+
+/// The table file with other names for some tools; everything else stays as it is.
+pub fn with_names(text: &str, name: impl Fn(u32) -> Option<String>) -> String {
+    text.split_inclusive('\n')
+        .map(|line| match tool_line(line).and_then(&name) {
+            Some(name) => {
+                let words = line.split(';').next().unwrap_or_default().trim_end();
+                format!("{words} ;{name}\n")
+            }
+            None => line.to_string(),
+        })
+        .collect()
+}
+
+/// Bytes of a tool's name LinuxCNC keeps when it writes the table (observed, issue #101).
+const NAME_KEPT: usize = 39;
+
+/// Whether `now` is what LinuxCNC leaves of `full` when it writes the table. The cut can fall
+/// inside a letter such as `ü`, and `;` and spaces before the name count too.
+pub fn is_cut(now: &str, full: &str) -> bool {
+    let now = now.trim_end_matches(char::REPLACEMENT_CHARACTER).trim_end();
+    now.len() < full.len()
+        && full.starts_with(now)
+        && full.len() > NAME_KEPT - 3
+        && now.len() + 6 >= NAME_KEPT
+}
+
 /// How lengths are written in a `G10` block under the active modes (LinuxCNC G-code
 /// reference, "G20, G21 Units" and "G7 Lathe Diameter Mode").
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -333,6 +385,46 @@ mod tests {
         );
         assert_eq!(on_off("YES"), Some(true));
         assert_eq!(on_off("NO"), Some(false));
+    }
+
+    // Reference: the format as LinuxCNC documents it ("Tool Table Format"), read back with
+    // the documented reader below; the cut names are LinuxCNC's own (observed, issue #101).
+    #[test]
+    fn tools_are_added_removed_and_renamed() {
+        let text = "; my tools\nT1 P1 X1.5 D0.8 Q2 ;first\nT12 P2 Z3 ;second";
+        let more = with_tool(text, 7, "third");
+        assert!(more.starts_with(text));
+        let names = |t: &str| -> Vec<(u32, String)> {
+            tool_table(t)
+                .into_iter()
+                .map(|t| (t.number, t.comment))
+                .collect()
+        };
+        let named = |n: u32, s: &str| (n, s.to_string());
+        let (first, second) = (named(1, "first"), named(12, "second"));
+        assert_eq!(
+            names(&more),
+            [first.clone(), second.clone(), named(7, "third")]
+        );
+        assert_eq!(
+            names(&without_tool(&more, 1)),
+            [second.clone(), named(7, "third")]
+        );
+        assert_eq!(without_tool(&more, 2), more);
+        let other = with_names(&more, |n| (n == 1).then(|| "x ; y".into()));
+        assert_eq!(
+            names(&other),
+            [named(1, "x ; y"), second, named(7, "third")]
+        );
+        assert_eq!(tool_table(&other)[0].x_offset, 1.5);
+
+        let full = "SCLCR1212-06 right, turning, facing, chamfering";
+        assert!(is_cut("SCLCR1212-06 right, turning, facing, ch", full));
+        assert!(!is_cut(full, full));
+        assert!(!is_cut("SCLCR1212-06 right", full), "renamed by hand");
+        let umlaut = format!("{}ü and more", "n".repeat(38));
+        let cut = String::from_utf8_lossy(&umlaut.as_bytes()[..39]).to_string();
+        assert!(is_cut(&cut, &umlaut));
     }
 
     // Reference: LinuxCNC documentation, "Tool Compensation", "Tool Table Format" (the

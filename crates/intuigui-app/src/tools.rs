@@ -3,6 +3,8 @@
 //!
 //! It sees only the protocol: [`Command::ToolInPlace`], [`Command::SetTool`],
 //! [`Command::TouchOffTool`], [`Command::SelectWorkOffset`] and [`Command::TouchOffWork`].
+//! [`Command::AddTool`], [`Command::RemoveTool`] and [`Command::RenameTool`] change which
+//! tools the table holds (issue #101).
 //! The page says what an offset will become before the operator sets it.
 //!
 //! The usual order on a lathe: the zero point's X stays on the spindle axis, so a measured
@@ -10,7 +12,9 @@
 //! axes; IntuiCAM's programs start from it).
 
 use egui::{Button, Frame, RichText, ScrollArea, Sense, Ui, Vec2};
-use intuigui_protocol::{Axis, Command, MachineStatus, ToolEntry, ToolValues, WORK_OFFSETS};
+use intuigui_protocol::{
+    Axis, Command, HIGHEST_TOOL, MachineStatus, ToolEntry, ToolValues, WORK_OFFSETS,
+};
 
 use crate::design::{self, Role, space, text};
 use crate::pad::{self, Keys, Side};
@@ -126,6 +130,7 @@ pub fn offsets_in_use(s: &MachineStatus, tool: &ToolEntry) -> bool {
 struct Draft {
     /// The table's values the draft started from.
     from: ToolEntry,
+    name: String,
     x: String,
     z: String,
     radius: String,
@@ -135,6 +140,7 @@ struct Draft {
 impl Draft {
     fn new(from: &ToolEntry) -> Draft {
         Draft {
+            name: from.comment.clone(),
             x: show(from.x_offset),
             z: show(from.z_offset),
             radius: show(from.nose_radius),
@@ -150,6 +156,9 @@ impl Draft {
         }
         let old = Draft::new(&self.from);
         let new = Draft::new(now);
+        if self.name == old.name {
+            self.name = new.name;
+        }
         if self.x == old.x {
             self.x = new.x;
         }
@@ -165,8 +174,16 @@ impl Draft {
         self.from = now.clone();
     }
 
-    fn changed(&self) -> bool {
-        *self != Draft::new(&self.from)
+    fn renamed(&self) -> bool {
+        self.name.trim() != self.from.comment
+    }
+
+    fn values_changed(&self) -> bool {
+        let old = Draft::new(&self.from);
+        Draft {
+            name: old.name.clone(),
+            ..self.clone()
+        } != old
     }
 
     /// The values to write, or what is wrong. A value not touched keeps all its decimals.
@@ -203,6 +220,36 @@ enum Task {
     Values,
 }
 
+/// A tool that is being added, as typed.
+#[derive(Debug, Clone, PartialEq)]
+struct NewTool {
+    number: String,
+    name: String,
+}
+
+impl NewTool {
+    /// The first number after the highest one in the table.
+    fn after(table: &[ToolEntry]) -> NewTool {
+        let highest = table.iter().map(|t| t.number).max().unwrap_or(0);
+        NewTool {
+            number: (highest + 1).min(HIGHEST_TOOL).to_string(),
+            name: String::new(),
+        }
+    }
+
+    /// The number to add, or what is wrong with it.
+    fn number(&self, table: &[ToolEntry]) -> Result<u32, String> {
+        let n = self.number.trim().parse().ok();
+        let Some(n) = n.filter(|n| (1..=HIGHEST_TOOL).contains(n)) else {
+            return Err(format!("The number has to be from 1 to {HIGHEST_TOOL}."));
+        };
+        match table.iter().any(|t| t.number == n) {
+            true => Err(format!("T{n} is already in the table.")),
+            false => Ok(n),
+        }
+    }
+}
+
 /// Commands to send, with what to call them when one is refused.
 type Out = Vec<(String, Vec<Command>)>;
 
@@ -213,6 +260,11 @@ pub struct ToolsPage {
     picked: Option<u32>,
     task: Task,
     draft: Option<Draft>,
+    adding: Option<NewTool>,
+    /// A tool just added, until the list shows it.
+    added: Option<u32>,
+    /// The tool the operator is asked about before it goes.
+    removing: Option<u32>,
     diameter: String,
     face: String,
     front: String,
@@ -225,6 +277,9 @@ impl Default for ToolsPage {
             picked: None,
             task: Task::TouchOff,
             draft: None,
+            adding: None,
+            added: None,
+            removing: None,
             diameter: String::new(),
             face: "0".into(),
             front: "0".into(),
@@ -297,11 +352,18 @@ impl ToolsPage {
                 if table.is_empty() {
                     ui.label("The tool table is empty.");
                 }
+                self.add_tool(ui, &table, why_not.is_none(), &mut set);
                 for t in &table {
                     let is_picked = picked.is_some_and(|p| p.number == t.number);
-                    if tool_row(ui, t, is_picked, s.tool == Some(t.number)).clicked() {
+                    let row = tool_row(ui, t, is_picked, s.tool == Some(t.number));
+                    if self.added == Some(t.number) {
+                        row.scroll_to_me(None);
+                        self.added = None;
+                    }
+                    if row.clicked() {
                         self.picked = Some(t.number);
                         self.draft = None;
+                        self.removing = None;
                         self.diameter.clear();
                     }
                 }
@@ -352,6 +414,53 @@ impl ToolsPage {
         }
     }
 
+    /// The button to add a tool, or the new tool's number and name.
+    fn add_tool(
+        &mut self,
+        ui: &mut Ui,
+        table: &[ToolEntry],
+        can: bool,
+        set: &mut Vec<(String, Command)>,
+    ) {
+        let Some(new) = &mut self.adding else {
+            if button(ui, "Add a tool", false, can).clicked() {
+                self.adding = Some(NewTool::after(table));
+            }
+            return;
+        };
+        let mut close = false;
+        card(ui, "New tool", |ui| {
+            tool_number(ui, &mut new.number, can);
+            words(ui, "New name", &mut new.name, can);
+            let number = new.number(table);
+            if let Err(why) = &number {
+                note(ui, why);
+            }
+            let label = match &number {
+                Ok(n) => format!("Add T{n}"),
+                Err(_) => "Add".into(),
+            };
+            if button(ui, &label, true, can && number.is_ok()).clicked()
+                && let Ok(number) = number
+            {
+                let name = new.name.trim().to_string();
+                set.push((
+                    format!("T{number} added"),
+                    Command::AddTool { number, name },
+                ));
+                // its nose radius and tip direction come next
+                self.picked = Some(number);
+                self.added = Some(number);
+                self.task = Task::Values;
+                close = true;
+            }
+            close |= button(ui, "Cancel", false, true).clicked();
+        });
+        if close {
+            self.adding = None;
+        }
+    }
+
     /// The picked tool: put it in place, touch it off, change its values.
     fn tool_column(
         &mut self,
@@ -398,7 +507,11 @@ impl ToolsPage {
         ui.add_space(space::S);
         match self.task {
             Task::TouchOff => self.touch_off(ui, s, t, can && in_place, set),
-            Task::Values => self.values(ui, t, can, set),
+            Task::Values => {
+                self.values(ui, t, can, set);
+                ui.add_space(space::S);
+                self.remove_tool(ui, t, can, in_place, set);
+            }
         }
     }
 
@@ -465,7 +578,38 @@ impl ToolsPage {
         });
     }
 
-    /// Nose radius, tip direction and offsets by hand.
+    /// Take the tool out of the table, after a second press.
+    fn remove_tool(
+        &mut self,
+        ui: &mut Ui,
+        t: &ToolEntry,
+        can: bool,
+        in_place: bool,
+        set: &mut Vec<(String, Command)>,
+    ) {
+        let n = t.number;
+        if in_place {
+            return;
+        }
+        if self.removing != Some(n) {
+            if button(ui, &format!("Remove T{n} from the table"), false, can).clicked() {
+                self.removing = Some(n);
+            }
+            return;
+        }
+        card(ui, &format!("Remove T{n}?"), |ui| {
+            ui.label("Its offsets are lost. Programs that call it will not run.");
+            if button(ui, &format!("Remove T{n}"), false, can).clicked() {
+                set.push((format!("T{n} removed"), Command::RemoveTool(n)));
+                self.removing = None;
+            }
+            if button(ui, &format!("Keep T{n}"), true, true).clicked() {
+                self.removing = None;
+            }
+        });
+    }
+
+    /// Name, nose radius, tip direction and offsets by hand.
     fn values(&mut self, ui: &mut Ui, t: &ToolEntry, can: bool, set: &mut Vec<(String, Command)>) {
         let draft = self.draft.get_or_insert_with(|| Draft::new(t));
         if draft.from.number != t.number {
@@ -473,6 +617,7 @@ impl ToolsPage {
         }
         draft.follow(t);
         card(ui, "Values in the tool table", |ui| {
+            words(ui, "Name", &mut draft.name, can);
             field(ui, "Nose radius", &mut draft.radius, can);
             field(ui, "X offset", &mut draft.x, can);
             field(ui, "Z offset", &mut draft.z, can);
@@ -502,11 +647,22 @@ impl ToolsPage {
             if let Err(why) = values {
                 note(ui, why);
             }
-            let ready = can && draft.changed() && values.is_ok();
+            let (renamed, changed) = (draft.renamed(), draft.values_changed());
+            let ready = can && (renamed || changed) && values.is_ok();
             if button(ui, "Save values", false, ready).clicked()
                 && let Ok(v) = values
             {
-                set.push((format!("Values of T{}", v.number), Command::SetTool(v)));
+                let number = v.number;
+                if renamed {
+                    let name = draft.name.trim().to_string();
+                    set.push((
+                        format!("Name of T{number}"),
+                        Command::RenameTool { number, name },
+                    ));
+                }
+                if changed {
+                    set.push((format!("Values of T{number}"), Command::SetTool(v)));
+                }
             }
         });
     }
@@ -615,6 +771,29 @@ fn field(ui: &mut Ui, label: &str, typed: &mut String, enabled: bool) {
             ui.label(RichText::new("mm").color(design::palette(ui.ctx()).ink_muted));
             typed_number(ui, label, typed, enabled, 120.0).labelled_by(l.id);
         });
+    });
+}
+
+/// The number of a new tool. Its pad opens beside the list, clear of the button to add it.
+fn tool_number(ui: &mut Ui, typed: &mut String, enabled: bool) {
+    ui.horizontal(|ui| {
+        let l = ui.label("Number");
+        let width = ui.available_width();
+        ui.add_enabled_ui(enabled, |ui| {
+            pad::field(ui, "Number", typed, width, Keys::Number, Side::Right).labelled_by(l.id)
+        });
+    });
+}
+
+/// A field for words, as wide as its place.
+fn words(ui: &mut Ui, label: &str, typed: &mut String, enabled: bool) {
+    ui.horizontal(|ui| {
+        let l = ui.label(label);
+        let edit = egui::TextEdit::singleline(typed)
+            .font(text::body())
+            .align(egui::Align2::LEFT_CENTER);
+        let size = egui::vec2(ui.available_width(), design::TOUCH_MIN);
+        ui.add_enabled_ui(enabled, |ui| ui.add_sized(size, edit).labelled_by(l.id));
     });
 }
 
@@ -891,9 +1070,9 @@ mod tests {
             comment: String::new(),
         };
         let mut d = Draft::new(&entry);
-        assert!(!d.changed());
+        assert!(!d.values_changed());
         d.z = "-2,5".into();
-        assert!(d.changed());
+        assert!(d.values_changed());
         assert_eq!(
             d.values().map(|v| (v.x_offset, v.z_offset)),
             Ok((1.234_567, -2.5))

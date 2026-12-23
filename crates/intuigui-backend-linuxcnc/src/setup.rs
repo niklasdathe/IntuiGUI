@@ -8,8 +8,7 @@
 //! the block brings the old screen back. `[APPLICATIONS] APP` and the search for programs
 //! are described in LinuxCNC's manual, "INI Configuration".
 
-use std::io::{Read, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::io::Read;
 use std::path::Path;
 
 const BEGIN: &str = "# >>> IntuiGUI";
@@ -94,7 +93,7 @@ pub fn prepare(path: &Path) -> Result<(), String> {
     // Through a symbolic link, the file itself is changed.
     let path = &path.canonicalize().map_err(io)?;
     let name = path.file_name().and_then(|n| n.to_str());
-    let (Some(name), Some(folder)) = (name, path.parent()) else {
+    let Some(name) = name else {
         return Err(format!("{}: not a file with a plain name", path.display()));
     };
     let old = std::fs::read_to_string(path).map_err(io)?;
@@ -105,24 +104,7 @@ pub fn prepare(path: &Path) -> Result<(), String> {
         &password().map_err(io)?,
     )
     .map_err(|e| format!("{}: {e}", path.display()))?;
-    let owner = std::fs::metadata(path).map_err(io)?;
-    let part = folder.join(format!(".{name}.intuigui-{}", std::process::id()));
-    let written = (|| {
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&part)?;
-        // Run with sudo, the file still belongs to the machine's user.
-        std::os::unix::fs::fchown(&file, Some(owner.uid()), Some(owner.gid()))?;
-        file.write_all(new.as_bytes())?;
-        file.sync_all()?;
-        std::fs::rename(&part, path)
-    })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&part);
-    }
-    written.map_err(io)
+    crate::file::replace(path, &new, Some(0o600)).map_err(io)
 }
 
 #[cfg(test)]
