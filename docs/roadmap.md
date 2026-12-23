@@ -440,7 +440,8 @@ scan and cut share one spindle axis.
 
 **Status (2026-12-22).** A first way through 8.2 to 8.4 works on a *simulated* scan and the
 virtual lathe: pick a scan on the program page, say how the part is held, tap a surface, give
-it a smaller diameter or a fit, add a groove, run. Neither the scanner nor the lathe has been
+it a smaller diameter or a fit, add a groove, break an edge with a chamfer or a radius, cut
+the shoulder, run. Neither the scanner nor the lathe has been
 built.
 
 ![A scanned part with two diameters made smaller and a groove added](images/scan-changed.png)
@@ -448,12 +449,15 @@ built.
 - The page's program is byte for byte the one IntuiCAM's CLI posts for the same changes, and
   covers the same range on LinuxCNC as the sim's own runner. The cut part is checked in
   IntuiCAM.
+- Whether the part is hollow is asked for, never assumed. The bore is drawn, a cut into it is
+  refused, and the thinnest wall is shown. Stretches that are not round are marked and cannot
+  be picked.
 - The material is asked for, never assumed, and shown above *Run program*. Every step fits a
   1280 × 720 panel.
 - Holding, material and changes are saved beside the scan (`part.changes.json`). After a
   restart they are offered, never applied unasked, and only while the scan file is the same.
 - The [browser demo](https://niklasdathe.github.io/IntuiGUI/) has a simulated scan to try it on.
-- Left in 8.3: lengths, new chamfers, radii and threads. Left in 8.4: work zero is set by hand
+- Left in 8.3: lengths and threads, and bores that are stepped or open at the back only. Left in 8.4: work zero is set by hand
   on the front face, as for any program. 8.1, 8.5 and 8.6 are not started.
 
 **Limits to design for**

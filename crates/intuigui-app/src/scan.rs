@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 
 use egui::{Align2, Button, Color32, Pos2, Rect, RichText, Sense, Shape, Stroke, Ui, Vec2};
 use intuicam_geom::lathe::Zr;
-use intuicam_project::rework::{self, Clamping, Edit, Rework, ReworkError};
+use intuicam_project::hollow::{Bore, Inside};
+use intuicam_project::rework::{self, Clamping, Edit, End, Rework, ReworkError};
 use intuicam_project::scan::MeasuredProfile;
 use intuicam_project::scan_part::{ScannedFeature, ScannedPart};
 use intuicam_project::{FitRequest, Settings};
@@ -48,6 +49,10 @@ struct Saved {
     /// IntuiCAM's name of the material.
     material: String,
     clamping: Clamping,
+    /// What the operator said about the inside. Files from before the page asked have none,
+    /// and then it is asked for (issue #105).
+    #[serde(default)]
+    inside: Option<Inside>,
     edits: Vec<Edit>,
 }
 
@@ -117,6 +122,23 @@ struct GrooveForm {
     floor: String,
 }
 
+/// The edge of a surface to break, as typed.
+#[derive(Debug, Clone, Default)]
+struct EdgeForm {
+    end: End,
+    round: bool,
+    size: String,
+}
+
+/// What is being asked about the picked surface, beyond its size.
+#[derive(Debug, Clone)]
+enum Form {
+    Groove(GrooveForm),
+    Edge(EdgeForm),
+    /// How much comes off the shoulder in front of it.
+    Shoulder(String),
+}
+
 /// A scanned part open on the program page.
 pub struct OpenScan {
     /// The scan as read, to tell a new scan of the same name from this one.
@@ -128,6 +150,11 @@ pub struct OpenScan {
     jaws: String,
     gripped: String,
     held: Option<Clamping>,
+    /// Whether the part is hollow, once it was said: the scanner sees the outside only.
+    hollow: Option<bool>,
+    /// Diameter and depth of the bore, as typed; no depth is a bore right through.
+    bore: String,
+    bore_depth: String,
     /// Whether the material was chosen. Until then `settings` holds IntuiCAM's default,
     /// which is never planned with.
     material_chosen: bool,
@@ -135,7 +162,7 @@ pub struct OpenScan {
     step_height: f32,
     selected: Option<usize>,
     size: String,
-    groove: Option<GrooveForm>,
+    form: Option<Form>,
     edits: Vec<Edit>,
     rework: Option<Rework>,
     error: Option<String>,
@@ -168,8 +195,26 @@ fn size_edit(feature: usize, typed: &str) -> Option<Edit> {
 fn feature_of(e: &Edit) -> Option<usize> {
     match e {
         Edit::Diameter { feature, .. } | Edit::Fit { feature, .. } => Some(*feature),
-        Edit::Groove { .. } => None,
+        _ => None,
     }
+}
+
+/// Whether `a` and `b` set the same thing, so that one takes the other's place.
+fn same_thing(a: &Edit, b: &Edit) -> bool {
+    let edge = |e: &Edit| match e {
+        Edit::Chamfer { feature, end, .. } | Edit::Round { feature, end, .. } => {
+            Some((*feature, *end))
+        }
+        _ => None,
+    };
+    let shoulder = |e: &Edit| match e {
+        Edit::Shoulder { feature, .. } => Some(*feature),
+        _ => None,
+    };
+    let same = |a: Option<usize>, b| a.is_some() && a == b;
+    same(feature_of(a), feature_of(b))
+        || same(shoulder(a), shoulder(b))
+        || (edge(a).is_some() && edge(a) == edge(b))
 }
 
 /// A length without trailing zeros, to 1 µm.
@@ -202,11 +247,14 @@ impl OpenScan {
             jaws: String::new(),
             gripped: String::new(),
             held: None,
+            hollow: None,
+            bore: String::new(),
+            bore_depth: String::new(),
             material_chosen: false,
             step_height: STEP,
             selected: None,
             size: String::new(),
-            groove: None,
+            form: None,
             edits: Vec::new(),
             rework: None,
             error: None,
@@ -224,6 +272,7 @@ impl OpenScan {
             surfaces_mm: self.surfaces(),
             material: self.settings.material.id.clone(),
             clamping: self.held?,
+            inside: self.inside(),
             edits: self.edits.clone(),
         };
         serde_json::to_string_pretty(&s).ok()
@@ -292,7 +341,11 @@ impl OpenScan {
         if self.offered.is_some() {
             "Go on or start again."
         } else if self.held.is_none() {
-            if self.lengths().is_some() && !self.material_chosen {
+            if self.lengths().is_some() && self.hollow.is_none() {
+                "Say whether the part is hollow."
+            } else if self.lengths().is_some() && self.inside().is_none() {
+                "Say how wide the bore is."
+            } else if self.lengths().is_some() && !self.material_chosen {
                 "Choose the material."
             } else {
                 "Say how the part is held."
@@ -309,6 +362,23 @@ impl OpenScan {
             .filter(|(j, g)| *j > 0.0 && *g > 0.0)
     }
 
+    /// What is inside the part, once it was said. Nothing is assumed.
+    pub fn inside(&self) -> Option<Inside> {
+        if !self.hollow? {
+            return Some(Inside::Solid);
+        }
+        let diameter = number(&self.bore).filter(|d| *d > 0.0)?;
+        let z_back = match self.bore_depth.trim() {
+            "" => None,
+            t => Some(-number(t).filter(|d| *d > 0.0)?),
+        };
+        Some(Inside::Bored(vec![Bore {
+            diameter,
+            z_front: 0.0,
+            z_back,
+        }]))
+    }
+
     /// The material speeds and feeds are planned for, once it is chosen.
     pub fn material(&self) -> Option<&str> {
         self.material_chosen
@@ -318,10 +388,11 @@ impl OpenScan {
     /// Plans `edits` held as `held` and posts the program. Keeps the state as it was
     /// when that is not possible, and says why.
     fn plan(&mut self, held: Clamping, edits: Vec<Edit>) -> Option<Option<Made>> {
+        let inside = self.inside()?;
         let made = if edits.is_empty() {
             Ok(None)
         } else {
-            rework::plan(&self.settings, &self.part, held, &edits)
+            rework::plan(&self.settings, &self.part, held, &inside, &edits)
                 .map_err(|e| match e {
                     ReworkError::TooLarge { asked, largest, .. } => format!(
                         "Ø{} is too large: turning only removes material. Ø{} is the \
@@ -368,11 +439,10 @@ impl OpenScan {
         }
     }
 
-    /// The edits with `new` in place of an earlier one of the same surface.
+    /// The edits with `new` in place of an earlier one of the same thing.
     fn with(&self, new: Edit) -> Vec<Edit> {
         let mut v = self.edits.clone();
-        let same = feature_of(&new).and_then(|f| v.iter().position(|e| feature_of(e) == Some(f)));
-        match same {
+        match v.iter().position(|e| same_thing(e, &new)) {
             Some(i) => v[i] = new,
             None => v.push(new),
         }
@@ -401,6 +471,24 @@ impl OpenScan {
                 mm(z_front - z_back),
                 mm(-z_front)
             ),
+            Edit::Chamfer {
+                feature,
+                width,
+                end,
+            } => format!(
+                "Chamfer {} × 45°, {end} edge of Ø{}",
+                mm(*width),
+                old(*feature)
+            ),
+            Edit::Round {
+                feature,
+                radius,
+                end,
+            } => format!("Radius {}, {end} edge of Ø{}", mm(*radius), old(*feature)),
+            Edit::Shoulder { feature, depth } => {
+                format!("{} off the shoulder of Ø{}", mm(*depth), old(*feature))
+            }
+            Edit::Face { depth } => format!("{} off the front face", mm(*depth)),
         }
     }
 
@@ -519,6 +607,14 @@ impl OpenScan {
             self.material_chosen = true;
             self.jaws = mm(-s.clamping.chuck_face_z);
             self.gripped = mm(s.clamping.gripped_mm);
+            let Some(inside) = &s.inside else {
+                // saved before the page asked: everything else is kept
+                self.edits = s.edits.clone();
+                self.offered = None;
+                self.error = Some("Please also say whether the part is hollow.".into());
+                return None;
+            };
+            self.say_inside(inside);
             let made = self.plan(s.clamping, s.edits.clone());
             if made.is_some() {
                 self.offered = None;
@@ -528,17 +624,41 @@ impl OpenScan {
         None
     }
 
-    /// Step 1: the jaws and the material.
+    /// Fills in what was said about the inside before.
+    fn say_inside(&mut self, inside: &Inside) {
+        self.hollow = Some(!inside.bores().is_empty());
+        if let Some(b) = inside.bores().first() {
+            self.bore = mm(b.diameter);
+            self.bore_depth = b.z_back.map_or_else(String::new, |z| mm(-z));
+        }
+    }
+
+    /// Step 1: the jaws, the inside and the material.
     fn holding(&mut self, ui: &mut Ui) -> Option<Option<Made>> {
-        ui.label("The scanner cannot see the jaws. How is the part held?");
+        ui.label(if self.hollow == Some(true) {
+            "A bore without a depth goes right through the part."
+        } else {
+            "The scanner sees the outside only. How is the part held?"
+        });
         self.error_or(ui, "");
         ui.horizontal(|ui| {
             field(ui, "Front face to jaws", &mut self.jaws, "mm", Keys::Number);
             ui.add_space(space::S);
             field(ui, "In the jaws", &mut self.gripped, "mm", Keys::Number);
         });
+        ui.horizontal(|ui| {
+            for (hollow, label) in [(false, "Solid"), (true, "Hollow")] {
+                if choice(ui, label, self.hollow == Some(hollow)) {
+                    self.hollow = Some(hollow);
+                }
+            }
+            if self.hollow == Some(true) {
+                field(ui, "Bore Ø", &mut self.bore, "", Keys::Number);
+                field(ui, "Depth", &mut self.bore_depth, "mm", Keys::Number);
+            }
+        });
         let lengths = self.lengths();
-        let ok = lengths.is_some() && self.material_chosen;
+        let ok = lengths.is_some() && self.inside().is_some() && self.material_chosen;
         let mut done = false;
         ui.horizontal(|ui| {
             let l = muted(ui, "Material");
@@ -586,15 +706,17 @@ impl OpenScan {
             .and_then(|i| Some((i, self.part.features.get(i)?.clone())))
         else {
             ui.label("Tap a surface to change it.");
-            if let Some(r) = &self.rework {
-                muted(
-                    ui,
-                    &format!(
-                        "Red is cut away ({:.0} mm³). Every other surface stays as it is.",
-                        r.removed_mm3
-                    ),
-                );
-            }
+            let hint = self.rework.as_ref().map_or_else(String::new, |r| {
+                let wall = r.wall.map_or_else(String::new, |w| {
+                    format!(" The thinnest wall is {:.2} mm.", w.thickness)
+                });
+                format!(
+                    "Red is cut away ({:.0} mm³). Every other surface stays as it is.{wall}",
+                    r.removed_mm3
+                )
+            });
+            // also why a change could not be taken back
+            self.error_or(ui, &hint);
             if button(ui, "Change holding or material", Role::Neutral, 280.0, true) {
                 self.held = None;
             }
@@ -609,49 +731,20 @@ impl OpenScan {
             );
             return None;
         };
-        ui.label(
-            RichText::new(format!(
-                "{}, measured to ±{} mm",
-                name(&f),
-                mm(m.uncertainty_mm)
-            ))
-            .font(text::body())
-            .strong(),
-        );
-        if self.groove.is_some() {
-            self.error_or(ui, "");
+        // a refusal takes the title's room; the drawing still marks the surface
+        if self.error.is_none() {
+            ui.label(
+                RichText::new(format!(
+                    "{}, measured to ±{} mm",
+                    name(&f),
+                    mm(m.uncertainty_mm)
+                ))
+                .font(text::body())
+                .strong(),
+            );
         }
-        if let Some(g) = &mut self.groove {
-            ui.horizontal(|ui| {
-                field(ui, "From the front", &mut g.from, "", Keys::Number);
-                field(ui, "Width", &mut g.width, "", Keys::Number);
-                field(ui, "Down to Ø", &mut g.floor, "mm", Keys::Number);
-            });
-            let edit = number(&g.from)
-                .zip(number(&g.width))
-                .zip(number(&g.floor))
-                .filter(|((_, w), d)| *w > 0.0 && *d > 0.0)
-                .map(|((from, width), diameter)| Edit::Groove {
-                    z_front: -from,
-                    z_back: -from - width,
-                    diameter,
-                });
-            let (cut, back) = two(ui, "Cut this groove", edit.is_some(), "Back");
-            if back {
-                self.groove = None;
-                self.error = None;
-            } else if cut
-                && let Some(e) = edit
-                && let Some(held) = self.held
-            {
-                let done = self.plan(held, self.with(e));
-                if done.is_some() {
-                    self.groove = None;
-                    self.selected = None;
-                }
-                return done;
-            }
-            return None;
+        if let Some(form) = self.form.take() {
+            return self.form(ui, i, form);
         }
         let hint = format!(
             "Largest possible: Ø{} (it runs out by {} mm). Or a fit: 19 h6.",
@@ -659,9 +752,8 @@ impl OpenScan {
             mm(m.runout_mm)
         );
         self.error_or(ui, &hint);
-        let groove = f.depth <= 0.0;
         let mut edit = None;
-        let (turn, add) = ui
+        let turn = ui
             .horizontal(|ui| {
                 let largest = m.cleans_up_at_mm;
                 field(
@@ -672,33 +764,138 @@ impl OpenScan {
                     Keys::Size { largest },
                 );
                 edit = size_edit(i, &self.size);
-                two(
-                    ui,
-                    "Change it",
-                    edit.is_some(),
-                    if groove { "Add a groove" } else { "" },
-                )
+                action(ui, "Change it", edit.is_some())
             })
             .inner;
-        if add {
-            self.groove = Some(GrooveForm::default());
-            self.error = None;
-        } else if turn
-            && let Some(e) = edit
-            && let Some(held) = self.held
-        {
-            let done = self.plan(held, self.with(e));
-            if done.is_some() {
-                self.selected = None;
+        if f.depth <= 0.0 {
+            let shoulder = self.rises_from_the_front(i);
+            let more = ui
+                .horizontal(|ui| {
+                    let n = if shoulder { 3.0 } else { 2.0 };
+                    let w = (ui.available_width() - n * space::S) / n;
+                    let b = |ui: &mut Ui, l| button(ui, l, Role::Neutral, w, true);
+                    if b(ui, "Add a groove") {
+                        Some(Form::Groove(GrooveForm::default()))
+                    } else if b(ui, "Break an edge") {
+                        Some(Form::Edge(EdgeForm::default()))
+                    } else if shoulder && b(ui, "Cut the shoulder") {
+                        Some(Form::Shoulder(String::new()))
+                    } else {
+                        None
+                    }
+                })
+                .inner;
+            if more.is_some() {
+                self.form = more;
+                self.error = None;
+                return None;
             }
-            return done;
+        }
+        if turn && let Some(e) = edit {
+            return self.add(e);
         }
         None
     }
 
+    /// Whether the part steps up to surface `i` from the front, so that it has a shoulder
+    /// there. An edge or a radius in between belongs to the shoulder.
+    fn rises_from_the_front(&self, i: usize) -> bool {
+        let f = &self.part.features;
+        let front = f[..i].iter().rev().find(|g| editable(g));
+        front.is_some_and(|g| g.d_back < f[i].d_front)
+    }
+
+    /// Plans the changes with `e` among them; the surface is done with when that works.
+    fn add(&mut self, e: Edit) -> Option<Option<Made>> {
+        let done = self.plan(self.held?, self.with(e));
+        if done.is_some() {
+            self.form = None;
+            self.selected = None;
+        }
+        done
+    }
+
+    /// Step 3 for something other than the size of surface `i`.
+    fn form(&mut self, ui: &mut Ui, i: usize, mut form: Form) -> Option<Option<Made>> {
+        let positive = |t: &str| number(t).filter(|v| *v > 0.0);
+        let (edit, (cut, back)) = match &mut form {
+            Form::Groove(g) => {
+                self.error_or(ui, "");
+                ui.horizontal(|ui| {
+                    field(ui, "From the front", &mut g.from, "", Keys::Number);
+                    field(ui, "Width", &mut g.width, "", Keys::Number);
+                    field(ui, "Down to Ø", &mut g.floor, "mm", Keys::Number);
+                });
+                let edit = number(&g.from)
+                    .zip(positive(&g.width))
+                    .zip(positive(&g.floor))
+                    .map(|((from, width), diameter)| Edit::Groove {
+                        z_front: -from,
+                        z_back: -from - width,
+                        diameter,
+                    });
+                let pressed = two(ui, "Cut this groove", edit.is_some(), "Back");
+                (edit, pressed)
+            }
+            Form::Edge(e) => {
+                self.error_or(ui, "The back edge is the one towards the chuck.");
+                ui.horizontal(|ui| {
+                    for (end, label) in [(End::Front, "Front edge"), (End::Back, "Back edge")] {
+                        if choice(ui, label, e.end == end) {
+                            e.end = end;
+                        }
+                    }
+                    ui.add_space(space::S);
+                    for (round, label) in [(false, "Chamfer 45°"), (true, "Radius")] {
+                        if choice(ui, label, e.round == round) {
+                            e.round = round;
+                        }
+                    }
+                });
+                ui.horizontal(|ui| {
+                    field(ui, "Size", &mut e.size, "mm", Keys::Number);
+                    let edit = positive(&e.size).map(|v| match e.round {
+                        true => Edit::Round {
+                            feature: i,
+                            radius: v,
+                            end: e.end,
+                        },
+                        false => Edit::Chamfer {
+                            feature: i,
+                            width: v,
+                            end: e.end,
+                        },
+                    });
+                    let pressed = two(ui, "Cut this edge", edit.is_some(), "Back");
+                    (edit, pressed)
+                })
+                .inner
+            }
+            Form::Shoulder(depth) => {
+                self.error_or(
+                    ui,
+                    "The face in front of this diameter moves towards the chuck. 0.1 mm cleans it.",
+                );
+                ui.horizontal(|ui| {
+                    field(ui, "Take off", depth, "mm", Keys::Number);
+                    let edit = positive(depth).map(|depth| Edit::Shoulder { feature: i, depth });
+                    let pressed = two(ui, "Cut the shoulder", edit.is_some(), "Back");
+                    (edit, pressed)
+                })
+                .inner
+            }
+        };
+        if back {
+            self.error = None;
+            return None;
+        }
+        self.form = Some(form);
+        if cut { self.add(edit?) } else { None }
+    }
+
     fn select(&mut self, i: usize) {
         self.selected = Some(i);
-        self.groove = None;
+        self.form = None;
         self.error = None;
         self.size = self
             .edits
@@ -707,7 +904,7 @@ impl OpenScan {
             .map_or_else(String::new, |e| match e {
                 Edit::Diameter { diameter, .. } => mm(*diameter),
                 Edit::Fit { fit, .. } => fit.to_string().replace('Ø', ""),
-                Edit::Groove { .. } => String::new(),
+                _ => String::new(),
             });
     }
 
@@ -771,20 +968,30 @@ impl OpenScan {
             now.iter().map(|q| Pos2::new(x(q.z), y(q.r))).collect(),
             Stroke::new(1.5, th.section.c()),
         ));
-        for u in &self.part.unknown {
+        // the bore, as it was said to be
+        for b in self.inside().iter().flat_map(Inside::bores) {
+            let end = b.z_back.unwrap_or(back).max(back);
+            let r = Rect::from_min_max(
+                Pos2::new(x(end), y(b.diameter / 2.0)),
+                Pos2::new(x(b.z_front), y(0.0)),
+            );
+            p.rect_filled(r, 0.0, th.background.c());
+            let mut wall = vec![r.right_top(), r.left_top()];
+            if b.z_back.is_some() {
+                wall.push(r.left_bottom());
+            }
+            p.add(Shape::line(wall, Stroke::new(1.5, th.section.c())));
+        }
+        let not_round = self.part.not_round.iter().map(|n| [n.z_front, n.z_back]);
+        let marked = self.part.unknown.iter().map(|u| (*u, "not seen"));
+        for (u, why) in marked.chain(not_round.map(|n| (n, "not round"))) {
             let r = Rect::from_min_max(Pos2::new(x(u[1]), y(top)), Pos2::new(x(u[0]), y(0.0)));
             p.rect_filled(
                 r,
                 0.0,
                 Role::Abnormal.swatch(ui.ctx()).fill.gamma_multiply(0.5),
             );
-            p.text(
-                r.center(),
-                Align2::CENTER_CENTER,
-                "not seen",
-                text::small(),
-                ink,
-            );
+            p.text(r.center(), Align2::CENTER_CENTER, why, text::small(), ink);
         }
         if let Some(h) = held {
             let r = self.part.radius_at(h.chuck_face_z);
@@ -878,7 +1085,7 @@ impl OpenScan {
                     .map(|e| match e {
                         Edit::Fit { fit, .. } => fit.to_string(),
                         Edit::Diameter { diameter, .. } => format!("Ø{}", mm(*diameter)),
-                        Edit::Groove { .. } => String::new(),
+                        _ => String::new(),
                     });
                 let changed = new.is_some();
                 let what = new.unwrap_or_else(|| format!("Ø{:.2}", f.d_front));
@@ -1004,6 +1211,21 @@ fn button(ui: &mut Ui, label: &str, role: Role, width: f32, enabled: bool) -> bo
         .stroke(stroke)
         .min_size(egui::vec2(width, design::TOUCH_MIN));
     ui.add_enabled(enabled, b).clicked()
+}
+
+/// One of a few choices, marked when it is the one taken.
+fn choice(ui: &mut Ui, label: &str, on: bool) -> bool {
+    let look = if on {
+        design::selected(ui.ctx())
+    } else {
+        design::unselected(ui.ctx())
+    };
+    let b = Button::new(RichText::new(label).font(text::body()).color(look.text))
+        .fill(look.fill)
+        .min_size(egui::vec2(96.0, design::TOUCH_MIN));
+    let r = ui.add(b);
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
+    r.clicked()
 }
 
 fn action(ui: &mut Ui, label: &str, enabled: bool) -> bool {

@@ -181,18 +181,18 @@ mod tests {
                 "LOAD T1 SCLCR1212-06 right, turning, facing, chamfering BY HAND, THEN CYCLE START",
             ),
             (
-                53,
+                74,
                 "LOAD T2 SDJCR1212-07 right, turning BY HAND, THEN CYCLE START",
             ),
             (
-                80,
+                111,
                 "LOAD T7 QA1212R-03 parting and grooving, CK3 BY HAND, THEN CYCLE START",
             ),
         ] {
             assert_eq!(stops_after(&p, line), [says], "line {line}");
         }
         // a move comes before the next stop
-        assert!(stops_after(&p, 45).is_empty());
+        assert!(stops_after(&p, 60).is_empty());
     }
 
     // Reference: LinuxCNC G-code documentation: M0 pauses, M1 pauses only if the optional stop
