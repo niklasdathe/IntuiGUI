@@ -14,11 +14,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
+use intuigui_app::scan::{Cut, CutEnd};
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_mock::{MockConfig, MockLathe};
 use intuigui_controller::Controller;
-use intuigui_protocol::Command;
+use intuigui_protocol::{Command, ProgramState};
 
 /// The simulated scan.
 const SCAN: &str = "collar_shaft.json";
@@ -709,4 +710,109 @@ fn a_hexagon_is_marked_and_cannot_be_picked() {
             .iter()
             .all(|f| !inside((f.z_front + f.z_back) / 2.0))
     );
+}
+
+fn cuts(h: &H) -> Vec<Cut> {
+    let page = h.state().machine.program_page();
+    page.scan().map(|s| s.cuts().to_vec()).unwrap_or_default()
+}
+
+/// Runs the program, pressing Continue at each stop for a tool, until `done`.
+fn run_until(h: &mut H, done: impl Fn(&H, ProgramState) -> bool) {
+    let t0 = std::time::Instant::now();
+    loop {
+        let c = h.state_mut().machine.controller_mut();
+        let state = c.status().unwrap_or_else(|e| panic!("{e}")).program_state;
+        h.step();
+        if done(h, state) {
+            break;
+        }
+        if state == ProgramState::Paused && h.query_by_label("Continue").is_some() {
+            press(h, "Continue");
+        }
+        assert!(t0.elapsed().as_secs() < 60, "the program does not end");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    h.step();
+    h.step();
+}
+
+// Reference: LinuxCNC's line at the end of a program and after an abort, observed on the
+// sim (`docs/bridge/linuxcnc-observed.md`, issue #40), which tell a finished program from a
+// stopped one; `program_run_live.rs` checks the finished one on LinuxCNC itself. That a cut
+// part needs a new scan is closed form: material is gone that the scan still shows.
+#[test]
+fn a_part_that_was_cut_needs_a_new_scan() {
+    let can_run = |h: &H| !h.get_by_label("Run program").accesskit_node().is_disabled();
+    let dir = folder();
+    let mut h = open(&dir, 720.0);
+    hold(&mut h);
+    tap(&mut h, "Diameter Ø20.0");
+    enter(&mut h, "New diameter", "19.6");
+    press(&mut h, "Change it");
+    // the mock moves a hundred times as fast
+    let c = h.state_mut().machine.controller_mut();
+    c.command(&Command::SetFeedOverride(10_000.0))
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    // stopped at the first tool: nothing was cut, and the scan still holds
+    press(&mut h, "Run program");
+    h.get_by_label("Continue");
+    press(&mut h, "Stop program");
+    assert!(cuts(&h).is_empty() && can_run(&h));
+
+    press(&mut h, "Run program");
+    run_until(&mut h, |_, s| s == ProgramState::Idle);
+    let ends = |h: &H| cuts(h).iter().map(|c| c.end).collect::<Vec<_>>();
+    assert_eq!(ends(&h), [CutEnd::Finished]);
+    assert!(!can_run(&h));
+    h.get_by_label("Scan the part again.");
+    in_view(&h, "cut", &["Go on with the old scan", "Read 6 notes"]);
+    shot(&mut h, "issues/106/cut.png");
+    let first = cuts(&h);
+    drop(h);
+
+    // the same after a restart, and starting again does not make the scan any newer
+    for button in ["Start again", "Go on with these"] {
+        let mut h = open(&dir, 720.0);
+        h.get_by_label_contains("to the end of the program.");
+        in_view(&h, "saved", &["Go on with these", "Start again"]);
+        if button == "Go on with these" {
+            shot(&mut h, "issues/106/offered.png");
+        }
+        press(&mut h, button);
+        if button == "Start again" {
+            hold(&mut h);
+        }
+        assert_eq!(cuts(&h), first);
+        h.get_by_label("Scan the part again.");
+        assert!(!can_run(&h));
+        if button == "Start again" {
+            // put the change back for the next round
+            press(&mut h, "Go on with the old scan");
+            tap(&mut h, "Diameter Ø20.0");
+            enter(&mut h, "New diameter", "19.6");
+            press(&mut h, "Change it");
+            continue;
+        }
+
+        // the operator may cut again, and stops it on the way
+        press(&mut h, "Go on with the old scan");
+        assert!(can_run(&h));
+        press(&mut h, "Run program");
+        run_until(&mut h, |h, _| cuts(h).len() == 2);
+        assert_eq!(ends(&h), [CutEnd::Finished, CutEnd::NotSeen]);
+        press(&mut h, "Stop program");
+        assert_eq!(ends(&h), [CutEnd::Finished, CutEnd::Stopped]);
+        h.get_by_label_contains("The program stopped before its end.");
+        assert!(!can_run(&h));
+    }
+
+    // a new scan starts afresh
+    let scan = std::fs::read_to_string(dir.join(SCAN)).unwrap_or_default();
+    std::fs::write(dir.join(SCAN), scan + "\n").unwrap_or_else(|e| panic!("{e}"));
+    let mut h = open(&dir, 720.0);
+    hold(&mut h);
+    assert!(cuts(&h).is_empty());
+    h.get_by_label("Change a surface of the part.");
 }

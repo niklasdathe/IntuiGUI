@@ -72,7 +72,18 @@ fn page(dir: PathBuf) -> H {
     page_with(dir, collar_tools())
 }
 
+/// Opens IntuiCAM's notes in the middle column.
+fn read_notes(h: &mut H) {
+    h.get_by_label_contains("Read ").click();
+    h.step();
+    h.step();
+}
+
 fn page_with(dir: PathBuf, tools: Vec<ToolEntry>) -> H {
+    page_sized(dir, tools, 800.0)
+}
+
+fn page_sized(dir: PathBuf, tools: Vec<ToolEntry>, height: f32) -> H {
     let cfg = MockConfig {
         tools,
         ..MockConfig::modulathe_v2()
@@ -80,7 +91,7 @@ fn page_with(dir: PathBuf, tools: Vec<ToolEntry>) -> H {
     let mut gui = IntuiGui::new(Box::new(MockLathe::new(cfg)));
     gui.machine.set_program_dir(dir);
     let mut h = Harness::builder()
-        .with_size(egui::vec2(1280.0, 800.0))
+        .with_size(egui::vec2(1280.0, height))
         .with_context_setup(design::install)
         .with_theme(egui::Theme::Light)
         .with_render_cursor(false)
@@ -131,6 +142,7 @@ fn critical_findings_block_the_start() {
     // refused by IntuiCAM: neither Run nor One line
     press(&mut h, "collar_unsafe.ngc");
     h.get_by_label("Blocked: IntuiCAM found a critical problem in this program.");
+    read_notes(&mut h);
     h.get_by_label("CRITICAL");
     assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
     shot(&mut h, "program-page-blocked.png");
@@ -215,6 +227,7 @@ fn tools_not_in_the_machines_table_block_the_start() {
     h.step();
     h.step();
     h.get_by_label("Blocked: 2 tools differ from the machine's tool table.");
+    read_notes(&mut h);
     h.get_by_label(
         "T2 has nose radius 0.2 mm in the machine's tool table; IntuiCAM planned with 0.4 mm.",
     );
@@ -225,4 +238,69 @@ fn tools_not_in_the_machines_table_block_the_start() {
     assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
     shot(&mut h, "program-page-tools.png");
     assert_eq!(state(&mut h).program_state, ProgramState::Idle);
+}
+
+// Reference: the findings in the job file IntuiCAM's CLI wrote: every one can be read on a
+// 1280 × 720 panel, and what starts and stops the machine stays in view (ISO 9241-110:2020
+// "controllability", clause number **unverified**; issue #98).
+#[test]
+fn every_note_can_be_read_on_a_720p_panel() {
+    let text = std::fs::read_to_string(jobs().join("collar.intuijob")).unwrap_or_default();
+    let m = intuicam_job::Manifest::from_json(&text).unwrap_or_else(|e| panic!("{e}"));
+    let findings: Vec<String> = m
+        .findings
+        .iter()
+        .chain(&m.setups[0].findings)
+        .map(|f| f.message.clone())
+        .collect();
+    assert!(!findings.is_empty());
+
+    let mut h = page_sized(jobs(), collar_tools(), 720.0);
+    press(&mut h, "collar.ngc");
+    let button = match findings.len() {
+        1 => "Read 1 note".to_string(),
+        n => format!("Read {n} notes"),
+    };
+    let foot = h.get_by_label("Light").rect().top();
+    let in_view = |h: &H, labels: &[&str]| {
+        for l in labels {
+            let r = h.get_by_label(l).rect();
+            assert!(r.bottom() < foot, "{l} at {r:?}, the page ends at {foot}");
+        }
+    };
+    in_view(&h, &[button.as_str(), "Run program", "Stop program"]);
+    shot(&mut h, "issues/98/button.png");
+    press(&mut h, &button);
+    let page = [
+        "Close the notes",
+        "Back to the program",
+        "Run program",
+        "Stop program",
+    ];
+    in_view(&h, &page);
+    shot(&mut h, "issues/98/notes.png");
+    for f in &findings {
+        h.get_all_by_label(f)
+            .next()
+            .unwrap_or_else(|| panic!("no note {f}"))
+            .scroll_to_me();
+        for _ in 0..20 {
+            h.step();
+        }
+        let r = h
+            .get_all_by_label(f)
+            .next()
+            .unwrap_or_else(|| panic!("no note {f}"))
+            .rect();
+        let back = h.get_by_label("Back to the program").rect().top();
+        assert!(r.top() > 184.0 && r.bottom() <= back, "{f} at {r:?}");
+    }
+
+    press(&mut h, "Back to the program");
+    h.get_by_label("(COLLAR_SHAFT)");
+    // reading the notes does not hold up the machine, and a run shows the program
+    press(&mut h, &button);
+    press(&mut h, "Run program");
+    h.get_by_label("(COLLAR_SHAFT)");
+    assert_ne!(state(&mut h).program_state, ProgramState::Idle);
 }
