@@ -295,10 +295,11 @@ impl SetTools {
             front: 0.0,
             free: positive(&self.free, "free length")?,
             // light cuts in free-cutting or structural steel with carbide, drills in HSS;
-            // careful values, own choice
+            // careful values, own choice. The feed leaves Ra 0.8 µm with a corner of 0.4 mm
+            // (f² / 32 r)
             vc: 80.0,
             vc_drill: 20.0,
-            feed: 0.05,
+            feed: 0.1,
             feed_drill: 0.1,
             hole: None,
             max_rpm: 2500.0,
