@@ -30,6 +30,8 @@ eframe.workspace = true
 web-time.workspace = true
 intuigui-core.workspace = true
 intuicam-job.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 # LinuxCNC runs beside the app (linuxcncrsh, halcmd): not in the browser.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -44,7 +46,6 @@ wasm-bindgen.workspace = true
 [dev-dependencies]
 egui_kittest.workspace = true
 image.workspace = true
-serde_json.workspace = true
 intuicam-project.workspace = true
 
 # The Debian package: packaging/build-deb.sh. Paths are relative to this file.

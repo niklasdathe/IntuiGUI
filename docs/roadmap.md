@@ -450,7 +450,8 @@ built.
   IntuiCAM.
 - The material is asked for, never assumed, and shown above *Run program*. Every step fits a
   1280 × 720 panel.
-- Changes last while the app runs; they are not saved.
+- Holding, material and changes are saved beside the scan (`part.changes.json`). After a
+  restart they are offered, never applied unasked, and only while the scan file is the same.
 - Left in 8.3: lengths, new chamfers, radii and threads. Left in 8.4: work zero is set by hand
   on the front face, as for any program. 8.1, 8.5 and 8.6 are not started.
 

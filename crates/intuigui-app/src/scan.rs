@@ -10,7 +10,7 @@
 //! The screen takes one step at a time: how the part is held (the scanner cannot see the
 //! jaws), then the surface, then its new size.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use egui::{Align2, Button, Color32, Pos2, Rect, RichText, Sense, Shape, Stroke, Ui, Vec2};
 use intuicam_geom::lathe::Zr;
@@ -19,11 +19,42 @@ use intuicam_project::scan::MeasuredProfile;
 use intuicam_project::scan_part::{ScannedFeature, ScannedPart};
 use intuicam_project::{FitRequest, Settings};
 
+use serde::{Deserialize, Serialize};
+
 use crate::design::{self, Role, space, text};
 use crate::pad::{self, Keys, Side};
 
 /// What marks a file as a scan: IntuiSCAN's `format` value, near the start of the file.
 const FORMAT: &str = "intuiscan-profile";
+
+/// What marks a file of saved changes. It must not contain [`FORMAT`], or the page would
+/// list the file as a scan.
+const SAVED_FORMAT: &str = "intuigui-scan-changes";
+
+/// The version of [`Saved`] this program writes and reads.
+const SAVED_VERSION: u32 = 1;
+
+/// The changes to a scanned part as saved beside its scan (issue #91), so they are there
+/// after a restart. No standard covers this file: it is IntuiGUI's own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Saved {
+    format: String,
+    version: u32,
+    /// SHA-256 of the scan file the changes belong to.
+    scan_sha256: String,
+    /// The front diameter of every surface (mm). The changes name surfaces by their
+    /// number, so they are only used where the scan is still read as the same surfaces.
+    surfaces_mm: Vec<f64>,
+    /// IntuiCAM's name of the material.
+    material: String,
+    clamping: Clamping,
+    edits: Vec<Edit>,
+}
+
+/// Where the changes to the scan at `path` are saved: `part.changes.json` for `part.json`.
+pub fn saved_path(path: &Path) -> PathBuf {
+    path.with_extension("changes.json")
+}
 
 /// Width of a number field, px.
 const FIELD: f32 = 96.0;
@@ -100,6 +131,8 @@ pub struct OpenScan {
     edits: Vec<Edit>,
     rework: Option<Rework>,
     error: Option<String>,
+    /// Changes saved earlier, until the operator goes on with them or starts again.
+    offered: Option<Saved>,
     /// Show the part and its changes; otherwise the toolpath and the program.
     pub show_part: bool,
 }
@@ -169,8 +202,55 @@ impl OpenScan {
             edits: Vec::new(),
             rework: None,
             error: None,
+            offered: None,
             show_part: true,
         })
+    }
+
+    /// The changes as a file ([`saved_path`]), once the part is held.
+    pub fn saved(&self) -> Option<String> {
+        let s = Saved {
+            format: SAVED_FORMAT.into(),
+            version: SAVED_VERSION,
+            scan_sha256: intuicam_job::sha256_hex(self.json.as_bytes()),
+            surfaces_mm: self.surfaces(),
+            material: self.settings.material.id.clone(),
+            clamping: self.held?,
+            edits: self.edits.clone(),
+        };
+        serde_json::to_string_pretty(&s).ok()
+    }
+
+    fn surfaces(&self) -> Vec<f64> {
+        self.part.features.iter().map(|f| f.d_front).collect()
+    }
+
+    /// Offers the changes saved in `text`, if they were made to this very scan; otherwise
+    /// says why not. Nothing is planned before the operator confirms them.
+    pub fn offer(&mut self, text: &str) {
+        let same = |a: &[f64], b: &[f64]| {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-6)
+        };
+        let why_not = match serde_json::from_str::<Saved>(text) {
+            Ok(s) if s.format != SAVED_FORMAT || s.version != SAVED_VERSION => {
+                "Changes saved by another version of IntuiGUI are not used."
+            }
+            Ok(s) if s.scan_sha256 != intuicam_job::sha256_hex(self.json.as_bytes()) => {
+                "The part was scanned again. The changes saved for the earlier scan are not used."
+            }
+            Ok(s)
+                if !same(&s.surfaces_mm, &self.surfaces())
+                    || intuicam_tooling::builtin_material(&s.material).is_none() =>
+            {
+                "The saved changes do not fit this version of IntuiCAM and are not used."
+            }
+            Ok(s) => {
+                self.offered = Some(s);
+                return;
+            }
+            Err(_) => "The saved changes cannot be read and are not used.",
+        };
+        self.error = Some(why_not.into());
     }
 
     /// Whether this was read from the same scan.
@@ -201,7 +281,9 @@ impl OpenScan {
 
     /// What has to be done next before there is a program to run.
     pub fn next_step(&self) -> &'static str {
-        if self.held.is_none() {
+        if self.offered.is_some() {
+            "Go on or start again."
+        } else if self.held.is_none() {
             if self.lengths().is_some() && !self.material_chosen {
                 "Choose the material."
             } else {
@@ -361,7 +443,9 @@ impl OpenScan {
                     ui.label("The part can be changed again when the program has ended.");
                     return;
                 }
-                out = if self.held.is_none() {
+                out = if let Some(s) = self.offered.clone() {
+                    self.go_on(ui, &s)
+                } else if self.held.is_none() {
                     self.holding(ui)
                 } else {
                     self.change(ui)
@@ -389,6 +473,51 @@ impl OpenScan {
                 muted(ui, hint);
             }
         }
+    }
+
+    /// Changes from an earlier time: use them or not. The jaws may have been opened since,
+    /// so they are shown and never taken for granted.
+    fn go_on(&mut self, ui: &mut Ui, s: &Saved) -> Option<Option<Made>> {
+        let material = intuicam_tooling::builtin_material(&s.material)?;
+        let n = s.edits.len();
+        ui.label(match n {
+            0 => "This part was set up before.".to_string(),
+            1 => "This part has 1 saved change.".to_string(),
+            n => format!("This part has {n} saved changes."),
+        });
+        muted(
+            ui,
+            &format!(
+                "{}, jaws {} mm behind the front face, {} mm in the jaws.",
+                material.name,
+                mm(-s.clamping.chuck_face_z),
+                mm(s.clamping.gripped_mm)
+            ),
+        );
+        self.error_or(
+            ui,
+            "Is it still held like this, and not cut since the scan? If not, start again.",
+        );
+        let (go_on, again) = two(ui, "Go on with these", true, "Start again");
+        // under the buttons: a long list scrolls without pushing them out of view
+        for e in &s.edits {
+            muted(ui, &self.describe(e));
+        }
+        if again {
+            self.offered = None;
+            self.error = None;
+        } else if go_on {
+            self.settings.material = material;
+            self.material_chosen = true;
+            self.jaws = mm(-s.clamping.chuck_face_z);
+            self.gripped = mm(s.clamping.gripped_mm);
+            let made = self.plan(s.clamping, s.edits.clone());
+            if made.is_some() {
+                self.offered = None;
+            }
+            return made;
+        }
+        None
     }
 
     /// Step 1: the jaws and the material.
