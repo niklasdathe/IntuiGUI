@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 pub mod exposure;
+mod file;
 pub mod hal;
 pub mod parse;
 pub mod queue;
@@ -20,12 +21,14 @@ pub mod rsh;
 #[cfg(unix)]
 pub mod setup;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use intuigui_controller::Controller;
 use intuigui_protocol::{
-    Axis, Capabilities, Command, CommandError, Event, IoValue, MachineStatus, ProgramState,
-    SpindleDirection, SpindleStatus, ToolChanger, ToolEntry, TopSpeed, WORK_OFFSETS,
+    Axis, Capabilities, Command, CommandError, Event, HIGHEST_TOOL, IoValue, MachineState,
+    MachineStatus, ProgramState, SpindleDirection, SpindleStatus, ToolChanger, ToolEntry, TopSpeed,
+    WORK_OFFSETS,
 };
 
 use hal::HalCmd;
@@ -198,6 +201,33 @@ pub struct LinuxCnc {
     /// Axis driven by each joint, in joint order (identity kinematics, see
     /// [`parse::joint_axes`]).
     joint_axes: Vec<Axis>,
+    /// Full names of the tools, by number: LinuxCNC cuts them when it writes the table.
+    names: BTreeMap<u32, String>,
+    /// The table file as last read, to see that nothing writes it at the moment.
+    table_text: String,
+}
+
+/// The tool table file's text. LinuxCNC can cut a name inside a letter such as `ü`.
+fn read_table(path: &std::path::Path) -> Result<String, CommandError> {
+    std::fs::read(path)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .map_err(|e| CommandError::Refused(format!("{}: {e}", path.display())))
+}
+
+/// A tool's name without spaces around it.
+fn one_line(name: &str) -> Result<&str, CommandError> {
+    if name.chars().any(char::is_control) {
+        return Err(CommandError::NotAllowed("a name is one line".into()));
+    }
+    Ok(name.trim())
+}
+
+/// That the table holds a tool.
+fn known(table: &[ToolEntry], number: u32) -> Result<(), String> {
+    match table.iter().any(|t| t.number == number) {
+        true => Ok(()),
+        false => Err(format!("T{number} is not in the table")),
+    }
 }
 
 /// Jog speeds: the protocol uses units per second, `linuxcncrsh`'s `set jog` and
@@ -288,7 +318,11 @@ impl LinuxCnc {
                 shut_down,
             },
             joint_axes,
+            names: BTreeMap::new(),
+            table_text: String::new(),
         };
+        // Know the tools' full names before anything writes the table.
+        let _ = me.tool_table();
         me.capabilities.probe = me
             .hal
             .getp(&["motion.probe-input"])
@@ -372,12 +406,14 @@ impl LinuxCnc {
     /// `docs/bridge/linuxcnc-observed.md`), so the words follow the active modes and the
     /// operator's modes stay as they are.
     fn words(&mut self) -> Result<parse::LengthWords, CommandError> {
+        self.wait_idle()?;
         Ok(parse::LengthWords::from_codes(
             &self.values("program_codes")?,
         ))
     }
 
     fn tool_in_use(&mut self) -> Result<u32, CommandError> {
+        self.wait_idle()?;
         Ok(self.number("tool", 0)? as u32)
     }
 
@@ -385,6 +421,13 @@ impl LinuxCnc {
     /// accept a block and never run it, or run it late (issue #94), so a block that cannot
     /// start now is refused here instead.
     fn mdi(&mut self, block: &str) -> Result<(), CommandError> {
+        self.wait_idle()?;
+        self.set(&format!("mdi {block}"))
+    }
+
+    /// Wait until the last command is done. Until then LinuxCNC can still report the tool and
+    /// the modes from before it, so whoever builds a block from them waits first.
+    fn wait_idle(&mut self) -> Result<(), CommandError> {
         let asked = std::time::Instant::now();
         while parse::program_state(&self.word("program_status")?) != Some(ProgramState::Idle) {
             if asked.elapsed() > LONGEST_CLEAR_UP {
@@ -394,12 +437,64 @@ impl LinuxCnc {
             }
             std::thread::sleep(IDLE_POLL);
         }
-        self.set(&format!("mdi {block}"))
+        Ok(())
     }
 
     /// An axis this machine has, or `Unsupported`.
     fn configured(&self, axis: Axis) -> Result<Axis, CommandError> {
         self.joint_of(axis).map(|_| axis)
+    }
+
+    /// The tool table file, and its name as LinuxCNC's INI file gives it.
+    fn table_file(&mut self) -> Result<(PathBuf, String), CommandError> {
+        let ini = self.rsh.get_text("inifile").map_err(rsh_err)?;
+        let reply = self.rsh.get("ini TOOL_TABLE EMCIO").map_err(rsh_err)?;
+        let (_, name) = reply
+            .split_once('=')
+            .ok_or_else(|| parse_err("TOOL_TABLE", std::slice::from_ref(&reply)))?;
+        // the first name, if the entry lists several (a tool database)
+        let name = name.split_whitespace().next().unwrap_or_default();
+        let ini = PathBuf::from(ini.trim());
+        let path = ini
+            .parent()
+            .map_or_else(|| PathBuf::from(name), |d| d.join(name));
+        Ok((path, name.to_string()))
+    }
+
+    /// Change the tool table file and have LinuxCNC read it again (`linuxcncrsh(1)`,
+    /// `set load_tool_table`). LinuxCNC writes the whole table from its memory at the next
+    /// `G10 L1`, so a change it has not read would be lost: if it refuses, the old file
+    /// comes back.
+    fn change_table(
+        &mut self,
+        change: impl FnOnce(&str, &[ToolEntry]) -> Result<String, String>,
+    ) -> Result<(), CommandError> {
+        let status = self.status()?;
+        if status.state != MachineState::On || status.program_state != ProgramState::Idle {
+            return Err(CommandError::NotAllowed(
+                "the machine has to be on and idle".into(),
+            ));
+        }
+        let (path, name) = self.table_file()?;
+        let written = |e: std::io::Error| {
+            CommandError::Refused(format!("cannot write {}: {e}", path.display()))
+        };
+        // Whole names in the file first.
+        let table = self.tool_table()?;
+        let old = read_table(&path)?;
+        let names = &self.names;
+        let whole = parse::with_names(&old, |n| names.get(&n).cloned());
+        let new = change(&whole, &table).map_err(CommandError::NotAllowed)?;
+        file::replace(&path, &new, None).map_err(written)?;
+        if let Err(e) = self.set(&format!("load_tool_table {name}")) {
+            file::replace(&path, &old, None).map_err(written)?;
+            return Err(e);
+        }
+        self.names = parse::tool_table(&new)
+            .into_iter()
+            .map(|t| (t.number, t.comment))
+            .collect();
+        Ok(())
     }
 
     /// `get error`, `get operator_display` or `get operator_text`: `OK` when there is none.
@@ -535,7 +630,13 @@ impl Controller for LinuxCnc {
         };
         // `get rel_act_pos` leaves the tool offset in, against its man page (observed, issue
         // #99), and `get tool_offset` gives only Z.
+        // With no offset in use (`G49`) the pins do not count: after a crash and a new start
+        // they still hold the offsets from before it (observed).
+        let no_offset = active_codes.iter().any(|c| c.eq_ignore_ascii_case("G49"));
         for (i, (axis, position)) in work_position.iter_mut().enumerate() {
+            if no_offset {
+                break;
+            }
             let offset = pin(STATUS_PINS.len() + i).ok_or_else(|| {
                 CommandError::Refused(format!("cannot read the tool offset of {axis:?}"))
             })?;
@@ -724,6 +825,35 @@ impl Controller for LinuxCnc {
                 let word = self.words()?.word(axis, *position);
                 self.mdi(&format!("G43 G10 L20 P0 {word}"))
             }
+            Command::AddTool { number, name } => {
+                let name = one_line(name)?;
+                self.change_table(|text, table| {
+                    if !(1..=HIGHEST_TOOL).contains(number) {
+                        return Err(format!("tool numbers go from 1 to {HIGHEST_TOOL}"));
+                    }
+                    if table.iter().any(|t| t.number == *number) {
+                        return Err(format!("T{number} is already in the table"));
+                    }
+                    Ok(parse::with_tool(text, *number, name))
+                })
+            }
+            Command::RemoveTool(number) => {
+                if self.tool_in_use()? == *number {
+                    return Err(CommandError::NotAllowed(format!("T{number} is in use")));
+                }
+                self.change_table(|text, table| {
+                    known(table, *number)?;
+                    Ok(parse::without_tool(text, *number))
+                })
+            }
+            Command::RenameTool { number, name } => {
+                let name = one_line(name)?;
+                self.change_table(|text, table| {
+                    known(table, *number)?;
+                    let new = |n| (n == *number).then(|| name.to_string());
+                    Ok(parse::with_names(text, new))
+                })
+            }
         }
     }
 
@@ -820,20 +950,34 @@ impl Controller for LinuxCnc {
     /// itself whenever a tool's data changes (G10 L1, touch off), so the file is the
     /// table it holds; read with [`parse::tool_table`].
     fn tool_table(&mut self) -> Result<Vec<ToolEntry>, CommandError> {
-        let ini = self.rsh.get_text("inifile").map_err(rsh_err)?;
-        let reply = self.rsh.get("ini TOOL_TABLE EMCIO").map_err(rsh_err)?;
-        let (_, name) = reply
-            .split_once('=')
-            .ok_or_else(|| parse_err("TOOL_TABLE", std::slice::from_ref(&reply)))?;
-        // the first name, if the entry lists several (a tool database)
-        let name = name.split_whitespace().next().unwrap_or_default();
-        let ini = PathBuf::from(ini.trim());
-        let path = ini
-            .parent()
-            .map_or_else(|| PathBuf::from(name), |d| d.join(name));
-        let text = std::fs::read_to_string(&path)
-            .map_err(|e| CommandError::Refused(format!("{}: {e}", path.display())))?;
-        Ok(parse::tool_table(&text))
+        let (path, _) = self.table_file()?;
+        let text = read_table(&path)?;
+        let mut table = parse::tool_table(&text);
+        let mut cut = false;
+        for t in &mut table {
+            match self.names.get(&t.number) {
+                Some(full) if parse::is_cut(&t.comment, full) => {
+                    t.comment.clone_from(full);
+                    cut = true;
+                }
+                _ => {
+                    self.names.insert(t.number, t.comment.clone());
+                }
+            }
+        }
+        // Put the names back once nothing writes the file: the machine is idle and the file
+        // is as it was at the last look.
+        let idle = cut
+            && text == self.table_text
+            && parse::program_state(&self.word("program_status")?) == Some(ProgramState::Idle);
+        self.table_text = text;
+        if idle {
+            let names = &self.names;
+            let whole = parse::with_names(&self.table_text, |n| names.get(&n).cloned());
+            // Without the right to write it, the names stay whole on the screen only.
+            let _ = file::replace(&path, &whole, None);
+        }
+        Ok(table)
     }
 }
 

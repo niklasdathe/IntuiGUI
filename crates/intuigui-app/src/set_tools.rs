@@ -933,7 +933,10 @@ impl Correction {
                 );
             }
             let new = new.filter(|(_, ok)| *ok).map(|(v, _)| v);
-            crate::tools::preview(ui, Axis::X, t.x_offset, new);
+            // the offset of now stands in the card above
+            if new.is_some() {
+                crate::tools::preview(ui, Axis::X, t.x_offset, new);
+            }
             if button(ui, "Correct the tool", false, can && new.is_some()).clicked()
                 && let Some(x_offset) = new
             {
