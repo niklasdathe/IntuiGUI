@@ -107,6 +107,7 @@ fn a_changed_scan_covers_what_the_runner_covers() {
         press(h, "collar_shaft.json");
         enter(h, "Front face to jaws", "50");
         enter(h, "In the jaws", "25");
+        press(h, "Solid");
         press(h, "Material");
         tap(h, "Carbon steel C45");
         press(h, "Held like this");
@@ -228,6 +229,7 @@ fn differential(folder: &Path, ngc: &Path, g54_z: f64, pick: impl FnOnce(&mut H)
                     let n = n.accesskit_node();
                     n.label().or(n.value()).map(|t| t.to_string())
                 };
+                eprintln!("stopped after line {}", s.program_line);
                 asked.extend(
                     h.query_all_by_label_contains("LOAD T")
                         .filter_map(|n| text(&n))
