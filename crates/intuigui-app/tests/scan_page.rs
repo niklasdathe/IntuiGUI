@@ -225,7 +225,7 @@ fn changes_give_the_program(mut h: H, small: bool) {
     enter(&mut h, "New diameter", "19 h6");
     press(&mut h, "Change it");
     tap(&mut h, "Diameter Ø20.0");
-    press(&mut h, "Add a groove");
+    press(&mut h, "Groove");
     enter(&mut h, "From the front", "8");
     enter(&mut h, "Width", "4");
     enter(&mut h, "Down to Ø", "16");
@@ -304,7 +304,7 @@ fn every_step_fits_a_720p_panel_without_scrolling() {
     in_view(&h, "hollow", &["Bore Ø", "Depth"]);
     hold(&mut h);
     in_view(&h, "held", &["Change holding or material"]);
-    let size = ["New diameter", "Change it", "Add a groove", "Break an edge"];
+    let size = ["New diameter", "Change it", "Groove", "Edge"];
     let groove = [
         "From the front",
         "Width",
@@ -316,7 +316,7 @@ fn every_step_fits_a_720p_panel_without_scrolling() {
     for (new, name) in [("19.6", "first"), ("19.5", "second")] {
         tap(&mut h, "Diameter Ø20.0");
         in_view(&h, name, &size);
-        press(&mut h, "Add a groove");
+        press(&mut h, "Groove");
         in_view(&h, name, &groove);
         press(&mut h, "Back");
         clear(&mut h, "New diameter");
@@ -451,7 +451,7 @@ fn the_whole_change_works_without_a_keyboard() {
     key_in(&mut h, "New diameter", &["1", "9", "h6"]);
     press(&mut h, "Change it");
     tap(&mut h, "Diameter Ø20.0");
-    press(&mut h, "Add a groove");
+    press(&mut h, "Groove");
     key_in(&mut h, "From the front", &["8"]);
     key_in(&mut h, "Width", &["4"]);
     key_in(&mut h, "Down to Ø", &["1", "7", "Delete", "6"]);
@@ -482,7 +482,7 @@ fn change_all(h: &mut H) {
         press(h, "Change it");
     }
     tap(h, "Diameter Ø20.0");
-    press(h, "Add a groove");
+    press(h, "Groove");
     enter(h, "From the front", "8");
     enter(h, "Width", "4");
     enter(h, "Down to Ø", "16");
@@ -589,9 +589,9 @@ fn a_hollow_part_gets_edges_and_a_clean_shoulder() {
     enter(&mut h, "New diameter", "19.6");
     press(&mut h, "Change it");
     tap(&mut h, "Diameter Ø29.99");
-    let more = ["Add a groove", "Break an edge", "Cut the shoulder"];
+    let more = ["Groove", "Edge", "Thread", "Shoulder"];
     in_view(&h, "a shoulder", &more);
-    press(&mut h, "Break an edge");
+    press(&mut h, "Edge");
     let edge = [
         "Front edge",
         "Back edge",
@@ -606,12 +606,12 @@ fn a_hollow_part_gets_edges_and_a_clean_shoulder() {
     shot(&mut h, "issues/105/edge.png");
     press(&mut h, "Cut this edge");
     tap(&mut h, "Diameter Ø20.0");
-    press(&mut h, "Break an edge");
+    press(&mut h, "Edge");
     press(&mut h, "Radius");
     enter(&mut h, "Size", "1.5");
     press(&mut h, "Cut this edge");
     tap(&mut h, "Diameter Ø29.99");
-    press(&mut h, "Cut the shoulder");
+    press(&mut h, "Shoulder");
     enter(&mut h, "Take off", "0.1");
     in_view(
         &h,
@@ -629,7 +629,7 @@ fn a_hollow_part_gets_edges_and_a_clean_shoulder() {
 
     // a size for the same edge takes the place of the earlier one
     tap(&mut h, "Diameter Ø29.99");
-    press(&mut h, "Break an edge");
+    press(&mut h, "Edge");
     enter(&mut h, "Size", "0.8");
     press(&mut h, "Cut this edge");
     let edits = |h: &H| {
@@ -815,4 +815,49 @@ fn a_part_that_was_cut_needs_a_new_scan() {
     hold(&mut h);
     assert!(cuts(&h).is_empty());
     h.get_by_label("Change a surface of the part.");
+}
+
+// Reference: IntuiCAM's CLI, byte for byte (`tests/programs/scans/SOURCE.md`): a thread with
+// a fillet on the diameter behind it, made on a 1280 × 720 panel (issue #114).
+#[test]
+fn a_thread_and_a_fillet_are_cut() {
+    let dir = folder();
+    let mut h = open(&dir, 720.0);
+    hold(&mut h);
+    tap(&mut h, "Diameter Ø19.99");
+    in_view(
+        &h,
+        "a step on both sides",
+        &["Groove", "Edge", "Thread", "Fillet", "Shoulder"],
+    );
+    shot(&mut h, "issues/114/choices.png");
+    enter(&mut h, "New diameter", "19");
+    press(&mut h, "Change it");
+    tap(&mut h, "Diameter Ø20.0");
+    press(&mut h, "Thread");
+    press(&mut h, "Size");
+    shot(&mut h, "issues/114/sizes.png");
+    press(&mut h, "M20x1.5-6g");
+    enter(&mut h, "Length", "12");
+    in_view(
+        &h,
+        "a thread",
+        &["Size", "Length", "Cut this thread", "Back"],
+    );
+    press(&mut h, "Cut this thread");
+    tap(&mut h, "Diameter Ø19.99");
+    press(&mut h, "Fillet");
+    enter(&mut h, "Radius", "0.4");
+    press(&mut h, "Leave this fillet");
+    shot(&mut h, "issues/114/changed.png");
+    let want = std::fs::read_to_string(scans().join("thread_shaft.ngc.expected"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(made(&h).as_deref(), Some(want.as_str()));
+    drop(h);
+
+    // the thread and the fillet are saved like every other change
+    let mut h = open(&dir, 720.0);
+    h.get_by_label("M20x1.5-6g on Ø20.012, 12 long");
+    press(&mut h, "Go on with these");
+    assert_eq!(made(&h).as_deref(), Some(want.as_str()));
 }
