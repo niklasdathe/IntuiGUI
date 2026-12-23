@@ -53,6 +53,8 @@ fn press(h: &mut H, label: &str) {
     h.get_by_label(label).click();
     h.step();
     h.step();
+    // the drawing gives way to a taller step one frame later
+    h.step();
 }
 
 fn axis(s: &MachineStatus, a: Axis) -> f64 {
@@ -117,7 +119,7 @@ fn a_changed_scan_covers_what_the_runner_covers() {
             press(h, "Change it");
         }
         tap(h, "Diameter Ø20.0");
-        press(h, "Add a groove");
+        press(h, "Groove");
         enter(h, "From the front", "8");
         enter(h, "Width", "4");
         enter(h, "Down to Ø", "16");
@@ -240,7 +242,8 @@ fn differential(folder: &Path, ngc: &Path, g54_z: f64, pick: impl FnOnce(&mut H)
         }
         assert!(
             t0.elapsed() < Duration::from_secs(300),
-            "program did not end"
+            "program did not end: {s:?}, {:?}",
+            h.state().machine.log().entries()
         );
         sleep(Duration::from_millis(10));
     }
