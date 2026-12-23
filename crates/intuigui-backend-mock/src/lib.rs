@@ -25,9 +25,9 @@ use web_time::Instant;
 
 use intuigui_controller::Controller;
 use intuigui_protocol::{
-    Axis, Capabilities, Command, CommandError, Event, IoValue, MachineState, MachineStatus,
-    OperatingMode, ProgramState, SpindleDirection, SpindleStatus, ToolChanger, ToolEntry, TopSpeed,
-    WORK_OFFSETS,
+    Axis, Capabilities, Command, CommandError, Event, HIGHEST_TOOL, IoValue, MachineState,
+    MachineStatus, OperatingMode, ProgramState, SpindleDirection, SpindleStatus, ToolChanger,
+    ToolEntry, TopSpeed, WORK_OFFSETS,
 };
 
 /// One configured axis.
@@ -479,8 +479,18 @@ impl MockLathe {
     }
 
     /// Whether the table holds the tool; if not, an error event like LinuxCNC's (observed).
+    fn holds(&self, tool: u32) -> bool {
+        self.cfg.tools.iter().any(|t| t.number == tool)
+    }
+
+    /// The tool table changes only on a machine that is on and idle.
+    fn require_table_change(&self) -> Result<(), CommandError> {
+        self.require_on()?;
+        self.require_idle()
+    }
+
     fn known_tool(&mut self, tool: u32) -> bool {
-        let known = self.cfg.tools.iter().any(|t| t.number == tool);
+        let known = self.holds(tool);
         if !known {
             self.events.push(Event::Error(format!(
                 "Requested tool {tool} not found in the tool table"
@@ -1022,6 +1032,39 @@ impl Controller for MockLathe {
                 let i = self.axis_index(*axis)?;
                 self.apply(Effect::ToolOffset(true));
                 self.work_offsets[self.work][i] = self.position[i] - self.tool_offset[i] - position;
+            }
+            Command::AddTool { number, name } => {
+                self.require_table_change()?;
+                if !(1..=HIGHEST_TOOL).contains(number) || self.holds(*number) {
+                    let why = format!("T{number} cannot be added");
+                    return Err(CommandError::NotAllowed(why));
+                }
+                self.cfg.tools.push(ToolEntry {
+                    number: *number,
+                    pocket: Some(*number),
+                    x_offset: 0.0,
+                    z_offset: 0.0,
+                    nose_radius: 0.0,
+                    orientation: Some(0),
+                    comment: name.trim().to_string(),
+                });
+            }
+            Command::RemoveTool(number) => {
+                self.require_table_change()?;
+                if self.tool == *number || !self.holds(*number) {
+                    let why = format!("T{number} cannot be removed");
+                    return Err(CommandError::NotAllowed(why));
+                }
+                self.cfg.tools.retain(|t| t.number != *number);
+            }
+            Command::RenameTool { number, name } => {
+                self.require_table_change()?;
+                let tool = self.cfg.tools.iter_mut().find(|t| t.number == *number);
+                let Some(tool) = tool else {
+                    let why = format!("T{number} is not in the table");
+                    return Err(CommandError::NotAllowed(why));
+                };
+                tool.comment = name.trim().to_string();
             }
         }
         Ok(())

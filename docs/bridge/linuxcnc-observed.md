@@ -285,5 +285,26 @@ Observed on LinuxCNC 2.10 (`f6d2c4e`), ModuLathe v2, against `linuxcnc.stat`:
   `motion.tooloffset.x` and so on (`motion(9)`) equal `stat.tool_offset`, and the backend
   subtracts them.
 - In `G20`, `get pos_offset` answers in inches; the positions stay in millimetres.
-- When LinuxCNC writes the tool table it cuts every tool's remark to about 40 characters (issue #101).
+- Straight after `M61`, `get tool` can still answer the tool before it, although the block was
+  acknowledged. The backend waits for `IDLE` before it reads the tool or the modes for a block;
+  otherwise a touch-off could go to the wrong tool (30 changes in a row, `tests/tool_table.rs`).
+
+## Adding, removing and renaming tools (issue #101, `tests/tool_names.rs`)
+
+Observed on LinuxCNC 2.10 (`f6d2c4e`), ModuLathe v2, against `linuxcnc.stat.tool_table`:
+
+- LinuxCNC reads a changed table file only on `set load_tool_table NAME`; without a name it
+  answers `NAK`. The name from the INI file works, relative to the INI file's folder, also when
+  that folder has a space in its name. The machine has to be on; the mode does not matter, and
+  it is even taken while a block runs, so the backend checks for idle itself.
+- A tool in the file that LinuxCNC has not read is unknown to `M61`, and the next `G10 L1` writes
+  the whole file from memory: a change it has not read is lost. The backend therefore puts the
+  old file back if LinuxCNC refuses to read the new one.
+- After reading, the tool in use and its active offsets stay. A tool taken out of the table while
+  in use stays in use, so the backend refuses that.
+- When LinuxCNC writes the file it keeps **39 bytes** of each name, counted with the space before
+  it, and cuts through letters like `ß`: the file is then no longer valid UTF-8. The backend
+  remembers the names it has seen, shows them whole, and writes them back once the machine is
+  idle and the file has not changed between two looks. A name is still lost if LinuxCNC writes
+  the table while IntuiGUI is not running.
 - `set jog_incr` is refused in MDI mode, so the page changes to manual first (issue #100).

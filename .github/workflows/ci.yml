@@ -108,7 +108,7 @@ jobs:
           export LINUXCNC_LATHE_SIM_DIR="$GITHUB_WORKSPACE/lathe-sim"
           cargo test -p intuigui-backend-linuxcnc --test live_sim --test conformance_reference \
             --test latency --test grpc_oracle --test jog --test tool_table --test events --test setup \
-            --test top_speed -- --nocapture
+            --test top_speed --test tool_names -- --nocapture
           INTUIGUI_NETWORK_TEST=1 cargo test -p intuigui-backend-linuxcnc --test network -- --nocapture
       - name: Software renderer for the screen test (Mesa lavapipe)
         run: sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libegl1

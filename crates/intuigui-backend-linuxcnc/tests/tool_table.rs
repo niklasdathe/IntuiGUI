@@ -193,6 +193,31 @@ fn setting_up_tools_and_zero_points_matches_linuxcnc_stat() {
     check(&mut c, "one more touch-off");
     let s = c.status().unwrap_or_else(|e| panic!("{e}"));
     assert!((s.work_position[0].1 - 9.876).abs() < 1e-6, "{s:?}");
+
+    // Straight after a tool change a touch-off goes to the new tool, not the one before.
+    for round in 0..30_u32 {
+        let position = f64::from(round);
+        for cmd in [
+            Command::ToolInPlace(1 + round % 2),
+            Command::TouchOffTool {
+                axis: Axis::X,
+                position,
+            },
+        ] {
+            c.command(&cmd).unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
+        }
+    }
+    check(&mut c, "touch-offs straight after tool changes");
+    let x = |c: &mut LinuxCnc, n: u32| {
+        let table = c.tool_table().unwrap_or_default();
+        table
+            .iter()
+            .find(|t| t.number == n)
+            .map_or(f64::NAN, |t| t.x_offset)
+    };
+    // Position 28 for T1 and 29 for T2, at the same place.
+    let between = x(&mut c, 1) - x(&mut c, 2);
+    assert!((between - 1.0).abs() < 1e-6, "{between}");
     let _ = c.shutdown();
 
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))

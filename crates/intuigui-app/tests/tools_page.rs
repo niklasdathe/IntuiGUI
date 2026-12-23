@@ -269,3 +269,58 @@ fn every_control_is_reachable_at_720p_and_locked_before_homing() {
     reach(&mut h, "Save values");
     shot(&mut h, "tools-page-1280x720.png");
 }
+
+// Reference: the highest tool number is 99999 (LinuxCNC documentation, "Tool Table Format"),
+// and a number stands once in the table. That LinuxCNC then knows the tool is checked in the
+// backend's `tests/tool_names.rs`. No outside reference for the steps on the page: regression
+// test (issue #101).
+#[test]
+fn a_tool_is_added_renamed_and_removed_on_the_page() {
+    let mut h = harness(1280.0, 800.0);
+    at(&mut h, "G0 Z10");
+    press(&mut h, "Tools");
+    press(&mut h, "T1 is in the toolpost");
+
+    press(&mut h, "Add a tool");
+    enter(&mut h, "Number", "5");
+    h.get_by_label("T5 is already in the table.");
+    enter(&mut h, "Number", "100000");
+    h.get_by_label("The number has to be from 1 to 99999.");
+    enter(&mut h, "Number", "17");
+    enter(&mut h, "New name", "Knurling tool 21 TPI");
+    shot(&mut h, "tools-add.png");
+    press(&mut h, "Add T17");
+    let t = tool(&mut h, 17);
+    assert_eq!(t.comment, "Knurling tool 21 TPI");
+    assert_eq!((t.x_offset, t.nose_radius), (0.0, 0.0));
+
+    // It is picked, with its values open.
+    enter(&mut h, "Name", "Knurling tool, 0.8 mm pitch");
+    enter(&mut h, "Nose radius", "0.5");
+    press(&mut h, "Save values");
+    let t = tool(&mut h, 17);
+    assert_eq!(t.comment, "Knurling tool, 0.8 mm pitch");
+    assert_eq!(t.nose_radius, 0.5);
+
+    // Removing asks first, and leaves the others as they are.
+    press(&mut h, "Remove T17 from the table");
+    h.get_by_label("Keep T17").scroll_to_me();
+    steps(&mut h, 4);
+    shot(&mut h, "tools-remove.png");
+    press(&mut h, "Keep T17");
+    assert_eq!(tool(&mut h, 17).nose_radius, 0.5);
+    press(&mut h, "Remove T17 from the table");
+    press(&mut h, "Remove T17");
+    let table = h.state_mut().machine.controller_mut().tool_table();
+    let numbers: Vec<u32> = table.unwrap_or_default().iter().map(|t| t.number).collect();
+    assert_eq!(numbers, (1..=16).collect::<Vec<_>>());
+
+    // The tool in the toolpost stays: the page falls back to it, without that button.
+    assert!(h.query_by_label("Remove T1 from the table").is_none());
+    let refused = h
+        .state_mut()
+        .machine
+        .controller_mut()
+        .command(&Command::RemoveTool(1));
+    assert!(refused.is_err());
+}
