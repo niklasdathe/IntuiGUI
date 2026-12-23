@@ -17,7 +17,7 @@ use std::process::Command as Proc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use common::{env_dirs, python_env, stage_sim, start_staged};
+use common::{compare, env_dirs, python_env, settled, stage_sim, start_staged};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig, parse};
 use intuigui_controller::Controller;
 use intuigui_protocol::{Command, CommandError, OperatingMode, ToolEntry, ToolValues};
@@ -93,7 +93,7 @@ fn tools_come_and_go_and_names_stay_whole() {
         .unwrap_or_else(|e| panic!("{e}"));
     let original = std::fs::read_to_string(&file).unwrap_or_default();
 
-    let _sim = start_staged(&lcnc, &work, &lcnc.join("bin"));
+    let sim = start_staged(&lcnc, &work, &lcnc.join("bin"));
     let mut c = LinuxCnc::connect(&LinuxCncConfig {
         linuxcnc_bin: Some(lcnc.join("bin")),
         ..LinuxCncConfig::default()
@@ -197,4 +197,24 @@ fn tools_come_and_go_and_names_stay_whole() {
         .filter(|n| n.contains("intuigui-"))
         .collect();
     assert!(left.is_empty(), "{left:?}");
+
+    // LinuxCNC ends without its own clean-up, with the offsets of T17 in use, and starts again
+    // without a tool: the position does not have the old offsets in it.
+    drop(c);
+    drop(sim);
+    let _sim = start_staged(&lcnc, &work, &lcnc.join("bin"));
+    let mut c = LinuxCnc::connect(&LinuxCncConfig {
+        linuxcnc_bin: Some(lcnc.join("bin")),
+        ..LinuxCncConfig::default()
+    })
+    .unwrap_or_else(|e| panic!("connect: {e}"));
+    let status = settled(&mut c);
+    let mut oracle = Proc::new("python3");
+    oracle
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/oracle/stat.py"))
+        .arg("XZ");
+    python_env(&mut oracle, &lcnc);
+    let out = oracle.output().unwrap_or_else(|e| panic!("oracle: {e}"));
+    let stat = serde_json::from_slice(&out.stdout).unwrap_or_default();
+    compare("after a crash", &status, &stat);
 }

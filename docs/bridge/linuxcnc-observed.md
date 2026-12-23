@@ -285,6 +285,10 @@ Observed on LinuxCNC 2.10 (`f6d2c4e`), ModuLathe v2, against `linuxcnc.stat`:
   `motion.tooloffset.x` and so on (`motion(9)`) equal `stat.tool_offset`, and the backend
   subtracts them.
 - In `G20`, `get pos_offset` answers in inches; the positions stay in millimetres.
+- **The pins `motion.tooloffset.*` can be old.** When LinuxCNC ends without its own clean-up (a
+  crash), its next start keeps the pins at the offsets from before, while `stat.tool_offset` is 0,
+  `G49` is active and moves go without an offset. The first `G43` or `G49` puts the pins right.
+  The backend therefore ignores them while `G49` is active (`tests/tool_names.rs`).
 - Straight after `M61`, `get tool` can still answer the tool before it, although the block was
   acknowledged. The backend waits for `IDLE` before it reads the tool or the modes for a block;
   otherwise a touch-off could go to the wrong tool (30 changes in a row, `tests/tool_table.rs`).

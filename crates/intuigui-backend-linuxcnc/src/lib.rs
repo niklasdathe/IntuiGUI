@@ -630,7 +630,13 @@ impl Controller for LinuxCnc {
         };
         // `get rel_act_pos` leaves the tool offset in, against its man page (observed, issue
         // #99), and `get tool_offset` gives only Z.
+        // With no offset in use (`G49`) the pins do not count: after a crash and a new start
+        // they still hold the offsets from before it (observed).
+        let no_offset = active_codes.iter().any(|c| c.eq_ignore_ascii_case("G49"));
         for (i, (axis, position)) in work_position.iter_mut().enumerate() {
+            if no_offset {
+                break;
+            }
             let offset = pin(STATUS_PINS.len() + i).ok_or_else(|| {
                 CommandError::Refused(format!("cannot read the tool offset of {axis:?}"))
             })?;
