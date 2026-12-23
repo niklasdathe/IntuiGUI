@@ -19,7 +19,7 @@ use intuigui_app::scan::{Cut, CutEnd};
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_mock::{MockConfig, MockLathe};
 use intuigui_controller::Controller;
-use intuigui_protocol::{Command, ProgramState};
+use intuigui_protocol::{Axis, Command, OperatingMode, ProgramState};
 
 /// The simulated scan.
 const SCAN: &str = "collar_shaft.json";
@@ -860,4 +860,94 @@ fn a_thread_and_a_fillet_are_cut() {
     h.get_by_label("M20x1.5-6g on Ø20.012, 12 long");
     press(&mut h, "Go on with these");
     assert_eq!(made(&h).as_deref(), Some(want.as_str()));
+}
+
+/// The active work offset's `Z`, as the controller has it.
+fn zero_z(h: &mut H) -> f64 {
+    let s = h.state_mut().machine.controller_mut().status();
+    let s = s.unwrap_or_else(|e| panic!("{e}"));
+    let z = s.work_offset.iter().find(|(a, _)| *a == Axis::Z);
+    z.map_or(f64::NAN, |(_, z)| *z)
+}
+
+// Reference: IntuiCAM's CLI, byte for byte (`tests/programs/scans/SOURCE.md`). Its zero is
+// the new front face, so the work offset has to go by what comes off, towards the chuck:
+// along -Z (ISO 841). The numbers are differences of the depths typed (issue #113).
+#[test]
+fn a_faced_part_moves_the_zero_once() {
+    let can_run = |h: &H| !h.get_by_label("Run program").accesskit_node().is_disabled();
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-6, "{a} is not {b}");
+    let face = |h: &mut H, depth: &str| {
+        press(h, "Face the front end");
+        clear(h, "Take off");
+        enter(h, "Take off", depth);
+        in_view(h, "the front face", &["Take off", "Face it", "Back"]);
+        press(h, "Face it");
+    };
+    let dir = folder();
+    let mut h = open(&dir, 720.0);
+    let c = h.state_mut().machine.controller_mut();
+    for cmd in [
+        Command::SetMode(OperatingMode::ManualDataInput),
+        Command::TouchOffWork {
+            axis: Axis::Z,
+            position: 20.0,
+        },
+    ] {
+        c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
+    }
+    let start = zero_z(&mut h);
+    hold(&mut h);
+    tap(&mut h, "Diameter Ø20.0");
+    enter(&mut h, "New diameter", "19.6");
+    press(&mut h, "Change it");
+    assert!(can_run(&h));
+    press(&mut h, "Face the front end");
+    shot(&mut h, "issues/113/depth.png");
+    press(&mut h, "Back");
+    face(&mut h, "0.5");
+    let want = std::fs::read_to_string(scans().join("faced_shaft.ngc.expected"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(made(&h).as_deref(), Some(want.as_str()));
+
+    // nothing runs until the zero is on the new face
+    assert!(!can_run(&h));
+    h.get_by_label("Put the zero on the front face.");
+    in_view(
+        &h,
+        "zero",
+        &[
+            "Move the zero 0.5 mm",
+            "It is there already",
+            "Face the front end",
+        ],
+    );
+    shot(&mut h, "issues/113/zero.png");
+    press(&mut h, "Move the zero 0.5 mm");
+    near(zero_z(&mut h), start - 0.5);
+    assert!(can_run(&h));
+    shot(&mut h, "issues/113/ready.png");
+    drop(h);
+
+    // the move is remembered: another depth moves it by the difference only
+    let mut h = open(&dir, 720.0);
+    h.get_by_label("0.5 off the front face");
+    press(&mut h, "Go on with these");
+    // another machine zero than the one that was set: it is asked for again
+    assert!(!can_run(&h));
+    press(&mut h, "It is there already");
+    assert!(can_run(&h));
+    let start = zero_z(&mut h);
+    face(&mut h, "0.8");
+    press(&mut h, "Move the zero 0.3 mm");
+    near(zero_z(&mut h), start - 0.3);
+    assert!(can_run(&h));
+
+    // without the facing, the zero has to go all the way back
+    press(&mut h, "Undo 0.8 off the front face");
+    assert!(!can_run(&h));
+    shot(&mut h, "issues/113/back.png");
+    press(&mut h, "Move the zero 0.8 mm");
+    near(zero_z(&mut h), start + 0.5);
+    assert!(can_run(&h));
 }

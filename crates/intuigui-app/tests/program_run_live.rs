@@ -127,6 +127,53 @@ fn a_changed_scan_covers_what_the_runner_covers() {
     });
 }
 
+// Reference: the sim's own runner, with its work zero on the new front face. On the page the
+// zero is on the scanned face first, and the page moves it (issue #113).
+#[test]
+fn a_faced_part_runs_from_its_new_front_face() {
+    let scans = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/scans");
+    let scanned_z = intuicam_nc::MachineKinematics::MODULATHE_V2_SIM.jaw_face_z_mm + 50.0;
+    let expected = scans.join("faced_shaft.ngc.expected");
+    let dir = std::env::temp_dir().join(format!("intuigui-run-faced-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| {
+            std::fs::copy(
+                scans.join("collar_shaft.json"),
+                dir.join("collar_shaft.json"),
+            )
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+    differential(&dir, &expected, scanned_z - 0.5, |h| {
+        let zero = Command::ManualDataInput(format!("G10 L2 P1 X0 Z{scanned_z:.6}"));
+        let c = h.state_mut().machine.controller_mut();
+        c.command(&zero).unwrap_or_else(|e| panic!("{e}"));
+        sleep(Duration::from_millis(300));
+        press(h, "collar_shaft.json");
+        enter(h, "Front face to jaws", "50");
+        enter(h, "In the jaws", "25");
+        press(h, "Solid");
+        press(h, "Material");
+        tap(h, "Carbon steel C45");
+        press(h, "Held like this");
+        tap(h, "Diameter Ø20.0");
+        enter(h, "New diameter", "19.6");
+        press(h, "Change it");
+        press(h, "Face the front end");
+        enter(h, "Take off", "0.5");
+        press(h, "Face it");
+        press(h, "Move the zero 0.5 mm");
+        let t0 = Instant::now();
+        while h
+            .query_by_label("Put the zero on the front face.")
+            .is_some()
+        {
+            assert!(t0.elapsed() < Duration::from_secs(5), "the zero stays");
+            sleep(Duration::from_millis(50));
+            h.step();
+        }
+    });
+}
+
 /// LinuxCNC on the sim, switched on and homed, and the page listing `folder`.
 fn switched_on(lcnc: &Path, sim: &Path, folder: &Path) -> (common::Sim, H) {
     let running = start_sim(lcnc, sim, &std::env::temp_dir().join("intuigui-run"));
