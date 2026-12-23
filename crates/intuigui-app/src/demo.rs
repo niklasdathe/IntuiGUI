@@ -8,8 +8,7 @@ use crate::IntuiGui;
 use intuigui_backend_mock::{MockConfig, MockLathe};
 
 /// Shown above every page of the demo.
-pub const NOTICE: &str = "Demo: a stand-in lathe (IntuiGUI's mock controller), \
-     not connected to any machine.";
+pub const NOTICE: &str = "Demo: a stand-in lathe, no real machine.";
 
 /// The demo's program folder, as the program page shows it.
 const DEMO_DIR: &str = "/demo";
@@ -19,6 +18,13 @@ pub const PROGRAMS: [(&str, &str); 2] = [
     ("shaft.ngc", include_str!("../demo/shaft.ngc")),
     ("pin.ngc", include_str!("../demo/pin.ngc")),
 ];
+
+/// A part to change: IntuiSCAN's simulated scan of a shaft (its file says so, and the page
+/// shows it), see `tests/programs/scans/SOURCE.md`.
+pub const SCAN: (&str, &str) = (
+    "scanned_shaft.json",
+    include_str!("../tests/programs/scans/collar_shaft.json"),
+);
 
 /// The demo app: the mock lathe holding the demo programs, the same programs on the
 /// program page, and the demo notice.
@@ -30,9 +36,14 @@ pub fn demo_app() -> IntuiGui {
         lathe.add_program(path.display().to_string(), text);
         programs.push((path, text.to_string()));
     }
+    programs.push((PathBuf::from(DEMO_DIR).join(SCAN.0), SCAN.1.to_string()));
+    let held = lathe.programs();
     let mut gui = IntuiGui::new(Box::new(lathe));
-    gui.machine
-        .set_programs_in_memory(PathBuf::from(DEMO_DIR), programs);
+    gui.machine.set_programs_in_memory(
+        PathBuf::from(DEMO_DIR),
+        programs,
+        Box::new(move |path, text| held.add(path, text)),
+    );
     gui.machine.notice = Some(NOTICE.into());
     gui
 }

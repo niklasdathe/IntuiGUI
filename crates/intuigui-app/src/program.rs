@@ -52,6 +52,10 @@ pub fn open_project(text: &str) -> Result<(intuicam_project::Job, String), Strin
     Ok((job, program))
 }
 
+/// Gives the controller a program made here, as `(path, text)`, where the two share no
+/// file system (the browser demo).
+pub type HandOver = Box<dyn FnMut(&str, &str)>;
+
 /// Width of the line-number column, px.
 const LINE_NUMBER_WIDTH: f32 = 40.0;
 
@@ -72,6 +76,9 @@ pub struct ProgramPage {
     error: Option<String>,
     /// Programs held in memory, read before the file system (the browser demo).
     memory: Vec<(PathBuf, String)>,
+    /// Set where there is no file system: files are written to `memory`, and programs
+    /// made here go to the controller this way.
+    hand_over: Option<HandOver>,
     /// The picked program's toolpath and the live trace (roadmap 2.3).
     backplot: Option<crate::backplot::Backplot>,
     /// The controller's tool table as last read (issue #59); `None` before the first
@@ -167,6 +174,7 @@ impl ProgramPage {
             parked: Vec::new(),
             error: None,
             memory: Vec::new(),
+            hand_over: None,
             backplot: None,
             tool_table: None,
         }
@@ -174,8 +182,13 @@ impl ProgramPage {
 
     /// A page listing programs held in memory as if they were the folder `dir`, for
     /// the browser, which has no file system. The controller must hold the same
-    /// programs under the same paths (the mock's `add_program`).
-    pub fn in_memory(dir: PathBuf, programs: Vec<(PathBuf, String)>) -> ProgramPage {
+    /// programs under the same paths (the mock's `add_program`), and takes the programs
+    /// made here through `hand_over`.
+    pub fn in_memory(
+        dir: PathBuf,
+        programs: Vec<(PathBuf, String)>,
+        hand_over: HandOver,
+    ) -> ProgramPage {
         let mut files: Vec<PathBuf> = programs
             .iter()
             .map(|(p, _)| p.clone())
@@ -193,9 +206,38 @@ impl ProgramPage {
             parked: Vec::new(),
             error: None,
             memory: programs,
+            hand_over: Some(hand_over),
             backplot: None,
             tool_table: None,
         }
+    }
+
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        match self.memory.iter().find(|(p, _)| p == path) {
+            Some((_, t)) => Ok(t.clone().into_bytes()),
+            None => std::fs::read(path),
+        }
+    }
+
+    fn read_text(&self, path: &Path) -> Result<String, String> {
+        let bytes = self.read(path).map_err(|e| e.to_string())?;
+        String::from_utf8(bytes).map_err(|e| e.to_string())
+    }
+
+    /// Writes a file. On a disk the old one stays whole until the new one is.
+    fn write(&mut self, path: &Path, text: &str) -> std::io::Result<()> {
+        if self.hand_over.is_some() {
+            self.memory.retain(|(p, _)| p != path);
+            self.memory.push((path.to_path_buf(), text.to_string()));
+            return Ok(());
+        }
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let mut part = path.as_os_str().to_owned();
+        part.push(".part");
+        std::fs::write(&part, text)?;
+        std::fs::rename(&part, path)
     }
 
     /// Reads `path` (a program, or an IntuiCAM project posted here) and IntuiCAM's
@@ -213,11 +255,11 @@ impl ProgramPage {
         if is_project {
             return self.select_project(path);
         }
-        if scan::is_scan(path) {
+        let held = self.memory.iter().find(|(p, _)| p == path);
+        if held.map_or_else(|| scan::is_scan(path), |(p, t)| scan::is_scan_text(p, t)) {
             return self.select_scan(path);
         }
-        let held = self.memory.iter().find(|(p, _)| p == path);
-        match held.map_or_else(|| std::fs::read(path), |(_, t)| Ok(t.clone().into_bytes())) {
+        match self.read(path) {
             Ok(bytes) => {
                 let text = String::from_utf8_lossy(&bytes);
                 self.backplot = Some(crate::backplot::Backplot::read(&text));
@@ -275,17 +317,18 @@ impl ProgramPage {
     fn select_scan(&mut self, path: &Path) -> bool {
         self.no_program();
         let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("scan");
-        let read = std::fs::read_to_string(path)
-            .map_err(|e| e.to_string())
-            .and_then(|t| match self.parked.iter().position(|s| s.is_of(&t)) {
-                Some(i) => Ok(self.parked.remove(i)),
-                None => OpenScan::read(stem, &t).map(|mut s| {
-                    if let Ok(saved) = std::fs::read_to_string(scan::saved_path(path)) {
-                        s.offer(&saved);
-                    }
-                    s
-                }),
-            });
+        let saved = self.read_text(&scan::saved_path(path));
+        let read =
+            self.read_text(path)
+                .and_then(|t| match self.parked.iter().position(|s| s.is_of(&t)) {
+                    Some(i) => Ok(self.parked.remove(i)),
+                    None => OpenScan::read(stem, &t).map(|mut s| {
+                        if let Ok(saved) = &saved {
+                            s.offer(saved);
+                        }
+                        s
+                    }),
+                });
         match read {
             Ok(mut s) => {
                 self.error = None;
@@ -308,16 +351,22 @@ impl ProgramPage {
     }
 
     /// Takes the program made from a changed scan (`None`: every change was taken back).
-    /// The controller runs files, so it is written to the temporary folder.
+    /// The controller runs files, so it is written to the temporary folder, or handed over
+    /// where there are no files.
     fn take_made(&mut self, made: Option<Made>) {
         self.no_program();
         let Some(m) = made else { return };
-        let dir = std::env::temp_dir().join("intuigui-scans");
+        let dir = match (&self.hand_over, &self.dir) {
+            (Some(_), Some(d)) => d.clone(),
+            _ => std::env::temp_dir().join("intuigui-scans"),
+        };
         let path = dir.join(&m.file);
-        if let Err(e) = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, &m.text))
-        {
+        if let Err(e) = self.write(&path, &m.text) {
             self.error = Some(format!("{}: {e}", path.display()));
             return;
+        }
+        if let Some(give) = &mut self.hand_over {
+            give(&path.display().to_string(), &m.text);
         }
         self.error = None;
         self.check = check_made(&m.file, m.text.as_bytes(), &m.manifest);
@@ -328,14 +377,13 @@ impl ProgramPage {
         }
     }
 
-    /// Saves the changes beside the scan. The old file stays whole until the new one is.
+    /// Saves the changes beside the scan.
     fn save_changes(&mut self) {
         let (Some(path), Some(text)) = (&self.picked, self.scan().and_then(OpenScan::saved)) else {
             return;
         };
         let to = scan::saved_path(path);
-        let part = to.with_extension("json.part");
-        if let Err(e) = std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, &to)) {
+        if let Err(e) = self.write(&to, &text) {
             self.error = Some(format!("The changes are not saved: {}: {e}", to.display()));
         }
     }
@@ -359,7 +407,7 @@ impl ProgramPage {
         if let (Some((_, manifest)), Some((made, _))) = (&self.scan, &self.selected) {
             // the changes stay; only the program made from them is read again
             let name = made.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            match std::fs::read(made) {
+            match self.read(made) {
                 Ok(bytes) => self.check = check_made(name, &bytes, manifest),
                 Err(e) => {
                     self.error = Some(format!("{}: {e}", made.display()));
@@ -484,6 +532,12 @@ impl ProgramPage {
     /// The picked program's toolpath and trace.
     pub fn backplot(&self) -> Option<&crate::backplot::Backplot> {
         self.backplot.as_ref()
+    }
+
+    /// The lines of the program the controller has open, if it is the one shown here.
+    pub fn running(&self, status: &MachineStatus) -> Option<&[String]> {
+        let (path, lines) = self.selected.as_ref()?;
+        (status.program == Some(path.display().to_string())).then_some(lines)
     }
 
     /// Feed a status read to the toolpath's trace, while the picked program is the one

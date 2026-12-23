@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use common::{env_dirs, start_sim};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use intuigui_app::log::Kind;
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
@@ -206,6 +206,7 @@ fn differential(folder: &Path, ngc: &Path, g54_z: f64, pick: impl FnOnce(&mut H)
     let (mut x0, mut x1, mut z0, mut z1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
     let t0 = Instant::now();
     let mut started = false;
+    let mut asked: Vec<String> = Vec::new();
     loop {
         let s = status(&mut h);
         let (x, z) = (axis(&s, Axis::X), axis(&s, Axis::Z));
@@ -222,6 +223,16 @@ fn differential(folder: &Path, ngc: &Path, g54_z: f64, pick: impl FnOnce(&mut H)
             h.step();
             h.step();
             if h.query_by_label("Continue").is_some() {
+                // the state bar, not the program's own line, which starts with a bracket
+                let text = |n: &egui_kittest::Node| {
+                    let n = n.accesskit_node();
+                    n.label().or(n.value()).map(|t| t.to_string())
+                };
+                asked.extend(
+                    h.query_all_by_label_contains("LOAD T")
+                        .filter_map(|n| text(&n))
+                        .filter(|t| t.starts_with("LOAD T")),
+                );
                 press(&mut h, "Continue");
             }
         }
@@ -231,6 +242,17 @@ fn differential(folder: &Path, ngc: &Path, g54_z: f64, pick: impl FnOnce(&mut H)
         );
         sleep(Duration::from_millis(10));
     }
+    // Reference: the comments before the program's own stops, in order (issue #110)
+    let text = std::fs::read_to_string(ngc).unwrap_or_else(|e| panic!("{e}"));
+    let loads: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("(LOAD ")?.split_whitespace().next())
+        .collect();
+    let named: Vec<&str> = asked
+        .iter()
+        .filter_map(|a| a.split_whitespace().nth(1))
+        .collect();
+    assert_eq!(named, loads, "the page asked for {asked:?}");
     h.step();
     h.step();
     let errors: Vec<_> = h

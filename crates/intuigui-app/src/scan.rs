@@ -75,11 +75,7 @@ const DRAWING: f32 = 130.0;
 /// Whether the `.json` file at `path` is a scan (its first bytes name IntuiSCAN's format).
 pub fn is_scan(path: &Path) -> bool {
     use std::io::Read as _;
-    let json = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("json"));
-    if !json {
+    if !is_json(path) {
         return false;
     }
     let mut head = Vec::new();
@@ -87,6 +83,18 @@ pub fn is_scan(path: &Path) -> bool {
         .and_then(|f| f.take(512).read_to_end(&mut head))
         .is_ok()
         && String::from_utf8_lossy(&head).contains(FORMAT)
+}
+
+/// As [`is_scan`], for a file held in memory as `text`.
+pub fn is_scan_text(path: &Path, text: &str) -> bool {
+    let head = &text.as_bytes()[..text.len().min(512)];
+    is_json(path) && String::from_utf8_lossy(head).contains(FORMAT)
+}
+
+fn is_json(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("json"))
 }
 
 /// A program made from the changes, with the manifest its release gate reads.

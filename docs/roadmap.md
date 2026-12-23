@@ -452,6 +452,7 @@ built.
   1280 × 720 panel.
 - Holding, material and changes are saved beside the scan (`part.changes.json`). After a
   restart they are offered, never applied unasked, and only while the scan file is the same.
+- The [browser demo](https://niklasdathe.github.io/IntuiGUI/) has a simulated scan to try it on.
 - Left in 8.3: lengths, new chamfers, radii and threads. Left in 8.4: work zero is set by hand
   on the front face, as for any program. 8.1, 8.5 and 8.6 are not started.
 
