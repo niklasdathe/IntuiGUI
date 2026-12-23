@@ -263,6 +263,9 @@ impl MachinePage {
 
     /// Where the program page lists programs from.
     pub fn set_program_dir(&mut self, dir: std::path::PathBuf) {
+        // absolute, so that the controller finds the programs written there
+        let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
+        self.tools.set_dir(dir.clone());
         self.program = crate::program::ProgramPage::new(Some(dir));
     }
 
