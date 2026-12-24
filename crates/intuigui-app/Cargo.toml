@@ -19,6 +19,7 @@ path = "src/main.rs"
 intuigui-controller.workspace = true
 intuigui-protocol.workspace = true
 intuigui-backend-mock.workspace = true
+intuigui-viewer.workspace = true
 egui.workspace = true
 intuicam-theme.workspace = true
 intuicam-view.workspace = true
@@ -38,6 +39,9 @@ serde_json.workspace = true
 # LinuxCNC runs beside the app (linuxcncrsh, halcmd): not in the browser.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 intuigui-backend-linuxcnc.workspace = true
+# Serves the viewer for phones and browsers.
+intuigui-bridge.workspace = true
+qrcodegen.workspace = true
 # STEP and STL parts; left out of the browser demo, whose download it would multiply.
 intuicam-io.workspace = true
 
@@ -50,6 +54,8 @@ wasm-bindgen.workspace = true
 [dev-dependencies]
 egui_kittest.workspace = true
 image.workspace = true
+rqrr.workspace = true
+intuigui-bridge.workspace = true
 intuicam-project.workspace = true
 
 # The Debian package: packaging/build-deb.sh. Paths are relative to this file.
@@ -73,6 +79,7 @@ suggests = "linuxcnc-uspace"
 maintainer-scripts = "../../packaging/deb"
 assets = [
     ["target/release/intuigui", "usr/bin/", "755"],
+    ["../intuigui-viewer/dist/*", "usr/share/intuigui/viewer/", "644"],
     ["../../packaging/firewall/intuigui.nft", "usr/share/intuigui/", "644"],
     ["../../packaging/deb/nftables-intuigui.conf", "usr/lib/systemd/system/nftables.service.d/intuigui.conf", "644"],
     ["../../packaging/deb/intuigui-demo.desktop", "usr/share/applications/", "644"],

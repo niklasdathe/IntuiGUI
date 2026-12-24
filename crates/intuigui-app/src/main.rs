@@ -8,6 +8,9 @@
 //! IntuiGUI when it starts. `--version` prints the version.
 //! `--programs DIR` lists the programs, IntuiCAM projects, parts (STEP, STL) and scans of
 //! `DIR` on the program page (default: the current folder).
+//! `--viewer` lets phones and browsers in the network watch from the start (it can also be
+//! switched on at the foot of the screen); `--viewer-port PORT` (default 8080) and
+//! `--viewer-files DIR` (the built page of `crates/intuigui-viewer`) change where.
 //!
 //! In a browser (`trunk serve` in `crates/intuigui-app`) it runs the demo on the mock
 //! controller instead, see `web.rs`.
@@ -172,6 +175,12 @@ fn window() -> Result<(), String> {
             };
             let mut gui = IntuiGui::with_theme_file(controller, &cc.egui_ctx);
             gui.machine.set_program_dir(program_dir());
+            let port = option("--viewer-port").and_then(|p| p.parse().ok());
+            gui.phone
+                .set_up(port, option("--viewer-files").as_deref().map(AsRef::as_ref));
+            if std::env::args().any(|a| a == "--viewer") {
+                gui.phone.switch_on();
+            }
             Ok(Box::new(App(gui)))
         }),
     )

@@ -15,17 +15,9 @@ use intuigui_protocol::{
 use crate::design::{self, Role, space, text};
 use crate::log::Kind;
 use crate::pad::{self, Keys, Side};
-
-/// How the machine is, in the operator's words.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Headline {
-    /// IEC 60073 meaning.
-    pub role: Role,
-    /// One or two words.
-    pub title: &'static str,
-    /// One sentence on what it means.
-    pub detail: &'static str,
-}
+use intuigui_viewer::state::all_homed;
+pub(crate) use intuigui_viewer::state::spindle_load;
+pub use intuigui_viewer::state::{Headline, headline};
 
 /// An action the operator can take now.
 #[derive(Debug, Clone, PartialEq)]
@@ -34,56 +26,6 @@ pub struct Action {
     pub label: &'static str,
     /// Commands sent, in order.
     pub commands: Vec<Command>,
-}
-
-fn all_homed(s: &MachineStatus) -> bool {
-    !s.homed.is_empty() && s.homed.iter().all(|(_, h)| *h)
-}
-
-/// The headline for a status.
-pub fn headline(s: &MachineStatus) -> Headline {
-    match (s.state, s.program_state) {
-        (MachineState::EmergencyStop, _) => Headline {
-            role: Role::Emergency,
-            title: "Emergency stop",
-            detail: "Release the emergency stop button, then reset.",
-        },
-        (MachineState::Off, _) => Headline {
-            role: Role::Neutral,
-            title: "Switched off",
-            detail: "The drives are off. Switch on to move the machine.",
-        },
-        (MachineState::On, ProgramState::Running) => Headline {
-            role: Role::Normal,
-            title: if s.mode == OperatingMode::Automatic {
-                "Running program"
-            } else {
-                "Moving"
-            },
-            detail: "The machine is working.",
-        },
-        // Single block: held, but running the one line it was given (issue #39).
-        (MachineState::On, ProgramState::Paused) if s.velocity.unwrap_or(0.0) > 0.0 => Headline {
-            role: Role::Normal,
-            title: "Running one line",
-            detail: "Holds again at the end of the line.",
-        },
-        (MachineState::On, ProgramState::Paused) => Headline {
-            role: Role::Abnormal,
-            title: "Paused",
-            detail: "Motion is held. Continue, or stop the program.",
-        },
-        (MachineState::On, ProgramState::Idle) if !all_homed(s) => Headline {
-            role: Role::Abnormal,
-            title: "Not homed",
-            detail: "The machine does not know where it is yet. Home all axes.",
-        },
-        (MachineState::On, ProgramState::Idle) => Headline {
-            role: Role::Normal,
-            title: "Ready",
-            detail: "Switched on and homed.",
-        },
-    }
 }
 
 /// The one obvious next step, if there is one.
@@ -288,6 +230,11 @@ impl MachinePage {
     /// The last status read.
     pub fn status(&self) -> Option<&MachineStatus> {
         self.status.as_ref().ok()
+    }
+
+    /// The machine's name, if its controller gives one.
+    pub fn machine_name(&self) -> Option<&str> {
+        self.controller.capabilities().machine.as_deref()
     }
 
     /// The controller, for tests that advance a mock's clock.
@@ -811,41 +758,6 @@ impl MachinePage {
             }
         });
     }
-}
-
-/// The load on the spindle motor, percent of what it holds for ever: words, and a bar that
-/// ends at twice that, with a mark at 100 %. Above the mark it is an abnormal state (IEC
-/// 60073 yellow, clause **unverified**): the drive holds it for a short time only.
-pub(crate) fn spindle_load(ui: &mut Ui, percent: f64) {
-    let over = percent > 100.0;
-    let p = design::palette(ui.ctx());
-    let words = if over {
-        format!("Spindle load {percent:.0} %: too much for long")
-    } else {
-        format!("Spindle load {percent:.0} %")
-    };
-    let text = RichText::new(words.as_str()).font(text::small());
-    ui.label(if over { text } else { text.color(p.ink_muted) });
-    let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), space::M),
-        egui::Sense::hover(),
-    );
-    let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 3.0, Role::Neutral.swatch(ui.ctx()).fill);
-    #[allow(clippy::cast_possible_truncation)]
-    let share = (percent / 200.0).clamp(0.0, 1.0) as f32;
-    let filled = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width() * share, space::M));
-    let role = if over {
-        Role::Abnormal
-    } else {
-        Role::Mandatory
-    };
-    painter.rect_filled(filled, 3.0, role.swatch(ui.ctx()).fill);
-    painter.vline(
-        rect.center().x,
-        rect.y_range(),
-        egui::Stroke::new(2.0, p.ink),
-    );
 }
 
 /// Feed and spindle override sliders (percent).
