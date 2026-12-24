@@ -12,8 +12,8 @@
       "work_offset": null,
       "program": {
         "file": "collar_unsafe.ngc",
-        "sha256": "8e7ffc155dbea8e5937ed7d36dd2ec9cd3b3df5c0b8bc93728a308498518b5a6",
-        "bytes": 3547,
+        "sha256": "6449cb617d1a888abfbcb8c1c4ad11b49f337293c8cae945f5814b95758dd292",
+        "bytes": 4029,
         "dialect": "linuxcnc"
       },
       "blank": "Ø32.0 mm bar, part 60.0 mm long",
@@ -37,7 +37,7 @@
           "orientation": 2
         }
       ],
-      "cycle_time_s": 92.23160382669893,
+      "cycle_time_s": 100.9005059363248,
       "released_unverified": true,
       "findings": [
         {
@@ -53,7 +53,7 @@
         {
           "source": "plan",
           "severity": "incomplete",
-          "message": "PARTIAL PARTING: tool qa-1212 reaches 10.8 mm, the bar needs 16.0 mm; a web of Ø10.4 mm remains at z −60.00 (3.5 mm cut width). Cut it off by hand (saw) after the program."
+          "message": "PARTIAL PARTING: tool qa-1212 reaches 13.9 mm, the bar needs 16.0 mm; a web of Ø4.2 mm remains at z −60.00 (3.5 mm cut width). Cut it off by hand (saw) after the program."
         },
         {
           "source": "plan",

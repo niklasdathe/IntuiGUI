@@ -4,7 +4,7 @@
 (`assets/models/` there, whose `SOURCE.md` says how they were made; same owner). The second
 one gives its Ø20 the tolerance class k5 in the file (AP242 PMI).
 
-Everything else was written by IntuiCAM's command line at the pinned commit `8a56b4e`. The
+Everything else was written by IntuiCAM's command line at the pinned commit `a1488f2`. The
 page must write the same files for the same choices.
 
 ```sh

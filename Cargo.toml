@@ -26,17 +26,17 @@ wasm-bindgen-futures = "0.4"
 web-sys = "0.3"
 egui = { version = "0.38", default-features = false }
 # The Intui theme shared with IntuiCAM (IntuiCAM docs/theme.md), pinned like IntuiCAM pins solidcore.
-intuicam-theme = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
-intuicam-view = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
-intuicam-project = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
+intuicam-theme = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
+intuicam-view = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
+intuicam-project = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
 # The job hand-off from IntuiCAM (IntuiCAM docs/job-handoff.md): the manifest and its gate.
-intuicam-job = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
+intuicam-job = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
 # Reads the STEP and STL parts of the program page (roadmap phase 5), through solidcore.
-intuicam-io = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
-intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
-intuicam-cam = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
-intuicam-geom = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
-intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "8a56b4ed4c13a153c2666a57804c44ba41e0d055" }
+intuicam-io = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
+intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
+intuicam-cam = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
+intuicam-geom = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
+intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland", "accesskit"] }
 egui_kittest = { version = "0.38", features = ["wgpu"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
