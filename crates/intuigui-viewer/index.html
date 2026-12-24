@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Lathe</title>
+  <link data-trunk rel="rust" data-bin="intuigui-viewer" data-cargo-profile="wasm-release" data-wasm-opt="z">
+  <link data-trunk rel="copy-file" href="web/viewer.webmanifest">
+  <link data-trunk rel="copy-file" href="web/icon-192.png">
+  <link data-trunk rel="copy-file" href="web/icon-512.png">
+  <link rel="manifest" href="viewer.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    :root { --page: #f8f8f8; --text: #505050; }
+    @media (prefers-color-scheme: dark) { :root { --page: #1b1b1b; --text: #c8c8c8; } }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--page); color: var(--text); font: 16px/1.45 system-ui, -apple-system, sans-serif; }
+    /* clear of a phone's notch and home bar */
+    body { box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    canvas { width: 100%; height: 100%; display: block; }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; padding: 1.5rem; text-align: center; background: var(--page); }
+  </style>
+</head>
+<body>
+  <canvas id="viewer"></canvas>
+  <div id="loading">Loading the lathe's page…<noscript>It needs JavaScript and WebAssembly.</noscript></div>
+</body>
+</html>

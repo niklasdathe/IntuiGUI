@@ -2,14 +2,14 @@
 
 #![forbid(unsafe_code)]
 
-pub mod backplot;
 pub mod closing;
 pub mod demo;
-pub mod design;
 pub mod log;
 pub mod machine;
 pub mod pad;
 pub mod part;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod phone;
 pub mod program;
 pub mod scan;
 mod set_tools;
@@ -18,6 +18,8 @@ pub mod tools;
 mod twin;
 
 use intuigui_controller::Controller;
+/// Drawn alike on the lathe's screen and on the viewer's page.
+pub use intuigui_viewer::{backplot, design};
 
 /// The user's theme file (IntuiCAM's `docs/theme.md`).
 #[cfg(not(target_arch = "wasm32"))]
@@ -46,6 +48,9 @@ pub struct IntuiGui {
     /// The user's theme file, shared with IntuiCAM, when the app reads one.
     theme: Option<ThemeFile>,
     closing: closing::Closing,
+    /// Lets phones and browsers in the network watch.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub phone: phone::Phone,
 }
 
 /// What the operator sees instead of the pages when there is no controller to work with:
@@ -72,6 +77,8 @@ impl IntuiGui {
             machine: machine::MachinePage::new(controller),
             theme: None,
             closing: closing::Closing::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            phone: phone::Phone::default(),
         }
     }
 
@@ -89,6 +96,8 @@ impl IntuiGui {
             machine: machine::MachinePage::new(controller),
             theme: Some(watcher),
             closing: closing::Closing::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            phone: phone::Phone::default(),
         }
     }
 
@@ -107,6 +116,11 @@ impl IntuiGui {
                     .frame(egui::Frame::new())
                     .show(ui, |ui| self.screen_choice(ui));
                 self.machine.ui(ui);
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    self.phone.publish(&self.machine);
+                    self.phone.panel(ui.ctx());
+                }
                 self.closing.ui(ui, &mut self.machine);
             });
     }
@@ -130,6 +144,11 @@ impl IntuiGui {
                     .font(design::text::small())
                     .color(design::palette(ui.ctx()).ink_muted),
             );
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                ui.add_space(design::space::M);
+                self.phone.button(ui);
+            }
             if let Some(e) = self.theme.as_ref().and_then(|w| w.error.as_ref()) {
                 ui.label(
                     egui::RichText::new(format!("Theme file: {e}"))

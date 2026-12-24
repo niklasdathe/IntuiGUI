@@ -1,4 +1,4 @@
 target/
 __pycache__/
-crates/intuigui-app/dist/
+crates/*/dist/
 dist/

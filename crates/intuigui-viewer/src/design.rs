@@ -181,7 +181,7 @@ pub fn marked<R>(
 
 /// Installs the built-in Intui theme with the touch density and our fonts only (egui's
 /// bundled fonts are not used, roadmap decision D4). For tests and screenshots: the app
-/// itself reads the user's theme file ([`crate::IntuiGui::with_theme_file`]).
+/// itself reads the user's theme file (`IntuiGui::with_theme_file`).
 pub fn install(ctx: &egui::Context) {
     intuicam_theme::install(
         ctx,
