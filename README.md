@@ -39,6 +39,14 @@ drawn is checked against LinuxCNC's own interpreter (`rs274`) to within 1 µm. T
 recorded trace is checked against the sim's `trace_check.py` and stays within 2 µm of
 LinuxCNC's path.*
 
+![IntuiGUI program page with a STEP part held in the chuck](docs/images/part-hold.png)
+
+*A STEP file on the program page, without a computer beside the machine: choose the
+material, let IntuiCAM plan and check the part, hold the bar as drawn, set the zero, and
+run it. Each operation can be changed or left out
+([operations](docs/images/part-operations.png)). The program is byte for byte the one
+IntuiCAM's command line writes.*
+
 ![IntuiGUI program page with an IntuiCAM project](docs/images/project-page.png)
 
 *An IntuiCAM project opened on the program page: the part, the bar and the chuck in

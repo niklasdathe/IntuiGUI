@@ -1,0 +1,72 @@
+{
+  "format": "intuicam-job",
+  "version": 1,
+  "generator": "IntuiCAM 0.1.0",
+  "part": "collar_shaft",
+  "machine": "Intui lathe (1.5 kW servo spindle)",
+  "material": "Carbon steel C45 (1.0503), normalized",
+  "findings": [],
+  "setups": [
+    {
+      "number": 1,
+      "work_offset": null,
+      "program": {
+        "file": "collar_shaft.ngc",
+        "sha256": "7b4a4e905e386d70282eb38dc1b62c24a5e5856b760f258ff465e2ffe8ebb783",
+        "bytes": 5427,
+        "dialect": "linuxcnc"
+      },
+      "blank": "Ø32.0 mm bar, part 60.0 mm long",
+      "tools": [
+        {
+          "number": 1,
+          "name": "SDJCR1212F07 all outside turning",
+          "nose_radius_mm": 0.4,
+          "orientation": 2
+        },
+        {
+          "number": 6,
+          "name": "Drill 10.2 mm DIN 1897, ER20 chuck",
+          "nose_radius_mm": 0.0,
+          "orientation": 0
+        },
+        {
+          "number": 7,
+          "name": "A08H-SCLCR06 boring bar 8 mm",
+          "nose_radius_mm": 0.4,
+          "orientation": 3
+        },
+        {
+          "number": 3,
+          "name": "MGEHR1212-2 grooving and parting",
+          "nose_radius_mm": 0.1,
+          "orientation": 2
+        }
+      ],
+      "cycle_time_s": 154.02735537468607,
+      "released_unverified": false,
+      "findings": [
+        {
+          "source": "plan",
+          "severity": "incomplete",
+          "message": "PARTIAL PARTING: tool is-part reaches 15.0 mm, the bar needs 16.0 mm; a web of Ø2.0 mm remains at z −60.00 (2.0 mm cut width). Cut it off by hand (saw) after the program."
+        },
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "workholding: VDI 3106 asks for 38352 N of clamping force with its safety factors, the chuck gives 14000 N (568 N cut on Ø17.1, 69.0 mm in front of the jaws)"
+        },
+        {
+          "source": "plan",
+          "severity": "info",
+          "message": "edges: 4 sharp edge(s) broken 0.2 × 45° (ISO 13715 −0.1 / −0.3)"
+        },
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "1 sharp edge(s) of the back face are left as parted off: break them in a second setup or by hand (ISO 13715 −0.1 / −0.3)"
+        }
+      ]
+    }
+  ]
+}

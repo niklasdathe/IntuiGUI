@@ -680,7 +680,7 @@ fn steps(ui: &mut Ui, now: &Step) {
 
 /// Whether a tool table's comment names the library tool `name`. LinuxCNC keeps about 40
 /// characters of a comment (observed), so a shortened one counts too.
-fn same_name(comment: &str, name: &str) -> bool {
+pub(crate) fn same_name(comment: &str, name: &str) -> bool {
     let c = comment.trim();
     // a comment in a program or table has no Ø and no brackets of its own (ISO 6983)
     let name = name.replace('Ø', "D").replace('(', "<").replace(')', ">");

@@ -67,6 +67,10 @@ Windows or macOS).
 | byteorder v1.5.1 | Unlicense OR MIT | https://github.com/BurntSushi/byteorder | built in |
 | byteorder-lite v0.1.0 | Unlicense OR MIT | https://github.com/image-rs/byteorder-lite | built in |
 | bytes v1.12.2 | MIT | https://github.com/tokio-rs/bytes | built in |
+| cad-geom v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
+| cad-mesh v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
+| cad-refusals v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
+| cad-values v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
 | calloop v0.13.0 | MIT | https://github.com/Smithay/calloop | built in |
 | calloop-wayland-source v0.3.0 | MIT | https://github.com/smithay/calloop-wayland-source | built in |
 | cc v1.14.0 | MIT OR Apache-2.0 | https://github.com/rust-lang/cc-rs | build time |
@@ -82,6 +86,8 @@ Windows or macOS).
 | core-graphics-types v0.1.3 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs | built in |
 | cpufeatures v0.2.17 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils | built in |
 | crc32fast v1.5.6 | MIT OR Apache-2.0 | https://github.com/srijs/rust-crc32fast | built in |
+| crossbeam-deque v0.8.8 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam | built in |
+| crossbeam-epoch v0.9.21 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam | built in |
 | crossbeam-utils v0.8.23 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam | built in |
 | crunchy v0.2.4 | MIT | https://github.com/eira-fransham/crunchy | built in |
 | crypto-common v0.1.7 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits | built in |
@@ -158,6 +164,7 @@ Windows or macOS).
 | intuicam-analysis v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-cam v0.1.0 | LicenseRef-Proprietary |  | built in |
 | intuicam-geom v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
+| intuicam-io v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-job v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-nc v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-post v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
@@ -258,6 +265,8 @@ Windows or macOS).
 | range-alloc v0.1.5 | MIT OR Apache-2.0 | https://github.com/gfx-rs/range-alloc | built in |
 | raw-window-handle v0.6.2 | MIT OR Apache-2.0 OR Zlib | https://github.com/rust-windowing/raw-window-handle | built in |
 | raw-window-metal v1.1.0 | MIT OR Apache-2.0 | https://github.com/rust-windowing/raw-window-metal | built in |
+| rayon v1.12.0 | MIT OR Apache-2.0 | https://github.com/rayon-rs/rayon | built in |
+| rayon-core v1.13.0 | MIT OR Apache-2.0 | https://github.com/rayon-rs/rayon | built in |
 | read-fonts v0.46.0 | MIT OR Apache-2.0 | https://github.com/googlefonts/fontations | built in |
 | redox_syscall v0.4.1 | MIT | https://gitlab.redox-os.org/redox-os/syscall | built in |
 | redox_syscall v0.5.18 | MIT | https://gitlab.redox-os.org/redox-os/syscall | built in |
@@ -297,6 +306,28 @@ Windows or macOS).
 | smallvec v1.16.6 | MIT OR Apache-2.0 | https://github.com/smallvec/smallvec | built in |
 | smithay-client-toolkit v0.19.2 | MIT | https://github.com/smithay/client-toolkit | built in |
 | smol_str v0.2.2 | MIT OR Apache-2.0 | https://github.com/rust-analyzer/smol_str | built in |
+| solidcore v1.0.1 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
+| solidcore-blend v1.0.1 | Apache-2.0 |  | built in |
+| solidcore-convert v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
+| solidcore-deform v1.0.1 | Apache-2.0 |  | built in |
+| solidcore-develop v1.0.1 | Apache-2.0 |  | built in |
+| solidcore-faceted v1.0.1 | Apache-2.0 |  | built in |
+| solidcore-failure v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
+| solidcore-forms v1.0.1 | Apache-2.0 |  | built in |
+| solidcore-hlr v1.0.1 | Apache-2.0 |  | built in |
+| solidcore-kernel v1.0.1 | Apache-2.0 |  | built in |
+| solidcore-local v1.0.1 | Apache-2.0 |  | built in |
+| solidcore-meshfit v1.0.1 | Apache-2.0 |  | built in |
+| solidcore-numerics v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
+| solidcore-nurbs v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
+| solidcore-offset v1.0.1 | Apache-2.0 |  | built in |
+| solidcore-ops v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
+| solidcore-record v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
+| solidcore-step v0.1.0 | Apache-2.0 |  | built in |
+| solidcore-sweep v1.0.1 | Apache-2.0 |  | built in |
+| solidcore-tess v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
+| solidcore-threads v1.0.1 | Apache-2.0 |  | built in |
+| spade v2.15.1 | MIT OR Apache-2.0 | https://github.com/Stoeoef/spade | built in |
 | spirv v0.4.0+sdk-1.4.341.0 | Apache-2.0 | https://github.com/gfx-rs/rspirv | built in |
 | stable_deref_trait v1.2.1 | MIT OR Apache-2.0 | https://github.com/storyyeller/stable_deref_trait | built in |
 | static_assertions v1.1.0 | MIT OR Apache-2.0 | https://github.com/nvzqz/static-assertions-rs | built in |

@@ -513,6 +513,42 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "cad-geom"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "cad-mesh",
+ "cad-values",
+ "serde",
+ "solidcore-numerics",
+]
+
+[[package]]
+name = "cad-mesh"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "cad-values",
+ "serde",
+]
+
+[[package]]
+name = "cad-refusals"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "cad-values"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "calloop"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -675,6 +711,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
 dependencies = [
  "cfg-if",
+]
+
+[[package]]
+name = "crossbeam-deque"
+version = "0.8.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a"
+dependencies = [
+ "crossbeam-epoch",
+ "crossbeam-utils",
+]
+
+[[package]]
+name = "crossbeam-epoch"
+version = "0.9.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
+dependencies = [
+ "crossbeam-utils",
 ]
 
 [[package]]
@@ -1601,6 +1656,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "intuicam-io"
+version = "0.1.0"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=8a56b4ed4c13a153c2666a57804c44ba41e0d055#8a56b4ed4c13a153c2666a57804c44ba41e0d055"
+dependencies = [
+ "intuicam-geom",
+ "intuicam-tooling",
+ "log",
+ "serde",
+ "serde_json",
+ "solidcore-ops",
+ "solidcore-record",
+ "solidcore-step",
+ "solidcore-tess",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "intuicam-job"
 version = "0.1.0"
 source = "git+https://github.com/niklasdathe/IntuiCAM?rev=8a56b4ed4c13a153c2666a57804c44ba41e0d055#8a56b4ed4c13a153c2666a57804c44ba41e0d055"
@@ -1712,7 +1785,9 @@ dependencies = [
  "egui",
  "egui_kittest",
  "image",
+ "intuicam-cam",
  "intuicam-geom",
+ "intuicam-io",
  "intuicam-job",
  "intuicam-nc",
  "intuicam-project",
@@ -2846,6 +2921,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "rayon"
+version = "1.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d"
+dependencies = [
+ "either",
+ "rayon-core",
+]
+
+[[package]]
+name = "rayon-core"
+version = "1.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
+dependencies = [
+ "crossbeam-deque",
+ "crossbeam-utils",
+]
+
+[[package]]
 name = "read-fonts"
 version = "0.46.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3191,6 +3286,232 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dd538fb6910ac1099850255cf94a94df6551fbdd602454387d0adb2d1ca6dead"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "solidcore"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "solidcore-blend",
+ "solidcore-deform",
+ "solidcore-develop",
+ "solidcore-faceted",
+ "solidcore-forms",
+ "solidcore-hlr",
+ "solidcore-kernel",
+ "solidcore-local",
+ "solidcore-meshfit",
+ "solidcore-numerics",
+ "solidcore-offset",
+ "solidcore-sweep",
+ "solidcore-threads",
+]
+
+[[package]]
+name = "solidcore-blend"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "solidcore-kernel",
+ "solidcore-sweep",
+]
+
+[[package]]
+name = "solidcore-convert"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "solidcore",
+ "solidcore-record",
+]
+
+[[package]]
+name = "solidcore-deform"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-develop"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-faceted"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "cad-geom",
+ "solidcore-kernel",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "solidcore-failure"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+
+[[package]]
+name = "solidcore-forms"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "cad-geom",
+ "cad-values",
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-hlr"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "serde",
+ "solidcore-kernel",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "solidcore-kernel"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "cad-geom",
+ "cad-refusals",
+ "rayon",
+ "serde",
+ "solidcore-failure",
+ "solidcore-nurbs",
+ "spade",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "solidcore-local"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-meshfit"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "solidcore-faceted",
+ "solidcore-kernel",
+ "spade",
+]
+
+[[package]]
+name = "solidcore-numerics"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+
+[[package]]
+name = "solidcore-nurbs"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "solidcore-numerics",
+]
+
+[[package]]
+name = "solidcore-offset"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "solidcore-blend",
+ "solidcore-kernel",
+ "solidcore-sweep",
+]
+
+[[package]]
+name = "solidcore-ops"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "cad-geom",
+ "cad-refusals",
+ "serde",
+ "solidcore",
+ "solidcore-convert",
+ "solidcore-failure",
+ "solidcore-nurbs",
+ "solidcore-record",
+]
+
+[[package]]
+name = "solidcore-record"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "cad-values",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "solidcore-step"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "solidcore",
+ "solidcore-convert",
+ "solidcore-ops",
+ "solidcore-record",
+]
+
+[[package]]
+name = "solidcore-sweep"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-tess"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "cad-geom",
+ "cad-mesh",
+ "rayon",
+ "serde",
+ "solidcore",
+ "solidcore-convert",
+ "solidcore-record",
+ "spade",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "solidcore-threads"
+version = "1.0.1"
+source = "git+https://github.com/tangency-labs/solidcore?rev=41c171a3cd8cff8fe011716084b2c2103e546435#41c171a3cd8cff8fe011716084b2c2103e546435"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "spade"
+version = "2.15.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9699399fd9349b00b184f5635b074f9ec93afffef30c853f8c875b32c0f8c7fa"
+dependencies = [
+ "hashbrown 0.16.1",
+ "num-traits",
+ "robust",
+ "smallvec",
 ]
 
 [[package]]

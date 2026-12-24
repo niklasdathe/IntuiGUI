@@ -1,0 +1,1124 @@
+//! A part from its CAD file on the program page (roadmap phase 5, issue #127): say what the
+//! file cannot (material, machine, bar, finish, threads), let IntuiCAM plan it, look at the
+//! operations, hold the bar, set the zero and run.
+//!
+//! Reading, planning, posting and checking are IntuiCAM's (`intuicam-io`,
+//! `intuicam_project::Job`). The programs and the job file are those of
+//! [`Job::machine_files`], which IntuiCAM's command line writes for the same choices.
+//!
+//! IntuiCAM works on a thread of its own, so the screen and its stop button never wait for
+//! it. The browser demo has no STEP reader (it would multiply the download): there no file
+//! is taken for a part.
+
+use std::path::Path;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+
+use egui::{Align2, Color32, Pos2, RichText, ScrollArea, Sense, Shape, Stroke, Ui, Vec2};
+use intuicam_cam::Plan;
+use intuicam_geom::lathe::Zr;
+use intuicam_project::{Job, OperationOverride, PlanOverrides, Settings, ThreadRequest};
+use intuicam_tooling::thread::MetricThread;
+use intuicam_tooling::{JawType, MachineProfile, ToolKind, ToolLibrary, builtin_materials};
+use intuicam_view::lathe::{MaterialCache, Scene, View2};
+use intuigui_protocol::{
+    Axis, Command, MachineState, MachineStatus, ProgramState, ToolEntry, WORK_OFFSETS,
+};
+
+use crate::design::{self, Role, space, text};
+use crate::pad::{self, Keys};
+use crate::scan::{
+    MENU, action, button, choice, choice_of, error_note, field, mm, muted, number, sentence,
+};
+use crate::set_tools::same_name;
+use crate::tools;
+
+/// Files the page opens as parts: STEP (ISO 10303-21) and STL.
+const EXTENSIONS: [&str; 4] = ["step", "stp", "p21", "stl"];
+
+/// Height of the step under the drawing before it was ever drawn, px.
+const STEP: f32 = 200.0;
+
+/// A field for a short number, three beside each other, px.
+const SHORT: f32 = 76.0;
+
+/// The least the drawing shrinks to, px.
+const DRAWING: f32 = 110.0;
+
+/// Width of the labels in front of the menus, px.
+const LABEL: f32 = 64.0;
+
+/// Whether the file at `path` is a part this page can open.
+pub fn is_part(path: &Path) -> bool {
+    cfg!(not(target_arch = "wasm32"))
+        && path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// A part as read from its file.
+struct Read {
+    job: Job,
+    /// The threads of ISO 261 that fit a cylinder of the part.
+    threads: Vec<MetricThread>,
+    /// What the file holds and IntuiCAM does not use.
+    notes: Vec<String>,
+}
+
+/// One side of the part as planned.
+struct Side {
+    plan: Plan,
+    /// How the part is held for it.
+    hold: String,
+}
+
+/// A planned part.
+struct Planned {
+    sides: Vec<Side>,
+    /// The programs, one for each side, and the job file; or why there are none.
+    files: Result<Vec<(String, String)>, String>,
+}
+
+/// What IntuiCAM hands back.
+enum Done {
+    Read(Result<Box<Read>, String>),
+    Planned(Result<Box<Planned>, String>),
+}
+
+/// Runs `f` beside the screen.
+fn beside(f: impl FnOnce() -> Done + Send + 'static) -> Receiver<Done> {
+    let (tx, rx) = channel();
+    let run = move || {
+        // the page may be gone by then
+        let _ = tx.send(f());
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::spawn(run);
+    #[cfg(target_arch = "wasm32")]
+    run();
+    rx
+}
+
+/// Reads a part as IntuiCAM's command line does, with the ISO 286 classes the file gives
+/// its diameters.
+#[cfg(not(target_arch = "wasm32"))]
+fn read(stem: &str, file: &str, bytes: &[u8]) -> Result<Box<Read>, String> {
+    let model = intuicam_io::read_model(file, bytes).map_err(|e| e.to_string())?;
+    let mut job = Job::new(Settings::for_new_part());
+    let (fits, left_out, hints) =
+        intuicam_project::FitRequest::from_linked_callouts(&model.callouts, &model.faces);
+    job.settings.fits = fits;
+    job.settings.post.program_name = stem.to_ascii_uppercase();
+    job.set_part_with_faces(stem, model.merged(), model.faces);
+    job.set_callouts(model.callouts);
+    job.set_gdt(model.gdt);
+    job.analysis().map_err(|e| e.to_string())?;
+    let threads = threads_on(&job);
+    let mut notes = model.warnings;
+    notes.extend(
+        left_out
+            .iter()
+            .map(|w| format!("Tolerance in the file not used: {w}")),
+    );
+    notes.extend(hints);
+    Ok(Box::new(Read {
+        job,
+        threads,
+        notes,
+    }))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn read(_: &str, _: &str, _: &[u8]) -> Result<Box<Read>, String> {
+    Err("parts are not read in the browser".into())
+}
+
+/// The threads of ISO 261 for which the part has a cylinder, as IntuiCAM finds it: a file
+/// draws a thread as a plain cylinder, so which one it is has to be said.
+#[cfg(not(target_arch = "wasm32"))]
+fn threads_on(job: &Job) -> Vec<MetricThread> {
+    use intuicam_tooling::thread::{COARSE, FINE};
+    let sizes = COARSE.iter().copied();
+    let fine = FINE.iter().flat_map(|(d, ps)| ps.iter().map(|p| (*d, *p)));
+    let all: Vec<MetricThread> = sizes
+        .chain(fine)
+        .flat_map(|(d, p)| [false, true].map(|inside| MetricThread::new(d, p, inside)))
+        .collect();
+    let mut job = job.clone();
+    job.settings.threads = all.iter().map(|t| request(*t)).collect();
+    let mut v: Vec<MetricThread> = job.thread_zones().map_or_else(
+        |_| Vec::new(),
+        |zones| {
+            let found = all.iter().zip(zones);
+            found.filter_map(|(t, z)| z.map(|_| *t)).collect()
+        },
+    );
+    v.sort_by(|a, b| {
+        let by_size = b.diameter.total_cmp(&a.diameter);
+        by_size.then(b.pitch.total_cmp(&a.pitch))
+    });
+    v
+}
+
+fn request(thread: MetricThread) -> ThreadRequest {
+    ThreadRequest {
+        thread,
+        length: None,
+    }
+}
+
+/// Whether a tool of the set cuts the thread.
+fn cuts(tools: &ToolLibrary, thread: &MetricThread) -> bool {
+    tools.tools.iter().any(|t| match t.kind {
+        ToolKind::Threading {
+            min_pitch,
+            max_pitch,
+            internal,
+            ..
+        } => {
+            internal == thread.internal
+                && (min_pitch - 1e-9..=max_pitch + 1e-9).contains(&thread.pitch)
+        }
+        _ => false,
+    })
+}
+
+/// Plans the part in as many set-ups as it needs and posts its programs.
+fn plan(mut job: Job, stem: &str) -> Result<Box<Planned>, String> {
+    let sides = if job.has_second_setup() {
+        let m = job.setups().map_err(|e| e.to_string())?;
+        let grip = m.datum_transfer.as_ref().map_or_else(
+            || "Turn the part round.".to_string(),
+            |d| {
+                format!(
+                    "Turn the part round and grip Ø{} over {} mm{}.",
+                    mm(d.radial_datum_diameter_mm),
+                    mm(d.op2_grip_length_mm),
+                    match d.jaw_type {
+                        JawType::SoftBored { .. } => " in soft jaws bored to that size",
+                        JawType::Collet => " in a collet",
+                        _ => "",
+                    }
+                )
+            },
+        );
+        let first = Side {
+            hold: bar(&m.op1.plan),
+            plan: m.op1.plan.clone(),
+        };
+        let second = m.op2.as_ref().map(|s| Side {
+            hold: grip,
+            plan: s.plan.clone(),
+        });
+        std::iter::once(first).chain(second).collect()
+    } else {
+        let plan = job.plan().map_err(|e| e.to_string())?.clone();
+        vec![Side {
+            hold: bar(&plan),
+            plan,
+        }]
+    };
+    let files = job.machine_files(stem).map_err(|e| e.to_string());
+    Ok(Box::new(Planned { sides, files }))
+}
+
+/// How the bar is held, from the plan it was made for.
+fn bar(p: &Plan) -> String {
+    let w = &p.workpiece;
+    let out = w.stock_front - w.chuck_face;
+    format!(
+        "Bar Ø{} mm: let it stand out {} mm from the jaws. It needs {} mm in all.",
+        mm(2.0 * w.stock_radius),
+        mm(out),
+        mm(out + w.grip_length)
+    )
+}
+
+/// What the page shows of a planned part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Show {
+    Part,
+    Operations,
+    Toolpath,
+}
+
+/// The numbers of an operation as typed; empty is IntuiCAM's choice.
+struct OpForm {
+    /// The operation as edited so far.
+    edit: OperationOverride,
+    speed: String,
+    feed: String,
+    depth: String,
+}
+
+/// A part open on the program page.
+pub struct OpenPart {
+    /// The file's content, to tell a changed file of the same name from this one.
+    sha256: String,
+    stem: String,
+    /// What runs beside the screen.
+    working: Option<Receiver<Done>>,
+    read: Option<Read>,
+    error: Option<String>,
+
+    material: Option<usize>,
+    machine: usize,
+    /// `None`: the set that is most like the machine's tool table, or else the machine's.
+    tools: Option<usize>,
+    /// The set that is most like the machine's tool table.
+    in_table: Option<usize>,
+    libraries: Vec<ToolLibrary>,
+    machines: Vec<MachineProfile>,
+    /// Diameter of the bar, as typed; empty is the next standard size.
+    bar: String,
+    /// Roughness Ra, as typed.
+    finish: String,
+    threads: Vec<MetricThread>,
+
+    planned: Option<Planned>,
+    /// The programs changed, and the page has not taken the new ones yet.
+    changed: bool,
+    side: usize,
+    /// Whether each side was said to be held as asked.
+    held: [bool; 2],
+    /// The program of the side shown was seen running.
+    ran: bool,
+    show: Show,
+    form: Option<OpForm>,
+    picked_op: Option<usize>,
+    view: View2,
+    cache: MaterialCache,
+    /// Height the current step took in the last frame, px.
+    step_height: f32,
+}
+
+impl OpenPart {
+    /// Starts to read the part `bytes` of the file `file`.
+    pub fn open(file: &str, bytes: Vec<u8>) -> OpenPart {
+        let stem = Path::new(file)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("part")
+            .to_string();
+        let machines: Vec<MachineProfile> = MachineProfile::builtin()
+            .into_iter()
+            .filter(|m| m.post == "linuxcnc")
+            .collect();
+        let usual = Settings::for_new_part();
+        let machine = machines.iter().position(|m| m.id == usual.machine.id);
+        let (name, title) = (file.to_string(), stem.clone());
+        let sha256 = intuicam_job::sha256_hex(&bytes);
+        OpenPart {
+            sha256,
+            stem,
+            working: Some(beside(move || Done::Read(read(&title, &name, &bytes)))),
+            read: None,
+            error: None,
+            material: None,
+            machine: machine.unwrap_or(0),
+            tools: None,
+            in_table: None,
+            libraries: ToolLibrary::builtin(),
+            machines,
+            bar: String::new(),
+            finish: mm(usual.quality.roughness_ra_um),
+            threads: Vec::new(),
+            planned: None,
+            changed: false,
+            side: 0,
+            held: [false; 2],
+            ran: false,
+            show: Show::Part,
+            form: None,
+            picked_op: None,
+            view: View2::default(),
+            cache: MaterialCache::default(),
+            step_height: STEP,
+        }
+    }
+
+    /// Whether this was read from the same file content.
+    pub fn is_of(&self, bytes: &[u8]) -> bool {
+        self.sha256 == intuicam_job::sha256_hex(bytes)
+    }
+
+    /// Takes what IntuiCAM has finished.
+    pub fn poll(&mut self) {
+        let Some(rx) = &self.working else { return };
+        let done = match rx.try_recv() {
+            Ok(d) => d,
+            Err(TryRecvError::Empty) => return,
+            // it ended without an answer
+            Err(TryRecvError::Disconnected) => {
+                self.working = None;
+                self.error = Some("IntuiCAM stopped while it worked on this part.".into());
+                return;
+            }
+        };
+        self.working = None;
+        match done {
+            Done::Read(Ok(r)) => self.read = Some(*r),
+            Done::Planned(Ok(p)) => {
+                self.error = p.files.as_ref().err().map(|e| sentence(e));
+                self.planned = Some(*p);
+                self.changed = true;
+                self.look_at(0);
+                self.show = if self.error.is_some() {
+                    Show::Operations
+                } else {
+                    Show::Part
+                };
+            }
+            Done::Read(Err(e)) | Done::Planned(Err(e)) => self.error = Some(sentence(&e)),
+        }
+    }
+
+    fn look_at(&mut self, side: usize) {
+        self.side = side;
+        self.ran = false;
+        self.picked_op = None;
+        self.form = None;
+        self.view = View2::default();
+        self.cache.clear();
+    }
+
+    /// Whether the programs changed since this was last asked.
+    pub fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
+    }
+
+    /// The programs and the job file, once planned and released.
+    pub fn files(&self) -> Option<&[(String, String)]> {
+        self.planned.as_ref()?.files.as_deref().ok()
+    }
+
+    /// The program of the side shown, by its file name.
+    pub fn program(&self) -> Option<&str> {
+        // the job file comes last
+        let (_, programs) = self.files()?.split_last()?;
+        programs.get(self.side).map(|(name, _)| name.as_str())
+    }
+
+    /// Whether the program may not start yet although there is one.
+    pub fn holds_back(&self) -> bool {
+        !self.held[self.side]
+    }
+
+    /// What has to be done next before the program can run.
+    pub fn next_step(&self) -> &'static str {
+        if self.working.is_some() {
+            "Wait for IntuiCAM."
+        } else if self.read.is_none() {
+            "Pick another part."
+        } else if self.planned.is_none() {
+            if self.material.is_none() {
+                "Choose the material."
+            } else {
+                "Plan the part."
+            }
+        } else if self.files().is_none() {
+            "Change the plan."
+        } else if self.side == 0 {
+            "Put the bar in the chuck."
+        } else {
+            "Turn the part round."
+        }
+    }
+
+    /// What the part is made of and on, once planned.
+    pub fn material(&self) -> Option<String> {
+        self.planned.as_ref()?;
+        Some(format!(
+            "{}, {}",
+            builtin_materials().get(self.material?)?.name,
+            self.machines.get(self.machine)?.name
+        ))
+    }
+
+    /// Watches the program of the side shown: when it has ended, the bar is no longer as it
+    /// was, so the next start asks for it again.
+    pub fn observe(&mut self, runs: bool) {
+        if runs {
+            self.ran = true;
+        } else if self.ran {
+            self.ran = false;
+            self.held[self.side] = false;
+            self.show = Show::Part;
+        }
+    }
+
+    /// The toolpath comes up when the program starts.
+    pub fn starts(&mut self) {
+        self.show = Show::Toolpath;
+    }
+
+    /// Takes the machine's tool table, to suggest the set of tools that is most like it.
+    pub fn sees_table(&mut self, table: &[ToolEntry]) {
+        let alike = |l: &ToolLibrary| {
+            let there = |e: &&ToolEntry| {
+                l.tools
+                    .iter()
+                    .any(|t| t.number == e.number && same_name(&e.comment, &t.name))
+            };
+            table.iter().filter(there).count()
+        };
+        let counted = self.libraries.iter().map(alike).enumerate();
+        // of sets that are equally like it, the first
+        let best = counted.rev().max_by_key(|(_, n)| *n);
+        self.in_table = best.filter(|(_, n)| *n > 0).map(|(i, _)| i);
+    }
+
+    /// Which set of tools is used: the one chosen, else the one in the machine's table, else
+    /// the Intui lathe's own on that lathe and IntuiCAM's usual one on others.
+    fn tool_set(&self) -> usize {
+        let own = || {
+            let made_for = |l: &ToolLibrary| l.id == "intui-standard";
+            let intui = self.machines[self.machine].id == "intui-lathe";
+            self.libraries.iter().position(|l| intui && made_for(l))
+        };
+        self.tools.or(self.in_table).or_else(own).unwrap_or(0)
+    }
+
+    fn library(&self) -> &ToolLibrary {
+        &self.libraries[self.tool_set()]
+    }
+
+    /// The bar's diameter as typed: `Some(None)` leaves it to IntuiCAM, `None` is no number.
+    fn bar_diameter(&self) -> Option<Option<f64>> {
+        match self.bar.trim() {
+            "" => Some(None),
+            t => number(t).filter(|d| *d > 0.0).map(Some),
+        }
+    }
+
+    /// Starts to plan the part with what was chosen.
+    fn start_plan(&mut self) {
+        let material = self
+            .material
+            .and_then(|i| builtin_materials().get(i).cloned());
+        let finish = number(&self.finish).filter(|v| *v > 0.0);
+        let (Some(material), Some(finish), Some(bar)) = (material, finish, self.bar_diameter())
+        else {
+            return;
+        };
+        let tools = self.library().clone();
+        let machine = self.machines[self.machine].clone();
+        let threads = self.threads.iter().map(|t| request(*t)).collect();
+        let Some(r) = &mut self.read else { return };
+        let s = &mut r.job.settings;
+        s.material = material;
+        s.tools = tools;
+        s.machine = machine;
+        s.quality.roughness_ra_um = finish;
+        s.analysis.stock.diameter = bar;
+        s.threads = threads;
+        let (job, stem) = (r.job.clone(), self.stem.clone());
+        self.forget_plan();
+        self.working = Some(beside(move || Done::Planned(plan(job, &stem))));
+    }
+
+    fn forget_plan(&mut self) {
+        self.changed |= self.planned.is_some();
+        self.planned = None;
+        self.error = None;
+        self.held = [false; 2];
+        self.look_at(0);
+    }
+
+    /// The other end of the part to the front, or back again.
+    fn turn_round(&mut self) {
+        let Some(mut r) = self.read.take() else {
+            return;
+        };
+        r.job.settings.analysis.flip ^= true;
+        r.job.settings.overrides = PlanOverrides::default();
+        r.job.settings.op2_overrides = PlanOverrides::default();
+        self.error = None;
+        self.working = Some(beside(move || {
+            let seen = r.job.analysis().map(|_| ()).map_err(|e| e.to_string());
+            Done::Read(seen.map(|()| Box::new(r)))
+        }));
+    }
+
+    /// Draws the part and its next step. `true` when the page is to draw the toolpath and
+    /// the program under the buttons instead. Every entry of `out` is a list of commands for the
+    /// controller, typed ones ([`intuigui_protocol::OperatingMode::ManualDataInput`]).
+    pub fn ui(&mut self, ui: &mut Ui, status: &MachineStatus, out: &mut Vec<Vec<Command>>) -> bool {
+        let idle = status.program_state == ProgramState::Idle;
+        if self.working.is_some() {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(if self.read.is_some() {
+                    "IntuiCAM plans the part and checks its program."
+                } else {
+                    "IntuiCAM reads the part."
+                });
+            });
+            return false;
+        }
+        if self.planned.is_some() {
+            self.tabs(ui, idle);
+            if self.show == Show::Toolpath && self.files().is_some() {
+                return true;
+            }
+        }
+        // the button that goes on stays in sight below what scrolls
+        let main = if self.read.is_none() || !idle {
+            None
+        } else if self.planned.is_none() {
+            Some("Plan the part")
+        } else if self.show == Show::Part && !self.held[self.side] {
+            Some("It is held like this and the zero is set")
+        } else {
+            None
+        };
+        let below = main.map_or(0.0, |_| design::TOUCH_MIN + space::S);
+        let step = self.step_height.max(DRAWING);
+        let h = (ui.available_height() - step - below - 3.0 * space::S).max(DRAWING);
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::hover());
+        self.drawing(&mut ui.new_child(egui::UiBuilder::new().max_rect(rect)));
+        ui.add_space(space::S);
+        let shown = ScrollArea::vertical()
+            .id_salt("part-step")
+            .max_height(ui.available_height() - below - space::S)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let mut ready = false;
+                if self.read.is_none() {
+                    error_note(ui, self.error.as_deref(), "");
+                } else if !idle {
+                    ui.label("The plan can be changed again when the program has ended.");
+                } else if self.planned.is_none() {
+                    ready = self.set_up(ui);
+                } else if self.show == Show::Operations {
+                    self.operations(ui);
+                } else {
+                    ready = self.hold(ui, status, out);
+                }
+                ready
+            });
+        if let Some(label) = main
+            && action(ui, label, shown.inner)
+        {
+            if self.planned.is_none() {
+                self.start_plan();
+            } else {
+                self.held[self.side] = true;
+            }
+        }
+        if (shown.content_size.y - self.step_height).abs() > 0.5 {
+            // the drawing gives way in the next frame, down to its least
+            self.step_height = shown.content_size.y.min((h + step - DRAWING).max(DRAWING));
+            ui.ctx().request_repaint();
+        }
+        false
+    }
+
+    fn tabs(&mut self, ui: &mut Ui, idle: bool) {
+        let sides = self.planned.as_ref().map_or(1, |p| p.sides.len());
+        ui.horizontal(|ui| {
+            for (show, label) in [
+                (Show::Part, "Set-up"),
+                (Show::Operations, "Operations"),
+                (Show::Toolpath, "Toolpath"),
+            ] {
+                if show == Show::Toolpath && self.files().is_none() {
+                    continue;
+                }
+                if choice(ui, label, self.show == show) {
+                    self.show = show;
+                    self.form = None;
+                    self.picked_op = None;
+                }
+            }
+            if sides > 1 {
+                ui.add_space(space::M);
+                ui.add_enabled_ui(idle, |ui| {
+                    for (i, label) in ["Side 1", "Side 2"].into_iter().enumerate() {
+                        if choice_of(ui, label, self.side == i, SHORT) && self.side != i {
+                            self.look_at(i);
+                            self.changed = true;
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    fn drawing(&mut self, ui: &mut Ui) {
+        if let Some(p) = &self.planned {
+            if let Some(s) = p.sides.get(self.side) {
+                let scene = Scene {
+                    plan: &s.plan,
+                    selected: self.picked_op,
+                    scrub: 1.0,
+                    playback: None,
+                };
+                intuicam_view::lathe::show(ui, &mut self.view, &mut self.cache, &scene);
+            }
+        } else if let Some(r) = &mut self.read
+            && let Ok(a) = r.job.analysis()
+        {
+            let p = &a.profile;
+            section(ui, &p.outer, &[&p.inner, &p.back_inner]);
+        }
+    }
+
+    /// Step 1: what the file does not say. Returns whether it can be planned like that.
+    fn set_up(&mut self, ui: &mut Ui) -> bool {
+        let Some((size, flip, fits)) = self.read.as_mut().and_then(|r| {
+            let s = &r.job.settings;
+            let fits: Vec<String> = s.fits.iter().map(ToString::to_string).collect();
+            let flip = s.analysis.flip;
+            let p = &r.job.analysis().ok()?.profile;
+            Some(((2.0 * p.max_radius, p.length), flip, fits.join(", ")))
+        }) else {
+            return false;
+        };
+        let mut about = format!("Ø{} × {} mm.", mm(size.0), mm(size.1));
+        if !fits.is_empty() {
+            about += &format!(" From the file: {fits}.");
+        }
+        ui.label(about);
+        let notes = self
+            .read
+            .as_ref()
+            .map_or_else(String::new, |r| r.notes.join(" "));
+        error_note(ui, self.error.as_deref(), &notes);
+
+        let materials = builtin_materials();
+        let chosen = self.material.and_then(|i| materials.get(i));
+        let chosen = chosen.map_or("Choose it", |m| m.name.as_str());
+        let names = materials.iter().map(|m| m.name.as_str());
+        if let Some(i) = menu(ui, "Material", chosen, self.material, names) {
+            self.material = Some(i);
+        }
+        let on = self.tool_set();
+        let (machine, tools) = ui.columns(2, |two| {
+            let names = self.machines.iter().map(|m| m.name.as_str());
+            let now = self.machines[self.machine].name.as_str();
+            let machine = menu(&mut two[0], "Lathe", now, Some(self.machine), names);
+            let names = self.libraries.iter().map(|l| l.name.as_str());
+            let now = self.libraries[on].name.as_str();
+            (machine, menu(&mut two[1], "Tool set", now, Some(on), names))
+        });
+        if let Some(i) = machine {
+            self.machine = i;
+        }
+        if let Some(i) = tools {
+            self.tools = Some(i);
+            let l = &self.libraries[i];
+            self.threads.retain(|t| cuts(l, t));
+        }
+        let offered: Vec<MetricThread> = self.read.as_ref().map_or_else(Vec::new, |r| {
+            let mine = r.threads.iter().filter(|t| cuts(self.library(), t));
+            mine.copied().collect()
+        });
+        if !offered.is_empty() {
+            let now: Vec<String> = self.threads.iter().map(MetricThread::designation).collect();
+            let now = if now.is_empty() {
+                "None".to_string()
+            } else {
+                now.join(", ")
+            };
+            let names: Vec<String> = offered.iter().map(MetricThread::designation).collect();
+            let taken = menu(ui, "Threads", &now, None, names.iter().map(String::as_str));
+            if let Some(t) = taken.map(|i| offered[i]) {
+                // the same one again takes it off; one cylinder has one thread
+                let there = self.threads.contains(&t);
+                self.threads
+                    .retain(|o| o.internal != t.internal || (o.diameter - t.diameter).abs() > 1e-9);
+                if !there {
+                    self.threads.push(t);
+                }
+            }
+        }
+        ui.horizontal(|ui| {
+            field(ui, "Bar Ø", &mut self.bar, "mm", Keys::Number);
+            ui.add_space(space::S);
+            field(ui, "Finish Ra", &mut self.finish, "µm", Keys::Number);
+            ui.add_space(space::S);
+            if choice(ui, "Turn round", flip) {
+                self.turn_round();
+            }
+        });
+        let bar = self.bar_diameter();
+        // a bar thinner than the part is a slip, not a wish
+        let thin = bar.flatten().is_some_and(|d| d < size.0);
+        muted(
+            ui,
+            &if thin {
+                format!("The part is Ø{}, so the bar has to be thicker.", mm(size.0))
+            } else {
+                "Without a bar size, IntuiCAM takes the next one of EN 10060.".into()
+            },
+        );
+        let finish = number(&self.finish).is_some_and(|v| v > 0.0);
+        self.material.is_some() && bar.is_some() && !thin && finish
+    }
+
+    /// Step 2: the bar in the chuck, and the zero. Returns whether there is a program to run.
+    fn hold(&mut self, ui: &mut Ui, status: &MachineStatus, out: &mut Vec<Vec<Command>>) -> bool {
+        let Some(side) = self.planned.as_ref().and_then(|p| p.sides.get(self.side)) else {
+            return false;
+        };
+        error_note(ui, self.error.as_deref(), "");
+        ui.label(&side.hold);
+        let two = self.planned.as_ref().is_some_and(|p| p.sides.len() > 1);
+        // a part made in two set-ups names its offsets, G54 and G55
+        let offset = if two {
+            u8::try_from(self.side + 1).unwrap_or(1)
+        } else {
+            status.work_offset_number().unwrap_or(1)
+        };
+        let word = WORK_OFFSETS
+            .get(usize::from(offset) - 1)
+            .copied()
+            .unwrap_or("The zero");
+        let front = side.plan.workpiece.stock_front;
+        let place = if front.abs() < 5e-4 {
+            format!("{word} has its zero on the front end.")
+        } else {
+            format!("{word} has its zero {} mm behind the front end.", mm(front))
+        };
+        let now = (status.work_offset_number() == Some(offset)).then(|| {
+            let z = tools::value(&status.work_offset, Axis::Z);
+            format!(" It is at machine Z {} now.", tools::show(z))
+        });
+        ui.label(place + now.as_deref().unwrap_or(""));
+        let homed = !status.homed.is_empty() && status.homed.iter().all(|(_, h)| *h);
+        let can = status.state == MachineState::On && homed && status.tool.is_some_and(|t| t > 0);
+        muted(
+            ui,
+            if can {
+                "To set it, touch the front end with the tool in place, then press."
+            } else {
+                "To set it, the machine has to be on and homed with a tool in place."
+            },
+        );
+        let held = self.held[self.side];
+        ui.horizontal(|ui| {
+            let w = (ui.available_width() - 2.0 * space::S) / 2.0;
+            if button(ui, "The tool touches it: set zero", Role::Neutral, w, can) {
+                let mut commands = Vec::new();
+                if status.work_offset_number() != Some(offset) {
+                    commands.push(Command::SelectWorkOffset(offset));
+                }
+                commands.push(Command::TouchOffWork {
+                    axis: Axis::Z,
+                    position: front,
+                });
+                out.push(commands);
+            }
+            if button(ui, "Change the set-up", Role::Neutral, w, true) {
+                self.forget_plan();
+            }
+        });
+        if held {
+            muted(ui, "Held and zero set. The program can run.");
+        }
+        self.files().is_some()
+    }
+
+    fn edits(&mut self) -> Option<&mut PlanOverrides> {
+        let s = &mut self.read.as_mut()?.job.settings;
+        Some(if self.side == 0 {
+            &mut s.overrides
+        } else {
+            &mut s.op2_overrides
+        })
+    }
+
+    /// The operations of the side shown. A tap on one opens its cutting data.
+    fn operations(&mut self, ui: &mut Ui) {
+        if let Some(form) = self.form.take() {
+            self.operation(ui, form);
+            return;
+        }
+        error_note(ui, self.error.as_deref(), "");
+        let edits = self.edits().cloned().unwrap_or_default();
+        let Some(side) = self.planned.as_ref().and_then(|p| p.sides.get(self.side)) else {
+            return;
+        };
+        muted(
+            ui,
+            &format!(
+                "{} operations, about {}. Tap one to change it.",
+                side.plan.operations.len(),
+                minutes(side.plan.cycle_time_s)
+            ),
+        );
+        let mut taken = None;
+        for (i, o) in side.plan.operations.iter().enumerate() {
+            let c = &o.cutting;
+            let data = format!(
+                "T{}  ·  {:.0} m/min  ·  {} mm/rev{}",
+                o.tool_number,
+                c.cutting_speed,
+                mm(c.feed_per_rev),
+                if o.edited { "  ·  changed" } else { "" }
+            );
+            if row(ui, &format!("{}  {}", i + 1, o.kind.label()), &data) {
+                taken = Some((
+                    Some(i),
+                    edits.for_kind(o.kind).cloned().unwrap_or(blank(o.kind)),
+                ));
+            }
+        }
+        for e in edits.operations.iter().filter(|e| !e.enabled) {
+            if row(ui, e.kind.label(), "left out") {
+                taken = Some((None, e.clone()));
+            }
+        }
+        if let Some((i, edit)) = taken {
+            let shown = |v: Option<f64>| v.map_or_else(String::new, mm);
+            self.picked_op = i;
+            self.form = Some(OpForm {
+                speed: shown(edit.cutting_speed),
+                feed: shown(edit.feed_per_rev),
+                depth: shown(edit.depth_of_cut),
+                edit,
+            });
+        }
+    }
+
+    /// The cutting data of one kind of operation. IntuiCAM plans, posts and checks again
+    /// with it.
+    fn operation(&mut self, ui: &mut Ui, mut form: OpForm) {
+        let planned = self.planned.as_ref().and_then(|p| {
+            let o = &p.sides.get(self.side)?.plan.operations;
+            Some(o.get(self.picked_op?)?.cutting)
+        });
+        ui.label(RichText::new(form.edit.kind.label()).strong());
+        muted(
+            ui,
+            &planned.map_or_else(
+                || "This operation is left out.".to_string(),
+                |c| {
+                    format!(
+                        "Now {:.0} m/min, {} mm/rev{}. An empty field is IntuiCAM's choice.",
+                        c.cutting_speed,
+                        mm(c.feed_per_rev),
+                        if c.depth_of_cut > 0.0 {
+                            format!(", {} mm deep", mm(c.depth_of_cut))
+                        } else {
+                            String::new()
+                        }
+                    )
+                },
+            ),
+        );
+        if let Some(c) = planned {
+            let field = |ui: &mut Ui, label: &str, value: &mut String, unit: &str| {
+                let l = muted(ui, label);
+                pad::field(ui, label, value, SHORT, Keys::Number, pad::Side::Left)
+                    .labelled_by(l.id);
+                muted(ui, unit);
+            };
+            ui.horizontal(|ui| {
+                field(ui, "Speed", &mut form.speed, "m/min");
+                field(ui, "Feed", &mut form.feed, "mm/rev");
+                // a drill has no depth of cut to choose
+                if c.depth_of_cut > 0.0 {
+                    field(ui, "Depth", &mut form.depth, "mm");
+                }
+            });
+        }
+        // `None`: something is typed that is no usable number
+        let value = |t: &str| match t.trim() {
+            "" => Some(None),
+            t => number(t).filter(|v| *v > 0.0).map(Some),
+        };
+        let typed = value(&form.speed)
+            .zip(value(&form.feed))
+            .zip(value(&form.depth));
+        let mut new = None;
+        let mut back = false;
+        ui.horizontal(|ui| {
+            let w = (ui.available_width() - 3.0 * space::S) / 3.0;
+            let edit =
+                typed.map(
+                    |((cutting_speed, feed_per_rev), depth_of_cut)| OperationOverride {
+                        enabled: true,
+                        cutting_speed,
+                        feed_per_rev,
+                        depth_of_cut,
+                        ..form.edit.clone()
+                    },
+                );
+            // out of the range IntuiCAM takes, a value would be passed over in silence
+            let fits = edit.as_ref().is_some_and(|e| {
+                e.vc().is_some() == e.cutting_speed.is_some()
+                    && e.feed().is_some() == e.feed_per_rev.is_some()
+                    && e.ap().is_some() == e.depth_of_cut.is_some()
+            });
+            let label = if planned.is_some() {
+                "Plan it like this"
+            } else {
+                "Put it back"
+            };
+            if button(ui, label, Role::Mandatory, w, fits) {
+                new = edit;
+            }
+            if planned.is_some() && button(ui, "Leave it out", Role::Neutral, w, true) {
+                new = Some(OperationOverride {
+                    enabled: false,
+                    ..form.edit.clone()
+                });
+            }
+            back = button(ui, "Back", Role::Neutral, w, true);
+        });
+        if let Some(e) = new {
+            if let Some(edits) = self.edits() {
+                edits.operations.retain(|o| o.kind != e.kind);
+                if e != blank(e.kind) {
+                    edits.operations.push(e);
+                }
+            }
+            self.start_plan();
+        } else if back {
+            self.picked_op = None;
+        } else {
+            self.form = Some(form);
+        }
+    }
+}
+
+fn blank(kind: intuicam_cam::OperationKind) -> OperationOverride {
+    OperationOverride {
+        kind,
+        ..OperationOverride::default()
+    }
+}
+
+/// `4 min 10 s`.
+fn minutes(s: f64) -> String {
+    let s = s.round().max(0.0);
+    let (m, s) = ((s / 60.0).floor(), s % 60.0);
+    if m > 0.0 {
+        format!("{m:.0} min {s:.0} s")
+    } else {
+        format!("{s:.0} s")
+    }
+}
+
+/// A menu with its label in front, over the whole width; the number of the entry tapped.
+fn menu<'a>(
+    ui: &mut Ui,
+    label: &str,
+    chosen: &str,
+    on: Option<usize>,
+    names: impl Iterator<Item = &'a str>,
+) -> Option<usize> {
+    let mut taken = None;
+    ui.horizontal(|ui| {
+        let l = ui
+            .allocate_ui_with_layout(
+                Vec2::new(LABEL, design::TOUCH_MIN),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_min_width(LABEL);
+                    muted(ui, label)
+                },
+            )
+            .inner;
+        // a box of its own: a long name is cut off there instead of widening the page
+        let room = Vec2::new(ui.available_width() - space::S, design::TOUCH_MIN);
+        let row = egui::Layout::left_to_right(egui::Align::Center);
+        ui.allocate_ui_with_layout(room, row, |ui| {
+            egui::ComboBox::from_id_salt(("part", label))
+                .selected_text(chosen)
+                .width(room.x)
+                .height(MENU)
+                .truncate()
+                .show_ui(ui, |ui| {
+                    for (i, n) in names.enumerate() {
+                        if ui.selectable_label(on == Some(i), n).clicked() {
+                            taken = Some(i);
+                        }
+                    }
+                })
+                .response
+                .labelled_by(l.id);
+        });
+    });
+    taken
+}
+
+/// An entry of a list over the whole width: what it is, and its data at the right.
+fn row(ui: &mut Ui, what: &str, data: &str) -> bool {
+    let look = design::unselected(ui.ctx());
+    let size = Vec2::new(ui.available_width() - space::S, design::TOUCH_MIN);
+    let r = ui.add(egui::Button::new("").fill(look.fill).min_size(size));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, what));
+    let mid = r.rect.shrink(space::M);
+    let p = ui.painter_at(r.rect);
+    p.text(
+        mid.left_center(),
+        Align2::LEFT_CENTER,
+        what,
+        text::body(),
+        look.text,
+    );
+    p.text(
+        mid.right_center(),
+        Align2::RIGHT_CENTER,
+        data,
+        text::small(),
+        look.text,
+    );
+    r.clicked()
+}
+
+/// The finished part before it is planned: its half section, the front at the right
+/// (ISO 841: Z+ away from the chuck).
+fn section(ui: &mut Ui, outer: &[Zr], bores: &[&[Zr]]) {
+    let rect = ui.available_rect_before_wrap();
+    let th = intuicam_theme::current(ui.ctx()).view;
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, 0.0, th.background.c());
+    let back = outer.iter().map(|q| q.z).fold(0.0, f64::min);
+    let top = outer.iter().map(|q| q.r).fold(1.0, f64::max);
+    let area = rect.shrink(24.0);
+    let k = (area.width() / (-back).max(1.0) as f32).min(area.height() / top as f32);
+    let right = area.center().x + (-back) as f32 * k / 2.0;
+    let at = |q: &Zr| Pos2::new(right + q.z as f32 * k, area.bottom() - q.r as f32 * k);
+    let solid = |c: &[Zr], fill: Color32| {
+        let mut m = egui::Mesh::default();
+        for q in c {
+            let n = m.vertices.len() as u32;
+            m.colored_vertex(at(&Zr::new(q.z, 0.0)), fill);
+            m.colored_vertex(at(q), fill);
+            if n > 0 {
+                m.add_triangle(n - 2, n - 1, n);
+                m.add_triangle(n - 1, n, n + 1);
+            }
+        }
+        p.add(Shape::mesh(m));
+    };
+    let line = |c: &[Zr]| {
+        let edge = Stroke::new(1.5, th.section.c());
+        p.add(Shape::line(c.iter().map(at).collect(), edge));
+    };
+    solid(outer, th.stock.c());
+    line(outer);
+    for b in bores {
+        solid(b, th.background.c());
+        line(b);
+    }
+    let axis = area.bottom();
+    let ends = [Pos2::new(rect.left(), axis), Pos2::new(rect.right(), axis)];
+    p.add(Shape::dashed_line(
+        &ends,
+        Stroke::new(1.0, th.axis.c()),
+        8.0,
+        4.0,
+    ));
+    p.text(
+        Pos2::new(right, axis + 3.0),
+        Align2::RIGHT_TOP,
+        "front",
+        text::small(),
+        th.caption.c(),
+    );
+}

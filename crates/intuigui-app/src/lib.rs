@@ -9,6 +9,7 @@ pub mod design;
 pub mod log;
 pub mod machine;
 pub mod pad;
+pub mod part;
 pub mod program;
 pub mod scan;
 mod set_tools;

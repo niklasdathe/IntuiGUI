@@ -140,7 +140,7 @@ pub fn saved_path(path: &Path) -> PathBuf {
 const FIELD: f32 = 96.0;
 
 /// Height of the list of materials, px: it ends inside a row, so it is seen to go on.
-const MENU: f32 = 368.0;
+pub(crate) const MENU: f32 = 368.0;
 
 /// Width of the button that ends step 1, px.
 const DONE: f32 = 170.0;
@@ -294,7 +294,7 @@ pub struct OpenScan {
 }
 
 /// A number typed with a point or a comma.
-fn number(s: &str) -> Option<f64> {
+pub(crate) fn number(s: &str) -> Option<f64> {
     s.trim()
         .replace(',', ".")
         .parse()
@@ -347,7 +347,7 @@ fn same_thing(a: &Edit, b: &Edit) -> bool {
 }
 
 /// A length without trailing zeros, to 1 µm.
-fn mm(v: f64) -> String {
+pub(crate) fn mm(v: f64) -> String {
     let s = format!("{v:.3}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
@@ -785,18 +785,7 @@ impl OpenScan {
 
     /// Why the last step was refused; otherwise `hint`.
     fn error_or(&self, ui: &mut Ui, hint: &str) {
-        match &self.error {
-            Some(e) => {
-                design::marked(ui, Role::Abnormal, space::S, |ui, ink| {
-                    ui.set_width(ui.available_width());
-                    ui.label(RichText::new(e).font(text::small()).color(ink));
-                });
-            }
-            None if hint.is_empty() => {}
-            None => {
-                muted(ui, hint);
-            }
-        }
+        error_note(ui, self.error.as_deref(), hint);
     }
 
     /// Changes from an earlier time: use them or not. The jaws may have been opened since,
@@ -1601,7 +1590,7 @@ fn name(f: &ScannedFeature) -> String {
 }
 
 /// IntuiCAM's message as a sentence.
-fn sentence(e: &str) -> String {
+pub(crate) fn sentence(e: &str) -> String {
     let mut s: String = e
         .char_indices()
         .map(|(i, c)| if i == 0 { c.to_ascii_uppercase() } else { c })
@@ -1612,7 +1601,23 @@ fn sentence(e: &str) -> String {
     s
 }
 
-fn muted(ui: &mut Ui, s: &str) -> egui::Response {
+/// `error` in the colour of a caution; without one, `hint`.
+pub(crate) fn error_note(ui: &mut Ui, error: Option<&str>, hint: &str) {
+    match error {
+        Some(e) => {
+            design::marked(ui, Role::Abnormal, space::S, |ui, ink| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(e).font(text::small()).color(ink));
+            });
+        }
+        None if hint.is_empty() => {}
+        None => {
+            muted(ui, hint);
+        }
+    }
+}
+
+pub(crate) fn muted(ui: &mut Ui, s: &str) -> egui::Response {
     ui.label(
         RichText::new(s)
             .font(text::small())
@@ -1622,7 +1627,7 @@ fn muted(ui: &mut Ui, s: &str) -> egui::Response {
 
 /// A number field with its label. Its pad opens over the list of programs, so it stays
 /// off the part and the run controls.
-fn field(ui: &mut Ui, label: &str, value: &mut String, unit: &str, keys: Keys) {
+pub(crate) fn field(ui: &mut Ui, label: &str, value: &mut String, unit: &str, keys: Keys) {
     let l = muted(ui, label);
     pad::field(ui, label, value, FIELD, keys, Side::Left).labelled_by(l.id);
     if !unit.is_empty() {
@@ -1630,7 +1635,7 @@ fn field(ui: &mut Ui, label: &str, value: &mut String, unit: &str, keys: Keys) {
     }
 }
 
-fn button(ui: &mut Ui, label: &str, role: Role, width: f32, enabled: bool) -> bool {
+pub(crate) fn button(ui: &mut Ui, label: &str, role: Role, width: f32, enabled: bool) -> bool {
     let (s, stroke) = design::button_look(ui.ctx(), role);
     let b = Button::new(RichText::new(label).font(text::body()).color(s.text))
         .fill(s.fill)
@@ -1640,7 +1645,12 @@ fn button(ui: &mut Ui, label: &str, role: Role, width: f32, enabled: bool) -> bo
 }
 
 /// One of a few choices, marked when it is the one taken.
-fn choice(ui: &mut Ui, label: &str, on: bool) -> bool {
+pub(crate) fn choice(ui: &mut Ui, label: &str, on: bool) -> bool {
+    choice_of(ui, label, on, 96.0)
+}
+
+/// A [`choice`] at least `width` wide, for a row with many of them.
+pub(crate) fn choice_of(ui: &mut Ui, label: &str, on: bool, width: f32) -> bool {
     let look = if on {
         design::selected(ui.ctx())
     } else {
@@ -1648,13 +1658,13 @@ fn choice(ui: &mut Ui, label: &str, on: bool) -> bool {
     };
     let b = Button::new(RichText::new(label).font(text::body()).color(look.text))
         .fill(look.fill)
-        .min_size(egui::vec2(96.0, design::TOUCH_MIN));
+        .min_size(egui::vec2(width, design::TOUCH_MIN));
     let r = ui.add(b);
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
     r.clicked()
 }
 
-fn action(ui: &mut Ui, label: &str, enabled: bool) -> bool {
+pub(crate) fn action(ui: &mut Ui, label: &str, enabled: bool) -> bool {
     button(
         ui,
         label,
