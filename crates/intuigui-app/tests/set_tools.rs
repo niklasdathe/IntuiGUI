@@ -16,7 +16,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_mock::{MockConfig, MockLathe};
-use intuigui_protocol::{Command, OperatingMode, ProgramState, ToolEntry, ToolValues};
+use intuigui_protocol::{Axis, Command, OperatingMode, ProgramState, ToolEntry, ToolValues};
 
 type H = Harness<'static, IntuiGui>;
 
@@ -28,6 +28,8 @@ fn harness(dir: &Path) -> H {
         pocket: Some(number),
         x_offset: 0.0,
         z_offset: 0.0,
+        x_wear: 0.0,
+        z_wear: 0.0,
         nose_radius,
         orientation: Some(q),
         comment: comment.into(),
@@ -256,6 +258,8 @@ fn it_does_not_cut_on_offsets_changed_since_the_plan_or_beside_the_bar() {
             number: 1,
             x_offset: 1.0,
             z_offset: 0.0,
+            x_wear: 0.0,
+            z_wear: 0.0,
             nose_radius: 0.4,
             orientation: 2,
         }),
@@ -268,7 +272,7 @@ fn it_does_not_cut_on_offsets_changed_since_the_plan_or_beside_the_bar() {
 }
 
 // Reference: closed form, the bar came out 0.08 mm too thick, so the tip has to go 0.04 mm
-// nearer to the axis.
+// nearer to the axis. The offset the machine uses changes, the tool's own does not (issue #137).
 #[test]
 fn a_part_that_is_too_thick_corrects_the_tool() {
     let dir = folder("correction");
@@ -278,7 +282,19 @@ fn a_part_that_is_too_thick_corrects_the_tool() {
     enter(&mut h, "Wanted Ø", "20");
     enter(&mut h, "Part's Ø", "20,08");
     press(&mut h, "Correct the tool");
-    assert!((tool(&mut h, 1).x_offset + 0.04).abs() < 1e-9);
+    let t = tool(&mut h, 1);
+    assert!((t.x_offset + 0.04).abs() < 1e-9);
+    assert!((t.x_wear + 0.04).abs() < 1e-9 && t.own_offset(Axis::X).abs() < 1e-9);
+    // the next part is 0.02 mm too thin: the wear takes both corrections
+    enter(&mut h, "Wanted Ø", "20");
+    enter(&mut h, "Part's Ø", "19.98");
+    h.get_by_label("X wear: -0.040 now, will be -0.030");
+    press(&mut h, "Correct the tool");
+    assert!((tool(&mut h, 1).x_wear + 0.03).abs() < 1e-9);
+    // corrections that add up to more than wear are refused
+    enter(&mut h, "Wanted Ø", "20");
+    enter(&mut h, "Part's Ø", "20.46");
+    h.get_by_label_contains("Fit a new insert and touch the tool off.");
     // half a millimetre is not wear
     enter(&mut h, "Wanted Ø", "20");
     enter(&mut h, "Part's Ø", "21");

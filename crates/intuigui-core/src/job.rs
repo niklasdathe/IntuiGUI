@@ -308,6 +308,8 @@ mod tests {
             pocket: Some(number),
             x_offset: 0.0,
             z_offset: 0.0,
+            x_wear: 0.0,
+            z_wear: 0.0,
             nose_radius: r,
             orientation: q,
             comment: String::new(),

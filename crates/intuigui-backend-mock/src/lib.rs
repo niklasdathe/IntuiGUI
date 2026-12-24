@@ -155,6 +155,8 @@ fn modulathe_v2_tools() -> Vec<ToolEntry> {
         pocket: Some(number),
         x_offset: 0.0,
         z_offset: 0.0,
+        x_wear: 0.0,
+        z_wear: 0.0,
         nose_radius: d / 2.0,
         orientation: Some(q),
         comment: comment.to_string(),
@@ -1109,6 +1111,8 @@ impl Controller for MockLathe {
                 for t in self.cfg.tools.iter_mut().filter(|t| t.number == v.number) {
                     t.x_offset = v.x_offset;
                     t.z_offset = v.z_offset;
+                    t.x_wear = v.x_wear;
+                    t.z_wear = v.z_wear;
                     t.nose_radius = v.nose_radius;
                     t.orientation = Some(v.orientation);
                 }
@@ -1125,8 +1129,8 @@ impl Controller for MockLathe {
                 let offset = self.position[i] - self.work_offsets[self.work][i] - position;
                 for t in self.cfg.tools.iter_mut().filter(|t| t.number == self.tool) {
                     match axis {
-                        Axis::X => t.x_offset = offset,
-                        Axis::Z => t.z_offset = offset,
+                        Axis::X => (t.x_offset, t.x_wear) = (offset, 0.0),
+                        Axis::Z => (t.z_offset, t.z_wear) = (offset, 0.0),
                         _ => return Err(CommandError::Unsupported),
                     }
                 }
@@ -1157,6 +1161,8 @@ impl Controller for MockLathe {
                     pocket: Some(*number),
                     x_offset: 0.0,
                     z_offset: 0.0,
+                    x_wear: 0.0,
+                    z_wear: 0.0,
                     nose_radius: 0.0,
                     orientation: Some(0),
                     comment: name.trim().to_string(),

@@ -81,6 +81,15 @@ pub(crate) fn number(typed: &str) -> Option<f64> {
         .filter(|v: &f64| v.is_finite())
 }
 
+/// A tool's own offset, followed by its wear with its sign, if it has any.
+fn own_and_wear(own: f64, wear: f64) -> String {
+    match show(wear).as_str() {
+        "0.000" => show(own),
+        w if w.starts_with('-') => format!("{} {w}", show(own)),
+        w => format!("{} +{w}", show(own)),
+    }
+}
+
 pub(crate) fn show(v: f64) -> String {
     // no "-0.000"
     let r = (v * 1000.0).round() / 1000.0 + 0.0;
@@ -133,6 +142,8 @@ struct Draft {
     name: String,
     x: String,
     z: String,
+    x_wear: String,
+    z_wear: String,
     radius: String,
     orientation: u8,
 }
@@ -141,8 +152,10 @@ impl Draft {
     fn new(from: &ToolEntry) -> Draft {
         Draft {
             name: from.comment.clone(),
-            x: show(from.x_offset),
-            z: show(from.z_offset),
+            x: show(from.own_offset(Axis::X)),
+            z: show(from.own_offset(Axis::Z)),
+            x_wear: show(from.x_wear),
+            z_wear: show(from.z_wear),
             radius: show(from.nose_radius),
             orientation: from.orientation.unwrap_or(0),
             from: from.clone(),
@@ -164,6 +177,12 @@ impl Draft {
         }
         if self.z == old.z {
             self.z = new.z;
+        }
+        if self.x_wear == old.x_wear {
+            self.x_wear = new.x_wear;
+        }
+        if self.z_wear == old.z_wear {
+            self.z_wear = new.z_wear;
         }
         if self.radius == old.radius {
             self.radius = new.radius;
@@ -203,10 +222,29 @@ impl Draft {
         if nose_radius < 0.0 {
             return Err("The nose radius cannot be negative.");
         }
+        let own = |axis| self.from.own_offset(axis);
+        let x = read(&self.x, own(Axis::X), "The X offset is not a number.")?;
+        let z = read(&self.z, own(Axis::Z), "The Z offset is not a number.")?;
+        let x_wear = read(
+            &self.x_wear,
+            self.from.x_wear,
+            "The X wear is not a number.",
+        )?;
+        let z_wear = read(
+            &self.z_wear,
+            self.from.z_wear,
+            "The Z wear is not a number.",
+        )?;
+        let typed = (x_wear, z_wear) != (self.from.x_wear, self.from.z_wear);
+        if typed && crate::set_tools::too_worn(x_wear, z_wear) {
+            return Err("That is too much for wear. Touch the tool off again.");
+        }
         Ok(ToolValues {
             number: self.from.number,
-            x_offset: read(&self.x, self.from.x_offset, "The X offset is not a number.")?,
-            z_offset: read(&self.z, self.from.z_offset, "The Z offset is not a number.")?,
+            x_offset: x + x_wear,
+            z_offset: z + z_wear,
+            x_wear,
+            z_wear,
             nose_radius,
             orientation: self.orientation,
         })
@@ -530,7 +568,7 @@ impl ToolsPage {
         if self.task == Task::TouchOff {
             ui.add_space(space::S);
             if let Some(v) = self.correction.ui(ui, t, self.dir.as_ref(), can) {
-                set.push((format!("Correction of T{n}"), Command::SetTool(v)));
+                set.push((format!("Wear of T{n}"), Command::SetTool(v)));
             }
         }
     }
@@ -580,9 +618,10 @@ impl ToolsPage {
                 preview(
                     ui,
                     Axis::X,
-                    t.x_offset,
+                    t.own_offset(Axis::X),
                     radius.map(|r| new_tool_offset(s, Axis::X, r)),
                 );
+                wear_goes(ui, "X wear", t.x_wear, radius.is_some());
                 if let Some(position) = pressed {
                     let axis = Axis::X;
                     set.push((
@@ -601,9 +640,10 @@ impl ToolsPage {
             preview(
                 ui,
                 Axis::Z,
-                t.z_offset,
+                t.own_offset(Axis::Z),
                 z.map(|z| new_tool_offset(s, Axis::Z, z)),
             );
+            wear_goes(ui, "Z wear", t.z_wear, z.is_some());
             if let Some(position) = pressed {
                 let axis = Axis::Z;
                 set.push((
@@ -656,7 +696,9 @@ impl ToolsPage {
             words(ui, "Name", &mut draft.name, can, Side::Under);
             field(ui, "Nose radius", &mut draft.radius, can);
             field(ui, "X offset", &mut draft.x, can);
+            field(ui, "X wear", &mut draft.x_wear, can);
             field(ui, "Z offset", &mut draft.z, can);
+            field(ui, "Z wear", &mut draft.z_wear, can);
             ui.horizontal(|ui| {
                 egui::Grid::new("tip")
                     .spacing(Vec2::splat(4.0))
@@ -788,10 +830,20 @@ fn position(ui: &mut Ui, s: &MachineStatus) {
 
 /// What an offset is and what it will become.
 pub(crate) fn preview(ui: &mut Ui, axis: Axis, now: f64, new: Option<f64>) {
-    let name = axis.letter();
+    preview_of(ui, &format!("{} offset", axis.letter()), now, new);
+}
+
+/// Says that a touch-off sets the wear back to 0, where there is any.
+fn wear_goes(ui: &mut Ui, name: &str, wear: f64, measured: bool) {
+    if wear != 0.0 {
+        preview_of(ui, name, wear, measured.then_some(0.0));
+    }
+}
+
+pub(crate) fn preview_of(ui: &mut Ui, name: &str, now: f64, new: Option<f64>) {
     let line = match new {
-        Some(v) => format!("{name} offset: {} now, will be {}", show(now), show(v)),
-        None => format!("{name} offset: {} now", show(now)),
+        Some(v) => format!("{name}: {} now, will be {}", show(now), show(v)),
+        None => format!("{name}: {} now", show(now)),
     };
     ui.label(
         RichText::new(line)
@@ -979,8 +1031,8 @@ fn tool_row(ui: &mut Ui, t: &ToolEntry, picked: bool, in_place: bool) -> egui::R
         "{}r {}  X {}  Z {}",
         if in_place { "In place  " } else { "" },
         show(t.nose_radius),
-        show(t.x_offset),
-        show(t.z_offset)
+        own_and_wear(t.own_offset(Axis::X), t.x_wear),
+        own_and_wear(t.own_offset(Axis::Z), t.z_wear)
     );
     let values = line(values, text::small(), quiet, width);
     let top = rect.center().y - (name.size().y + values.size().y) / 2.0;
@@ -1100,6 +1152,8 @@ mod tests {
             pocket: Some(3),
             x_offset: 1.234_567,
             z_offset: -2.0,
+            x_wear: 0.0,
+            z_wear: 0.0,
             nose_radius: 0.4,
             orientation: Some(2),
             comment: String::new(),

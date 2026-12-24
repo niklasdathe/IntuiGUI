@@ -270,6 +270,67 @@ fn every_control_is_reachable_at_720p_and_locked_before_homing() {
     shot(&mut h, "tools-page-1280x720.png");
 }
 
+// Reference: closed form, the offset the machine uses is the tool's own plus its wear, and the
+// position moves by the wear (`LinuxCNC G-code reference`, "G43"). That LinuxCNC uses the sum
+// is checked in the backend's `tests/tool_table.rs`. No outside reference for the steps on the
+// page: regression test (issue #137).
+#[test]
+fn wear_stands_apart_from_the_tools_own_offset() {
+    let mut h = harness(1280.0, 800.0);
+    at(&mut h, "G7 G0 X37 Z32");
+    press(&mut h, "Tools");
+    press(&mut h, "T1 is in the toolpost");
+    enter(&mut h, "Measured Ø", "24.8");
+    press(&mut h, "Set X");
+    // the part came out 0.08 mm too thick
+    enter(&mut h, "Wanted Ø", "20");
+    enter(&mut h, "Part's Ø", "20.08");
+    h.get_by_label("X wear: 0.000 now, will be -0.040")
+        .scroll_to_me();
+    steps(&mut h, 4);
+    shot(&mut h, "tools-wear.png");
+    press(&mut h, "Correct the tool");
+    let t = tool(&mut h, 1);
+    assert!((t.x_offset - 6.06).abs() < 1e-9 && (t.x_wear + 0.04).abs() < 1e-9);
+    let x = axis(&state(&mut h).work_position, Axis::X);
+    assert!((x - 12.44).abs() < 1e-9, "{x}");
+
+    // Both stand in the values. Wear by hand leaves the tool's own offset.
+    press(&mut h, "Values");
+    enter(&mut h, "Z wear", "0,05");
+    shot(&mut h, "tools-wear-values.png");
+    press(&mut h, "Save values");
+    let t = tool(&mut h, 1);
+    assert!((t.z_offset - 0.05).abs() < 1e-9 && (t.x_offset - 6.06).abs() < 1e-9);
+    assert!((t.own_offset(Axis::X) - 6.1).abs() < 1e-9 && t.own_offset(Axis::Z).abs() < 1e-9);
+    enter(&mut h, "Z wear", "5");
+    h.get_by_label("That is too much for wear. Touch the tool off again.");
+    enter(&mut h, "Z wear", "0.05");
+
+    // A new insert starts without wear, on the same own offset.
+    press(&mut h, "Touch off");
+    press(&mut h, "New insert: no wear");
+    let t = tool(&mut h, 1);
+    assert!((t.x_offset - 6.1).abs() < 1e-9 && t.z_offset.abs() < 1e-9);
+    assert_eq!((t.x_wear, t.z_wear), (0.0, 0.0));
+    assert!(h.query_by_label("New insert: no wear").is_none());
+
+    // Touching off measures the tip as it is, so its wear starts again.
+    enter(&mut h, "Wanted Ø", "20");
+    enter(&mut h, "Part's Ø", "20.1");
+    press(&mut h, "Correct the tool");
+    enter(&mut h, "Measured Ø", "24.7");
+    h.get_by_label("X offset: 6.100 now, will be 6.150");
+    h.get_by_label("X wear: -0.050 now, will be 0.000");
+    h.get_by_label("Set X").scroll_to_me();
+    steps(&mut h, 4);
+    shot(&mut h, "tools-wear-touch-off.png");
+    press(&mut h, "Set X");
+    let t = tool(&mut h, 1);
+    assert!((t.x_offset - 6.15).abs() < 1e-9 && t.x_wear == 0.0, "{t:?}");
+    assert!(h.state().machine.log().entries().is_empty());
+}
+
 /// Types on the pad that is open, with Shift for each capital.
 fn tap_keys(h: &mut H, typed: &str) {
     for c in typed.chars() {
