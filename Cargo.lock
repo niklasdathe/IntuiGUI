@@ -1785,6 +1785,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "image",
+ "intuicam-analysis",
  "intuicam-cam",
  "intuicam-geom",
  "intuicam-io",

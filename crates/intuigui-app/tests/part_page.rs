@@ -8,6 +8,7 @@
 //! With `INTUIGUI_SCREENSHOTS=1` it also writes `docs/images/part-*.png`.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use egui_kittest::Harness;
@@ -49,15 +50,34 @@ fn table(name: &str) -> Vec<ToolEntry> {
     lines.lines().filter_map(entry).collect()
 }
 
+/// A folder with copies of the parts: the page saves the choices for a part beside it.
+fn folder() -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir()
+        .join(format!("intuigui-steps-{}-{n}", std::process::id()))
+        .join("steps");
+    std::fs::remove_dir_all(&dir).unwrap_or(());
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    for f in ["collar_shaft.step", "showcase_shaft.step"] {
+        std::fs::copy(steps().join(f), dir.join(f)).unwrap_or_else(|e| panic!("{e}"));
+    }
+    dir
+}
+
 /// The page on a stand-in lathe that is on and homed and holds these tools.
 fn page(size: egui::Vec2, tools: Vec<ToolEntry>) -> H {
     page_on(MockConfig::intui_lathe(), size, tools)
 }
 
-fn page_on(mut c: MockConfig, size: egui::Vec2, tools: Vec<ToolEntry>) -> H {
+fn page_on(c: MockConfig, size: egui::Vec2, tools: Vec<ToolEntry>) -> H {
+    page_in(&folder(), c, size, tools)
+}
+
+fn page_in(dir: &Path, mut c: MockConfig, size: egui::Vec2, tools: Vec<ToolEntry>) -> H {
     c.tools = tools;
     let mut gui = IntuiGui::new(Box::new(MockLathe::new(c)));
-    gui.machine.set_program_dir(steps());
+    gui.machine.set_program_dir(dir.to_path_buf());
     for cmd in [
         Command::ResetEmergencyStop,
         Command::PowerOn,
@@ -298,6 +318,85 @@ fn a_changed_operation_is_planned_as_intuicam_plans_it() {
         posted(&h, "collar_shaft.ngc"),
         text("collar_shaft_slower.ngc.expected")
     );
+}
+
+// Reference: the program IntuiCAM's command line writes with `--fit "Ø20 h6"` (`SOURCE.md`).
+// The part is planned twice, the second time on a page opened anew, from the saved choices.
+#[test]
+fn a_fit_is_planned_as_intuicam_plans_it_and_kept() {
+    let dir = folder();
+    let open = || {
+        page_in(
+            &dir,
+            MockConfig::intui_lathe(),
+            PANEL,
+            table("collar_shaft.tbl"),
+        )
+    };
+    let mut h = open();
+    press(&mut h, "collar_shaft.step");
+    wait_for(&mut h, "Plan the part");
+    choose(&mut h, "Material", "Carbon steel C45");
+    press(&mut h, "Fits: None");
+    picture(&mut h, "fits");
+    press(&mut h, "Ø20");
+    picture(&mut h, "fit-classes");
+    press(&mut h, "h6");
+    press(&mut h, "Back to the set-up");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "It is held like this");
+    let expected = text("collar_shaft_fit.ngc.expected");
+    assert_eq!(posted(&h, "collar_shaft.ngc"), expected);
+    drop(h);
+
+    let mut h = open();
+    press(&mut h, "collar_shaft.step");
+    wait_for(&mut h, "Set up as the last time.");
+    h.get_by_label_contains("Ø20 h6");
+    picture(&mut h, "last-time");
+    // no program before the operator says so
+    assert!(
+        h.state()
+            .machine
+            .program_page()
+            .selected_program()
+            .is_none()
+    );
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "It is held like this");
+    assert_eq!(posted(&h, "collar_shaft.ngc"), expected);
+    drop(h);
+
+    // another part under the same name does not take them over
+    let other = steps().join("showcase_shaft.step");
+    std::fs::copy(other, dir.join("collar_shaft.step")).unwrap_or_else(|e| panic!("{e}"));
+    let mut h = open();
+    press(&mut h, "collar_shaft.step");
+    wait_for(&mut h, "Its earlier set-up is not used.");
+    h.get_by_label("Choose the material.");
+}
+
+// Reference: LinuxCNC refuses `T.. M6` for a tool that is not in its table ("Requested tool
+// not found in the tool table"; the live test tries it); the names are those of the table
+// IntuiCAM's command line writes (`collar_shaft.tbl`).
+#[test]
+fn a_tool_the_lathe_does_not_have_is_named_and_holds_the_program_back() {
+    let mut tools = table("collar_shaft.tbl");
+    tools.retain(|t| t.number != 7);
+    for t in &mut tools {
+        if t.number == 3 {
+            t.comment = "Knurling tool".into();
+        }
+    }
+    let mut h = page(PANEL, tools);
+    plan(&mut h, "collar_shaft.step", "Carbon steel C45");
+    wait_for(&mut h, "It is held like this");
+    // both said in full where the part is held, not only on the check card
+    h.get_by_label_contains("Set them right on the Tools page. T3 is \"Knurling tool\"");
+    picture(&mut h, "missing-tool");
+    press(&mut h, "It is held like this and the zero is set");
+    h.get_by_label_contains("Blocked: T7 (A08H-SCLCR06 boring bar 8 mm)");
+    assert!(!enabled(&h, "Run program"));
 }
 
 // Reference: IntuiCAM's release gate: its command line refuses this part with this set of

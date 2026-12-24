@@ -385,6 +385,7 @@ impl ProgramPage {
     /// Opens the part at `path`: there is no program until it is planned.
     fn select_part(&mut self, path: &Path) -> bool {
         self.no_program();
+        let saved = self.read_text(&part::saved_path(path)).ok();
         match self.read(path) {
             Ok(bytes) => {
                 self.error = None;
@@ -392,7 +393,7 @@ impl ProgramPage {
                 let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("part");
                 self.part = Some(match parked {
                     Some(i) => self.parked_parts.remove(i),
-                    None => OpenPart::open(name, bytes, self.machine.as_deref()),
+                    None => OpenPart::open(name, bytes, self.machine.as_deref(), saved.as_deref()),
                 });
                 self.take_planned();
                 true
@@ -465,6 +466,21 @@ impl ProgramPage {
         self.selected = Some((path, m.text.lines().map(String::from).collect()));
         if let Some((_, manifest)) = &mut self.scan {
             *manifest = m.manifest;
+        }
+    }
+
+    /// Saves the choices for a part beside it, when it was planned.
+    fn save_part(&mut self) {
+        let (Some(path), Some(text)) = (
+            self.picked.clone(),
+            self.part.as_mut().and_then(OpenPart::take_save),
+        ) else {
+            return;
+        };
+        if let Err(e) = self.write(&part::saved_path(&path), &text)
+            && let Some(p) = &mut self.part
+        {
+            p.not_saved(&e.to_string());
         }
     }
 
@@ -753,6 +769,7 @@ impl ProgramPage {
         {
             self.save_changes();
         }
+        self.save_part();
         if let Some(p) = &mut self.part {
             p.poll();
             if let Some(Ok(table)) = &self.tool_table {
@@ -761,6 +778,11 @@ impl ProgramPage {
             if p.take_changed() {
                 self.take_planned();
             }
+        }
+        let problems = self.tool_problems();
+        let problems = problems.iter().map(ToString::to_string).collect();
+        if let (Some(p), Some(Ok(table))) = (&mut self.part, &self.tool_table) {
+            p.sees_problems(problems, table);
         }
         let loaded = status.program.as_deref();
         let selected_path = self.selected.as_ref().map(|(p, _)| p.display().to_string());

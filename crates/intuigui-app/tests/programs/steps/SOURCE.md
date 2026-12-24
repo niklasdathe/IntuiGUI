@@ -15,12 +15,15 @@ intuicam plan showcase_shaft.step --material 42crmo4 --tools paulimot-12mm \
   -o showcase_shaft.ngc --job showcase_shaft.intuijob --tool-table showcase_shaft.tbl
 intuicam plan collar_shaft.step --material c45 --machine modulathe-v2 \
   --tools paulimot-12mm-drills -o collar_shaft_modulathe.ngc
+intuicam plan collar_shaft.step --material c45 --tools intui-standard \
+  --fit "Ø20 h6" -o collar_shaft.ngc
 ```
 
 - Machine: the Intui lathe, which the command line takes when none is named.
 - `*.expected`: the programs and job files.
 - `collar_shaft_slower.ngc.expected`: `collar_shaft` again, from the project the command line
   saved (`--project`) with rough turning set to 150 m/min in its `settings.overrides`.
+- `collar_shaft_fit.ngc.expected`: the last of these calls.
 - `collar_shaft_modulathe.ngc.expected`: for the lathe that `linuxcnc-lathe-sim` simulates,
   with the tools of its table.
 - `*.tbl`: LinuxCNC tool tables that hold the tools of the job.

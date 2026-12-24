@@ -26,6 +26,7 @@ intuicam-project.workspace = true
 intuicam-nc.workspace = true
 intuicam-cam.workspace = true
 intuicam-geom.workspace = true
+intuicam-analysis.workspace = true
 intuicam-tooling.workspace = true
 eframe.workspace = true
 web-time.workspace = true

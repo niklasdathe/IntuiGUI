@@ -176,15 +176,23 @@ fn a_faced_part_runs_from_its_new_front_face() {
     });
 }
 
-// Reference: the same runner, on the program IntuiCAM's command line posted from the same
-// STEP file (tests/programs/steps/SOURCE.md). The page finds the set of tools by itself, from
-// the tool table LinuxCNC has loaded.
-#[test]
-fn a_step_part_covers_what_the_runner_covers() {
+/// A folder with the part, since the page saves the choices for it beside it.
+fn step_folder(name: &str) -> PathBuf {
     let steps = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/steps");
-    // the page says: 69 mm out of the jaws, the zero 1 mm behind the front end
-    let g54_z = intuicam_nc::MachineKinematics::MODULATHE_V2_SIM.jaw_face_z_mm + 68.0;
-    let expected = steps.join("collar_shaft_modulathe.ngc.expected");
+    let dir = std::env::temp_dir().join(format!("intuigui-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| {
+            std::fs::copy(
+                steps.join("collar_shaft.step"),
+                dir.join("collar_shaft.step"),
+            )
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+    dir
+}
+
+/// Plans the part of [`step_folder`] on the page.
+fn plan_step(h: &mut H) {
     let wait_for = |h: &mut H, label: &str| {
         let t0 = Instant::now();
         while h.query_by_label_contains(label).is_none() {
@@ -195,13 +203,25 @@ fn a_step_part_covers_what_the_runner_covers() {
         h.step();
         h.step();
     };
-    differential(&steps, &expected, g54_z, |h| {
-        press(h, "collar_shaft.step");
-        wait_for(h, "Plan the part");
-        press(h, "Material");
-        tap(h, "Carbon steel C45");
-        press(h, "Plan the part");
-        wait_for(h, "let it stand out 69 mm");
+    press(h, "collar_shaft.step");
+    wait_for(h, "Plan the part");
+    press(h, "Material");
+    tap(h, "Carbon steel C45");
+    press(h, "Plan the part");
+    wait_for(h, "let it stand out 69 mm");
+}
+
+// Reference: the same runner, on the program IntuiCAM's command line posted from the same
+// STEP file (tests/programs/steps/SOURCE.md). The page finds the set of tools by itself, from
+// the tool table LinuxCNC has loaded.
+#[test]
+fn a_step_part_covers_what_the_runner_covers() {
+    let steps = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/steps");
+    // the page says: 69 mm out of the jaws, the zero 1 mm behind the front end
+    let g54_z = intuicam_nc::MachineKinematics::MODULATHE_V2_SIM.jaw_face_z_mm + 68.0;
+    let expected = steps.join("collar_shaft_modulathe.ngc.expected");
+    differential(&step_folder("run-step"), &expected, g54_z, |h| {
+        plan_step(h);
         h.get_by_label_contains("its zero 1 mm behind the front end");
         let page = h.state().machine.program_page();
         let program = page
@@ -211,6 +231,46 @@ fn a_step_part_covers_what_the_runner_covers() {
         assert_eq!(text(program), text(&expected));
         press(h, "It is held like this and the zero is set");
     });
+}
+
+// Reference: LinuxCNC itself, which refuses to change to a tool that is not in its table.
+#[test]
+fn a_tool_linuxcnc_does_not_have_is_named_before_the_start() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((lcnc, sim)) = env_dirs() else {
+        eprintln!("skipped: set LINUXCNC_DIR and LINUXCNC_LATHE_SIM_DIR");
+        return;
+    };
+    let (_sim, mut h) = switched_on(&lcnc, &sim, &step_folder("run-missing"));
+    for cmd in [
+        Command::SetMode(OperatingMode::ManualDataInput),
+        Command::RemoveTool(7),
+    ] {
+        let c = h.state_mut().machine.controller_mut();
+        c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
+        sleep(Duration::from_millis(500));
+    }
+    press(&mut h, "Program");
+    plan_step(&mut h);
+    h.get_by_label_contains("is not in the machine's tool table. Set them right");
+    h.get_by_label_contains("Blocked: T7 (");
+    press(&mut h, "It is held like this and the zero is set");
+    let run = h.get_by_label("Run program").accesskit_node();
+    assert!(run.is_disabled());
+
+    // the program's own tool change
+    let c = h.state_mut().machine.controller_mut();
+    let _ = c.command(&Command::ManualDataInput("T7 M06 G43".into()));
+    let t0 = Instant::now();
+    loop {
+        h.step();
+        let log = h.state().machine.log().entries();
+        if log.iter().any(|e| e.text.contains("tool 7 not found")) {
+            break;
+        }
+        assert!(t0.elapsed() < Duration::from_secs(10), "{log:?}");
+        sleep(Duration::from_millis(100));
+    }
 }
 
 /// LinuxCNC on the sim, switched on and homed, and the page listing `folder`.
