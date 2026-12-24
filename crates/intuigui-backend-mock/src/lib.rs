@@ -712,6 +712,8 @@ impl MockLathe {
             }
             let sets_data = has('G', 100);
             let unit = if inch { 25.4 } else { 1.0 };
+            // G53: this block is in machine coordinates (LinuxCNC G-code reference)
+            let machine = has('G', 530);
             let mut hold = false;
             let word = |w: char| words.iter().find(|(l, _)| *l == w).map(|(_, v)| *v);
             if words.contains(&('G', 97.0)) {
@@ -758,7 +760,8 @@ impl MockLathe {
                     } else {
                         *value
                     };
-                    target[i] = v * unit + work[i] + tool_offset[i];
+                    let offset = work[i] + tool_offset[i];
+                    target[i] = v * unit + if machine { 0.0 } else { offset };
                     has_axis = true;
                 }
             }

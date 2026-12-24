@@ -12,7 +12,8 @@
 //! scan, two smaller diameters and a groove. What the program cuts is checked in IntuiCAM
 //! (`crates/intuicam-project/tests/rework.rs`), on LinuxCNC's own positions.
 //!
-//! And for a part planned on the page from its STEP file (issue #127).
+//! And for a part planned on the page from its STEP file (issue #127), and for the scan itself
+//! (issue #75).
 //!
 //! Needs `LINUXCNC_DIR` and `LINUXCNC_LATHE_SIM_DIR`; skips without them. Also needs a
 //! wgpu driver (Mesa), like the other screen tests.
@@ -30,6 +31,7 @@ use common::{env_dirs, start_sim};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use intuigui_app::log::Kind;
+use intuigui_app::scan_cycle::{INTUI_AHEAD, ScanPath, Scanner};
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
 use intuigui_protocol::{Axis, Command, MachineStatus, OperatingMode, ProgramState};
@@ -176,6 +178,47 @@ fn a_faced_part_runs_from_its_new_front_face() {
     });
 }
 
+// Reference: the sim's own runner on the text of the path, and the closed form of the way: the
+// slide stands 109 mm behind the beam, so with the zero at machine Z 20 it ends at Z 131
+// (roadmap 8.1). Only the motion is LinuxCNC's; the profile that arrives is simulated.
+#[test]
+fn a_scan_covers_what_the_runner_covers() {
+    let dir = std::env::temp_dir().join(format!("intuigui-run-cycle-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    let path = ScanPath {
+        back: -49.0,
+        front: 2.0,
+        stops: Vec::new(),
+        dwell: 0.0,
+        rpm: 571.8,
+        max_gap: 0.0,
+        ahead: INTUI_AHEAD,
+        tools_x: 66.0,
+        offset: "G54",
+    };
+    assert!((20.0 + path.front + path.ahead - 131.0).abs() < 1e-9);
+    // outside the page's folder
+    let ngc = std::env::temp_dir().join(format!("intuigui-cycle-{}.ngc", std::process::id()));
+    std::fs::write(&ngc, path.program()).unwrap_or_else(|e| panic!("{e}"));
+    differential_from("Start the scan", &dir, &ngc, 20.0, |h| {
+        h.state_mut().machine.set_scanner(Scanner::simulated());
+        h.step();
+        press(h, "Scan a part");
+        enter(h, "Front face to jaws", "50");
+        enter(h, "Name of the part", "old shaft");
+        h.key_press(egui::Key::Enter);
+        h.step();
+        h.step();
+        let status = status(h);
+        let cycle = h.state().machine.program_page().cycle();
+        let shown = cycle.map(|c| c.path(&status));
+        assert_eq!(shown, Some(Ok(path)));
+    });
+    // without LinuxCNC nothing ran
+    let kept = dir.join("old_shaft.json").exists();
+    assert!(kept || env_dirs().is_none(), "the profile is kept");
+}
+
 /// A folder with the part, since the page saves the choices for it beside it.
 fn step_folder(name: &str) -> PathBuf {
     let steps = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/steps");
@@ -312,6 +355,17 @@ fn switched_on(lcnc: &Path, sim: &Path, folder: &Path) -> (common::Sim, H) {
 /// Runs `ngc` with the sim's runner, then what `pick` picks on the page listing `folder`,
 /// with work zero at machine z `g54_z`, and compares the ranges.
 fn differential(folder: &Path, ngc: &Path, g54_z: f64, pick: impl FnOnce(&mut H)) {
+    differential_from("Run program", folder, ngc, g54_z, pick);
+}
+
+/// [`differential`] for a program that the button `start` starts.
+fn differential_from(
+    start: &str,
+    folder: &Path,
+    ngc: &Path,
+    g54_z: f64,
+    pick: impl FnOnce(&mut H),
+) {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let Some((lcnc, sim)) = env_dirs() else {
         eprintln!("skipped: set LINUXCNC_DIR and LINUXCNC_LATHE_SIM_DIR");
@@ -351,7 +405,7 @@ fn differential(folder: &Path, ngc: &Path, g54_z: f64, pick: impl FnOnce(&mut H)
     }
     press(&mut h, "Program");
     pick(&mut h);
-    press(&mut h, "Run program");
+    press(&mut h, start);
     let (mut x0, mut x1, mut z0, mut z1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
     let t0 = Instant::now();
     let mut started = false;
@@ -407,7 +461,8 @@ fn differential(folder: &Path, ngc: &Path, g54_z: f64, pick: impl FnOnce(&mut H)
     h.step();
     h.step();
     // the runner ran the program to its end, and so says the scanned part's record (#106)
-    if let Some(scan) = h.state().machine.program_page().scan() {
+    let page = h.state().machine.program_page();
+    if let Some(scan) = page.scan().filter(|_| start == "Run program") {
         let ends: Vec<_> = scan.cuts().iter().map(|c| c.end).collect();
         assert_eq!(ends, [intuigui_app::scan::CutEnd::Finished]);
     }

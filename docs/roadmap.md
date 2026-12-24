@@ -464,7 +464,30 @@ built.
 - The front end can be faced. The page then moves the work zero to the new face when asked,
   and nothing runs before that.
 - Left in 8.3: lengths, and bores that are stepped or open at the back only. Left in 8.4:
-  the work zero is set by hand on the front face, as for any program. 8.1, 8.5 and 8.6 are not started.
+  the work zero is set by hand on the front face, as for any program. 8.6 is not started.
+
+**Status of 8.1 and 8.5 (2026-12-24, issue #75).** The scan runs from the program page, on a
+simulated scanner: no scanner has been built, and none of the sizes below was measured.
+
+![The way of the scan, shown before anything moves](images/cycle-path.png)
+
+![The result: each size with its limits and its decision](images/cycle-report.png)
+
+- *Scan a part* takes the way to the jaws and a name; *Scan the finished part* comes after a
+  program that has ended by itself, and asks for the serial number. Nothing moves before
+  *Start the scan*. The tools go out first, then the carriage takes the beam from the jaws to
+  the front, 1 mm/s, with the stops that geometrical tolerances need (`Job::scan_stops`).
+- The profile comes from the folder given with `--scans`, or is simulated from the planned
+  part (`--simulated-scanner`). A simulated result says so in the picture, the file and the PDF.
+- A part made from its drawing gets IntuiCAM's measurement report as PDF, in `scans/` beside
+  the programs. A scanned and changed part is compared with its changes, and the new scan can be
+  changed further. Decisions follow ISO 14253-1: a size too near a limit reads *Not sure*.
+- A part the program cuts off is not scanned: what holds it, if anything, is a thin web. So the
+  report comes only for parts finished in a second set-up, until the cut can wait for the scan.
+- `report.toml` beside the programs fills in who, when and where (IntuiCAM
+  `docs/measurement-report.md`).
+- Left: the distance from beam to tools is the design's 109 mm; the angles a stop is really
+  seen from are only known once a real scanner writes them.
 
 **Limits to design for**
 

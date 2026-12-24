@@ -28,12 +28,14 @@ intuicam-cam.workspace = true
 intuicam-geom.workspace = true
 intuicam-analysis.workspace = true
 intuicam-tooling.workspace = true
+intuicam-report.workspace = true
 eframe.workspace = true
 web-time.workspace = true
 intuigui-core.workspace = true
 intuicam-job.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 
 # LinuxCNC runs beside the app (linuxcncrsh, halcmd): not in the browser.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
