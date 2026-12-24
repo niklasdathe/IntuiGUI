@@ -12,6 +12,7 @@
 //! So does a part from its STEP or STL file, which is planned here: see [`crate::part`].
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use egui::{Button, Frame, RichText, ScrollArea, Ui};
 use intuigui_core::job::{self, JobCheck, ToolProblem};
@@ -261,7 +262,11 @@ impl ProgramPage {
             std::fs::create_dir_all(dir)?;
         }
         let mut part = path.as_os_str().to_owned();
-        part.push(".part");
+        // a name of its own: two writers of one file (a second IntuiGUI) must not empty each
+        // other's copy just before it takes its place
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        part.push(format!(".{}-{n}.part", std::process::id()));
         std::fs::write(&part, text)?;
         std::fs::rename(&part, path)
     }
@@ -1434,6 +1439,28 @@ fn card(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Reference: none outside; closed form: every writer writes the same text, so a reader
+    // never sees another one.
+    #[test]
+    fn writers_of_the_same_file_do_not_disturb_each_other() {
+        let dir = std::env::temp_dir().join(format!("intuigui-write-{}", std::process::id()));
+        let path = dir.join("same.ngc");
+        let text = "G1 X1\n".repeat(20_000);
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    let mut page = ProgramPage::new(Some(dir.clone()));
+                    for _ in 0..100 {
+                        assert!(page.write(&path, &text).is_ok());
+                        assert!(page.read_text(&path).as_ref() == Ok(&text));
+                    }
+                });
+            }
+        });
+        let left = std::fs::read_dir(&dir).map(Iterator::count);
+        assert_eq!(left.ok(), Some(1), "only the file itself is left");
+    }
     use intuigui_protocol::{Axis, OperatingMode};
 
     fn status(state: MachineState, homed: bool, ps: ProgramState) -> MachineStatus {
