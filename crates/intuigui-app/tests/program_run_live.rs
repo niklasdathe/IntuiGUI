@@ -200,8 +200,6 @@ fn a_step_part_covers_what_the_runner_covers() {
         wait_for(h, "Plan the part");
         press(h, "Material");
         tap(h, "Carbon steel C45");
-        press(h, "Lathe");
-        tap(h, "ModuLathe");
         press(h, "Plan the part");
         wait_for(h, "let it stand out 69 mm");
         h.get_by_label_contains("its zero 1 mm behind the front end");

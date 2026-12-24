@@ -293,8 +293,9 @@ pub struct OpenPart {
 }
 
 impl OpenPart {
-    /// Starts to read the part `bytes` of the file `file`.
-    pub fn open(file: &str, bytes: Vec<u8>) -> OpenPart {
+    /// Starts to read the part `bytes` of the file `file`, for the lathe named `lathe` if
+    /// IntuiCAM knows it, else for IntuiCAM's usual one.
+    pub fn open(file: &str, bytes: Vec<u8>, lathe: Option<&str>) -> OpenPart {
         let stem = Path::new(file)
             .file_stem()
             .and_then(|s| s.to_str())
@@ -305,7 +306,8 @@ impl OpenPart {
             .filter(|m| m.post == "linuxcnc")
             .collect();
         let usual = Settings::for_new_part();
-        let machine = machines.iter().position(|m| m.id == usual.machine.id);
+        let here = machines.iter().position(|m| Some(m.name.as_str()) == lathe);
+        let machine = here.or_else(|| machines.iter().position(|m| m.id == usual.machine.id));
         let (name, title) = (file.to_string(), stem.clone());
         let sha256 = intuicam_job::sha256_hex(&bytes);
         OpenPart {

@@ -93,6 +93,8 @@ pub struct ProgramPage {
     /// The controller's tool table as last read (issue #59); `None` before the first
     /// read.
     tool_table: Option<Result<Vec<ToolEntry>, String>>,
+    /// The machine's name, which picks the lathe a new part is planned for.
+    machine: Option<String>,
     /// IntuiCAM's notes stand in the middle column, in place of the program (issue #98).
     show_notes: bool,
     /// The program that is cutting the scanned part now.
@@ -193,6 +195,7 @@ impl ProgramPage {
             hand_over: None,
             backplot: None,
             tool_table: None,
+            machine: None,
             show_notes: false,
             cutting: None,
         }
@@ -229,6 +232,7 @@ impl ProgramPage {
             hand_over: Some(hand_over),
             backplot: None,
             tool_table: None,
+            machine: None,
             show_notes: false,
             cutting: None,
         }
@@ -388,7 +392,7 @@ impl ProgramPage {
                 let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("part");
                 self.part = Some(match parked {
                     Some(i) => self.parked_parts.remove(i),
-                    None => OpenPart::open(name, bytes),
+                    None => OpenPart::open(name, bytes, self.machine.as_deref()),
                 });
                 self.take_planned();
                 true
@@ -514,6 +518,13 @@ impl ProgramPage {
             return false;
         }
         true
+    }
+
+    /// Takes the machine's name, to plan new parts for it.
+    pub fn set_machine(&mut self, name: Option<&str>) {
+        if self.machine.as_deref() != name {
+            self.machine = name.map(String::from);
+        }
     }
 
     /// Takes the controller's tool table, read by the machine page.
@@ -1091,6 +1102,12 @@ impl ProgramPage {
         ui.add_space(space::S);
         if big(ui, "Stop program", Role::Neutral, controls.stop).clicked() {
             out.push(("Stop program".into(), vec![Command::Abort]));
+        }
+        if let Some(load) = status.spindles.first().and_then(|s| s.load_percent)
+            && !idle
+        {
+            ui.add_space(space::S);
+            crate::machine::spindle_load(ui, load);
         }
         if let Some(e) = &self.error {
             ui.add_space(space::M);

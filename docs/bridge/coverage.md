@@ -36,6 +36,7 @@ linuxcnc-grpc, both on the simulator, in CI only.
 | Spindle direction, on/off | `spindle[0]['direction']`, `enabled` | rsh `get spindle` | |
 | Spindle speed commanded / actual | `spindle[0]['speed']` | HAL `spindle.0.speed-out`, `spindle.0.speed-in` | rpm; the sim's encoder feeds `speed-in` |
 | Spindle revolutions (twin angle) | — | HAL `spindle.0.revs` | IntuiCAM's C1 twin uses revs |
+| Spindle load | — | HAL `spindle-load.percent` | not a pin of LinuxCNC: the machine's own, on `linuxcnc-lathe-sim`'s Intui lathe an estimate from the cut; oracle there is `run_sim.py`'s `spindle_load_peak_percent` (#83) |
 | Coolant flood / mist | `flood`, `mist` | rsh `get flood`, `get mist` | |
 | Tool in spindle | `tool_in_spindle` | rsh `get tool` | |
 | Tool offset in use | `tool_offset` | HAL `motion.tooloffset.*` | rsh `get tool_offset` gives only Z |
@@ -50,6 +51,7 @@ linuxcnc-grpc, both on the simulator, in CI only.
 | Probe tripped / value | `probe_tripped`, `probe_val` | rsh `get probe_tripped`, `get probe_value` | |
 | Errors | `linuxcnc.error_channel` | rsh `get error` | polled; IntuiGUI must be the only error reader (owner decision on #18, 2026-12-13): a second reader takes errors away |
 | Operator messages (`MSG`, `DEBUG`) | `linuxcnc.error_channel` (text kinds) | rsh `get operator_display`, `get operator_text` | the kind of the next entry is looked up first on the message server, so none is lost (issue #71) |
+| Machine name | — | rsh `get ini MACHINE EMC` | picks the 3D model (#83) |
 | Ini values | `ini_filename` + ini reader | rsh `get ini`, `get inifile` | |
 
 ## Commands

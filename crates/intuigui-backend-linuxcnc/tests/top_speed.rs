@@ -60,6 +60,11 @@ fn typed_blocks_and_top_speed() {
         reverse: 1500.0,
     };
     assert_eq!(c.capabilities().top_speed, Some(top));
+    // `[EMC]MACHINE` of the sim's `configs/modulathe_v2/machine.inc`; no component there
+    // knows the load on the motor
+    assert_eq!(c.capabilities().machine.as_deref(), Some("ModuLathe v2"));
+    let load = c.status().map(|s| s.spindles[0].load_percent);
+    assert_eq!(load, Ok(None));
     for cmd in [
         Command::ResetEmergencyStop,
         Command::PowerOn,

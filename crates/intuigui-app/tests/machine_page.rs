@@ -235,3 +235,60 @@ fn a_speed_above_the_spindles_top_speed_is_not_sent() {
         intuigui_protocol::SpindleDirection::Stopped
     );
 }
+
+// Reference: IEC 60073 (yellow for an abnormal condition, clause unverified) and the meaning
+// of the number: 100 % is the torque the motor holds for ever, as `linuxcnc-lathe-sim` gives
+// it (README, "Spindle load"). That it stands on the page: regression test (issue #83).
+#[test]
+fn the_load_on_the_spindle_shows_where_the_machine_knows_it() {
+    for (load, says, picture) in [
+        (Some(82.0), "Spindle load 82 %", "load"),
+        (
+            Some(140.0),
+            "Spindle load 140 %: too much for long",
+            "overload",
+        ),
+        (None, "", ""),
+    ] {
+        let mut h = harness_with(MockConfig {
+            spindle_load: load,
+            ..MockConfig::intui_lathe()
+        });
+        h.step();
+        for label in ["Reset emergency stop", "Switch on", "Home all axes"] {
+            press(&mut h, label);
+        }
+        sleep(Duration::from_millis(500));
+        h.step();
+        if load.is_none() {
+            assert!(h.query_by_label_contains("Spindle load").is_none());
+            continue;
+        }
+        h.get_by_label("Spindle load 0 %");
+        press(&mut h, "Forward");
+        h.step();
+        h.get_by_label(says);
+        shot(&mut h, &format!("issues/83/{picture}"));
+    }
+}
+
+// Reference: `[EMC]MACHINE` of the machines of `linuxcnc-lathe-sim`, which IntuiCAM's machine
+// profiles carry as their names. A machine without a model is never drawn as another one.
+#[test]
+fn the_3d_model_is_the_one_of_this_machine() {
+    let unknown = MockConfig {
+        name: "Bench CNC lathe (LinuxCNC)".into(),
+        ..MockConfig::modulathe_v2()
+    };
+    for (config, says, picture) in [
+        (MockConfig::intui_lathe(), "Intui lathe", "twin-intui"),
+        (MockConfig::modulathe_v2(), "ModuLathe v2", "twin-modulathe"),
+        (unknown, "There is no 3D model of this machine", "twin-none"),
+    ] {
+        let mut h = harness_with(config);
+        h.step();
+        press(&mut h, "3D twin");
+        h.get_by_label_contains(says);
+        shot(&mut h, &format!("issues/83/{picture}"));
+    }
+}

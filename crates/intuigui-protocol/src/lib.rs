@@ -158,6 +158,9 @@ pub struct SpindleStatus {
     pub revolutions: Option<f64>,
     /// Speed override in percent (100 = as programmed).
     pub override_percent: f64,
+    /// Load on the spindle motor in percent of the torque it holds for ever at this speed,
+    /// if the controller knows it. Above 100 the motor holds it only for a short time.
+    pub load_percent: Option<f64>,
 }
 
 /// A snapshot of the machine, as one controller reports it.
@@ -474,6 +477,9 @@ pub struct TopSpeed {
 pub struct Capabilities {
     /// Controller name and version, for the about screen and logs.
     pub controller: String,
+    /// The machine's name as its configuration gives it, if there is one. The screen finds
+    /// its picture of the machine by it.
+    pub machine: Option<String>,
     /// Configured axes, ISO 841 order.
     pub axes: Vec<Axis>,
     /// Number of spindles.
@@ -568,6 +574,7 @@ mod tests {
                 actual_rpm: Some(0.0),
                 revolutions: Some(0.0),
                 override_percent: 100.0,
+                load_percent: Some(80.0),
             }],
             flood: false,
             mist: false,
