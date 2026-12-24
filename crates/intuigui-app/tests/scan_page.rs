@@ -750,14 +750,15 @@ fn a_part_that_was_cut_needs_a_new_scan() {
     tap(&mut h, "Diameter Ø20.0");
     enter(&mut h, "New diameter", "19.6");
     press(&mut h, "Change it");
-    // the mock moves a hundred times as fast
+    // the mock moves five times as fast; at a hundred times the whole cut takes 50 ms, and a
+    // busy computer draws no frame in that time
     let c = h.state_mut().machine.controller_mut();
-    c.command(&Command::SetFeedOverride(10_000.0))
+    c.command(&Command::SetFeedOverride(500.0))
         .unwrap_or_else(|e| panic!("{e}"));
 
     // stopped at the first tool: nothing was cut, and the scan still holds
     press(&mut h, "Run program");
-    h.get_by_label("Continue");
+    run_until(&mut h, |h, _| h.query_by_label("Continue").is_some());
     press(&mut h, "Stop program");
     assert!(cuts(&h).is_empty() && can_run(&h));
 

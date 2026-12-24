@@ -10,19 +10,27 @@
 //! it. The browser demo has no STEP reader (it would multiply the download): there no file
 //! is taken for a part.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use egui::{Align2, Color32, Pos2, RichText, ScrollArea, Sense, Shape, Stroke, Ui, Vec2};
+use intuicam_analysis::FeatureKind;
+use intuicam_analysis::features::Side as Surface;
 use intuicam_cam::Plan;
 use intuicam_geom::lathe::Zr;
-use intuicam_project::{Job, OperationOverride, PlanOverrides, Settings, ThreadRequest};
+use intuicam_project::{
+    FitRequest, Job, OperationOverride, PlanOverrides, Settings, ThreadRequest,
+};
+use intuicam_tooling::fits::{
+    FIRST_CHOICE_HOLES, FIRST_CHOICE_SHAFTS, GENERAL_HOLES, GENERAL_SHAFTS, ToleranceClass,
+};
 use intuicam_tooling::thread::MetricThread;
 use intuicam_tooling::{JawType, MachineProfile, ToolKind, ToolLibrary, builtin_materials};
 use intuicam_view::lathe::{MaterialCache, Scene, View2};
 use intuigui_protocol::{
     Axis, Command, MachineState, MachineStatus, ProgramState, ToolEntry, WORK_OFFSETS,
 };
+use serde::{Deserialize, Serialize};
 
 use crate::design::{self, Role, space, text};
 use crate::pad::{self, Keys};
@@ -46,6 +54,51 @@ const DRAWING: f32 = 110.0;
 
 /// Width of the labels in front of the menus, px.
 const LABEL: f32 = 64.0;
+
+const SAVED_FORMAT: &str = "intuigui-part-setup";
+const SAVED_VERSION: u32 = 1;
+
+/// Where the choices for the part at `path` are saved: beside it, under its whole name, since
+/// a STEP and an STL file of one name are two parts.
+pub fn saved_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".setup.json");
+    name.into()
+}
+
+/// The choices for a part as saved when it is planned (issue #129).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Saved {
+    format: String,
+    version: u32,
+    part_sha256: String,
+    material: String,
+    lathe: String,
+    /// The set of tools, if one was picked by hand.
+    tool_set: Option<String>,
+    bar_mm: Option<f64>,
+    finish_ra_um: f64,
+    turned_round: bool,
+    threads: Vec<MetricThread>,
+    fits: Vec<FitRequest>,
+    first_side: PlanOverrides,
+    second_side: PlanOverrides,
+}
+
+impl Saved {
+    /// Reads the choices, if they were made for the part with this content.
+    fn read(text: &str, sha256: &str) -> Result<Saved, String> {
+        let s: Saved = serde_json::from_str(text)
+            .map_err(|_| "The saved set-up cannot be read and is not used.")?;
+        if s.format != SAVED_FORMAT || s.version != SAVED_VERSION {
+            return Err("A set-up saved by another version of IntuiGUI is not used.".into());
+        }
+        if s.part_sha256 != sha256 {
+            return Err("The part's file has changed. Its earlier set-up is not used.".into());
+        }
+        Ok(s)
+    }
+}
 
 /// Whether the file at `path` is a part this page can open.
 pub fn is_part(path: &Path) -> bool {
@@ -102,7 +155,7 @@ fn beside(f: impl FnOnce() -> Done + Send + 'static) -> Receiver<Done> {
 /// Reads a part as IntuiCAM's command line does, with the ISO 286 classes the file gives
 /// its diameters.
 #[cfg(not(target_arch = "wasm32"))]
-fn read(stem: &str, file: &str, bytes: &[u8]) -> Result<Box<Read>, String> {
+fn read(stem: &str, file: &str, bytes: &[u8], saved: Option<Saved>) -> Result<Box<Read>, String> {
     let model = intuicam_io::read_model(file, bytes).map_err(|e| e.to_string())?;
     let mut job = Job::new(Settings::for_new_part());
     let (fits, left_out, hints) =
@@ -112,6 +165,13 @@ fn read(stem: &str, file: &str, bytes: &[u8]) -> Result<Box<Read>, String> {
     job.set_part_with_faces(stem, model.merged(), model.faces);
     job.set_callouts(model.callouts);
     job.set_gdt(model.gdt);
+    if let Some(saved) = saved {
+        let s = &mut job.settings;
+        s.analysis.flip = saved.turned_round;
+        s.fits = saved.fits;
+        s.overrides = saved.first_side;
+        s.op2_overrides = saved.second_side;
+    }
     job.analysis().map_err(|e| e.to_string())?;
     let threads = threads_on(&job);
     let mut notes = model.warnings;
@@ -129,7 +189,7 @@ fn read(stem: &str, file: &str, bytes: &[u8]) -> Result<Box<Read>, String> {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn read(_: &str, _: &str, _: &[u8]) -> Result<Box<Read>, String> {
+fn read(_: &str, _: &str, _: &[u8], _: Option<Saved>) -> Result<Box<Read>, String> {
     Err("parts are not read in the browser".into())
 }
 
@@ -242,6 +302,31 @@ enum Show {
     Toolpath,
 }
 
+/// The cylinders of one diameter (mm) and side of the part.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Cylinder {
+    diameter: f64,
+    hole: bool,
+}
+
+impl Cylinder {
+    fn name(self) -> String {
+        let what = if self.hole { " hole" } else { "" };
+        format!("Ø{}{what}", mm(self.diameter))
+    }
+
+    /// Whether a fit is on it. Limits given without a class count on either side, as in
+    /// IntuiCAM's command line.
+    fn has(self, f: &FitRequest) -> bool {
+        let side = if self.hole {
+            Surface::Inner
+        } else {
+            Surface::Outer
+        };
+        (f.diameter() - self.diameter).abs() < 5e-4 && f.side().is_none_or(|s| s == side)
+    }
+}
+
 /// The numbers of an operation as typed; empty is IntuiCAM's choice.
 struct OpForm {
     /// The operation as edited so far.
@@ -274,6 +359,14 @@ pub struct OpenPart {
     /// Roughness Ra, as typed.
     finish: String,
     threads: Vec<MetricThread>,
+    /// Fits are being chosen: for the cylinder tapped, or none yet.
+    fitting: Option<Option<Cylinder>>,
+    /// What became of the saved choices.
+    note: String,
+    /// The choices to be saved.
+    save: Option<String>,
+    /// What the operator should know about tools and the machine's tool table.
+    of_tools: Option<String>,
 
     planned: Option<Planned>,
     /// The programs changed, and the page has not taken the new ones yet.
@@ -294,8 +387,9 @@ pub struct OpenPart {
 
 impl OpenPart {
     /// Starts to read the part `bytes` of the file `file`, for the lathe named `lathe` if
-    /// IntuiCAM knows it, else for IntuiCAM's usual one.
-    pub fn open(file: &str, bytes: Vec<u8>, lathe: Option<&str>) -> OpenPart {
+    /// IntuiCAM knows it, else for IntuiCAM's usual one. `saved` are the choices saved for it
+    /// earlier ([`saved_path`]).
+    pub fn open(file: &str, bytes: Vec<u8>, lathe: Option<&str>, saved: Option<&str>) -> OpenPart {
         let stem = Path::new(file)
             .file_stem()
             .and_then(|s| s.to_str())
@@ -307,24 +401,50 @@ impl OpenPart {
             .collect();
         let usual = Settings::for_new_part();
         let here = machines.iter().position(|m| Some(m.name.as_str()) == lathe);
-        let machine = here.or_else(|| machines.iter().position(|m| m.id == usual.machine.id));
-        let (name, title) = (file.to_string(), stem.clone());
         let sha256 = intuicam_job::sha256_hex(&bytes);
+        let (saved, note) = match saved.map(|t| Saved::read(t, &sha256)) {
+            Some(Ok(s)) => (Some(s), "Set up as the last time.".to_string()),
+            Some(Err(why)) => (None, why),
+            None => (None, String::new()),
+        };
+        let was = |id: &str| machines.iter().position(|m| m.id == id);
+        let machine = here
+            .or_else(|| was(&saved.as_ref()?.lathe))
+            .or_else(|| machines.iter().position(|m| m.id == usual.machine.id));
+        let (name, title) = (file.to_string(), stem.clone());
+        let libraries = ToolLibrary::builtin();
+        let last = saved.clone();
+        let of_last = last.as_ref();
+        let material =
+            of_last.and_then(|s| builtin_materials().iter().position(|m| m.id == s.material));
+        let tools = of_last.and_then(|s| {
+            let id = s.tool_set.as_ref()?;
+            libraries.iter().position(|l| l.id == *id)
+        });
+        let finish = of_last.map_or(usual.quality.roughness_ra_um, |s| s.finish_ra_um);
+        let bar = of_last.and_then(|s| s.bar_mm).map_or_else(String::new, mm);
+        let threads = of_last.map_or_else(Vec::new, |s| s.threads.clone());
         OpenPart {
             sha256,
             stem,
-            working: Some(beside(move || Done::Read(read(&title, &name, &bytes)))),
+            working: Some(beside(move || {
+                Done::Read(read(&title, &name, &bytes, saved))
+            })),
             read: None,
             error: None,
-            material: None,
+            material,
             machine: machine.unwrap_or(0),
-            tools: None,
+            tools,
             in_table: None,
-            libraries: ToolLibrary::builtin(),
+            libraries,
             machines,
-            bar: String::new(),
-            finish: mm(usual.quality.roughness_ra_um),
-            threads: Vec::new(),
+            bar,
+            finish: mm(finish),
+            threads,
+            fitting: None,
+            note,
+            save: None,
+            of_tools: None,
             planned: None,
             changed: false,
             side: 0,
@@ -454,6 +574,54 @@ impl OpenPart {
         self.show = Show::Toolpath;
     }
 
+    /// The choices to be saved ([`saved_path`]), once each time the part is planned.
+    pub fn take_save(&mut self) -> Option<String> {
+        self.save.take()
+    }
+
+    /// Says that the choices could not be saved.
+    pub fn not_saved(&mut self, why: &str) {
+        self.note = format!("The set-up is not saved: {why}.");
+    }
+
+    /// Takes what IntuiCAM's check finds wrong with the program's tools in the machine's tool
+    /// table. That check holds the program back by itself; here it is said in full.
+    pub fn sees_problems(&mut self, problems: Vec<String>, table: &[ToolEntry]) {
+        let mut say = problems;
+        if !say.is_empty() {
+            say.push("Set them right on the Tools page.".into());
+        }
+        say.extend(self.other_names(table));
+        self.of_tools = (!say.is_empty()).then(|| say.join(" "));
+    }
+
+    /// Tools of the side shown that have another name in the machine's tool table. The names
+    /// are for people, so this is said and does not hold the program back.
+    fn other_names(&self, table: &[ToolEntry]) -> Vec<String> {
+        let (Some(r), Some(p)) = (&self.read, &self.planned) else {
+            return Vec::new();
+        };
+        let Some(side) = p.sides.get(self.side) else {
+            return Vec::new();
+        };
+        let used = |n: u32| side.plan.operations.iter().any(|o| o.tool_number == n);
+        let library = r.job.settings.tools.tools.iter();
+        library
+            .filter(|t| used(t.number))
+            .filter_map(|t| {
+                let there = table.iter().find(|e| e.number == t.number)?;
+                let name = there.comment.trim();
+                (!name.is_empty() && !same_name(name, &t.name)).then(|| {
+                    format!(
+                        "T{} is \"{name}\" in the machine's tool table, IntuiCAM planned with \
+                         {}.",
+                        t.number, t.name
+                    )
+                })
+            })
+            .collect()
+    }
+
     /// Takes the machine's tool table, to suggest the set of tools that is most like it.
     pub fn sees_table(&mut self, table: &[ToolEntry]) {
         let alike = |l: &ToolLibrary| {
@@ -506,6 +674,7 @@ impl OpenPart {
         let tools = self.library().clone();
         let machine = self.machines[self.machine].clone();
         let threads = self.threads.iter().map(|t| request(*t)).collect();
+        let picked = self.tools.map(|i| self.libraries[i].id.clone());
         let Some(r) = &mut self.read else { return };
         let s = &mut r.job.settings;
         s.material = material;
@@ -514,6 +683,23 @@ impl OpenPart {
         s.quality.roughness_ra_um = finish;
         s.analysis.stock.diameter = bar;
         s.threads = threads;
+        let saved = Saved {
+            format: SAVED_FORMAT.into(),
+            version: SAVED_VERSION,
+            part_sha256: self.sha256.clone(),
+            material: s.material.id.clone(),
+            lathe: s.machine.id.clone(),
+            tool_set: picked,
+            bar_mm: bar,
+            finish_ra_um: finish,
+            turned_round: s.analysis.flip,
+            threads: self.threads.clone(),
+            fits: s.fits.clone(),
+            first_side: s.overrides.clone(),
+            second_side: s.op2_overrides.clone(),
+        };
+        self.save = serde_json::to_string_pretty(&saved).ok();
+        self.note.clear();
         let (job, stem) = (r.job.clone(), self.stem.clone());
         self.forget_plan();
         self.working = Some(beside(move || Done::Planned(plan(job, &stem))));
@@ -567,6 +753,8 @@ impl OpenPart {
         // the button that goes on stays in sight below what scrolls
         let main = if self.read.is_none() || !idle {
             None
+        } else if self.fitting.is_some() {
+            Some("Back to the set-up")
         } else if self.planned.is_none() {
             Some("Plan the part")
         } else if self.show == Show::Part && !self.held[self.side] {
@@ -590,6 +778,9 @@ impl OpenPart {
                     error_note(ui, self.error.as_deref(), "");
                 } else if !idle {
                     ui.label("The plan can be changed again when the program has ended.");
+                } else if let Some(at) = self.fitting {
+                    self.fits(ui, at);
+                    ready = true;
                 } else if self.planned.is_none() {
                     ready = self.set_up(ui);
                 } else if self.show == Show::Operations {
@@ -602,7 +793,9 @@ impl OpenPart {
         if let Some(label) = main
             && action(ui, label, shown.inner)
         {
-            if self.planned.is_none() {
+            if self.fitting.take().is_some() {
+                // back to the set-up
+            } else if self.planned.is_none() {
                 self.start_plan();
             } else {
                 self.held[self.side] = true;
@@ -677,11 +870,8 @@ impl OpenPart {
         }) else {
             return false;
         };
-        let mut about = format!("Ø{} × {} mm.", mm(size.0), mm(size.1));
-        if !fits.is_empty() {
-            about += &format!(" From the file: {fits}.");
-        }
-        ui.label(about);
+        let about = format!("Ø{} × {} mm. {}", mm(size.0), mm(size.1), self.note);
+        ui.label(about.trim_end());
         let notes = self
             .read
             .as_ref()
@@ -712,29 +902,13 @@ impl OpenPart {
             let l = &self.libraries[i];
             self.threads.retain(|t| cuts(l, t));
         }
-        let offered: Vec<MetricThread> = self.read.as_ref().map_or_else(Vec::new, |r| {
-            let mine = r.threads.iter().filter(|t| cuts(self.library(), t));
-            mine.copied().collect()
-        });
-        if !offered.is_empty() {
-            let now: Vec<String> = self.threads.iter().map(MetricThread::designation).collect();
-            let now = if now.is_empty() {
-                "None".to_string()
-            } else {
-                now.join(", ")
-            };
-            let names: Vec<String> = offered.iter().map(MetricThread::designation).collect();
-            let taken = menu(ui, "Threads", &now, None, names.iter().map(String::as_str));
-            if let Some(t) = taken.map(|i| offered[i]) {
-                // the same one again takes it off; one cylinder has one thread
-                let there = self.threads.contains(&t);
-                self.threads
-                    .retain(|o| o.internal != t.internal || (o.diameter - t.diameter).abs() > 1e-9);
-                if !there {
-                    self.threads.push(t);
-                }
+        ui.columns(2, |two| {
+            self.thread_menu(&mut two[0]);
+            let now = if fits.is_empty() { "None" } else { &fits };
+            if labelled(&mut two[1], "Fits", now) {
+                self.fitting = Some(None);
             }
-        }
+        });
         ui.horizontal(|ui| {
             field(ui, "Bar Ø", &mut self.bar, "mm", Keys::Number);
             ui.add_space(space::S);
@@ -759,12 +933,123 @@ impl OpenPart {
         self.material.is_some() && bar.is_some() && !thin && finish
     }
 
+    fn thread_menu(&mut self, ui: &mut Ui) {
+        let offered: Vec<MetricThread> = self.read.as_ref().map_or_else(Vec::new, |r| {
+            let mine = r.threads.iter().filter(|t| cuts(self.library(), t));
+            mine.copied().collect()
+        });
+        let now: Vec<String> = self.threads.iter().map(MetricThread::designation).collect();
+        let now = if now.is_empty() {
+            "None".to_string()
+        } else {
+            now.join(", ")
+        };
+        let names: Vec<String> = offered.iter().map(MetricThread::designation).collect();
+        let names = names.iter().map(String::as_str);
+        // a part without a cylinder for one has no thread to choose
+        let taken = ui
+            .add_enabled_ui(!offered.is_empty(), |ui| {
+                menu(ui, "Threads", &now, None, names)
+            })
+            .inner;
+        if let Some(t) = taken.map(|i| offered[i]) {
+            // the same one again takes it off; one cylinder has one thread
+            let there = self.threads.contains(&t);
+            self.threads
+                .retain(|o| o.internal != t.internal || (o.diameter - t.diameter).abs() > 1e-9);
+            if !there {
+                self.threads.push(t);
+            }
+        }
+    }
+
+    /// The fits of the part's cylinders: a list of them, then the classes of ISO 286 for the
+    /// one tapped.
+    fn fits(&mut self, ui: &mut Ui, at: Option<Cylinder>) {
+        let Some(r) = &mut self.read else { return };
+        let Some(c) = at else {
+            let mut all: Vec<Cylinder> = Vec::new();
+            if let Ok(a) = r.job.analysis() {
+                let round = a
+                    .features
+                    .iter()
+                    .filter(|f| f.kind == FeatureKind::Diameter);
+                for f in round {
+                    let hole = f.side == Surface::Inner;
+                    let diameter = (f.d_front * 1000.0).round() / 1000.0;
+                    let c = Cylinder { diameter, hole };
+                    if !all.contains(&c) {
+                        all.push(c);
+                    }
+                }
+            }
+            muted(ui, "Tap a diameter to give it a fit (ISO 286).");
+            for c in all {
+                let fit = r.job.settings.fits.iter().find(|f| c.has(f));
+                let data = fit.map_or_else(
+                    || "none".to_string(),
+                    |f| {
+                        let zone = f.to_string();
+                        let zone = zone.split_once(' ').map_or("", |(_, z)| z);
+                        let from = if f.faces.is_empty() {
+                            ""
+                        } else {
+                            "  ·  from the file"
+                        };
+                        format!("{zone}{from}")
+                    },
+                );
+                if row(ui, &c.name(), &data) {
+                    self.fitting = Some(Some(c));
+                }
+            }
+            return;
+        };
+        let (first, all): (&[&str], &[&str]) = if c.hole {
+            (&FIRST_CHOICE_HOLES, &GENERAL_HOLES)
+        } else {
+            (&FIRST_CHOICE_SHAFTS, &GENERAL_SHAFTS)
+        };
+        let fits = &mut r.job.settings.fits;
+        let now = fits.iter().find(|f| c.has(f)).cloned();
+        let on = now
+            .as_ref()
+            .and_then(|f| Some(f.class.as_ref()?.to_string()));
+        ui.label(RichText::new(c.name()).strong());
+        let mut taken: Option<Option<FitRequest>> = None;
+        let rest: Vec<&str> = all.iter().copied().filter(|n| !first.contains(n)).collect();
+        for (title, names) in [("First choice of ISO 286-1", first), ("Others", &rest)] {
+            muted(ui, title);
+            ui.horizontal_wrapped(|ui| {
+                if title != "Others" && choice_of(ui, "None", now.is_none(), SHORT) {
+                    taken = Some(None);
+                }
+                for n in names {
+                    // not every class is given at every size
+                    let fit = ToleranceClass::parse(n).and_then(|t| FitRequest::new(c.diameter, t));
+                    if let Some(fit) = fit
+                        && choice_of(ui, n, on.as_deref() == Some(*n), SHORT)
+                    {
+                        taken = Some(Some(fit));
+                    }
+                }
+            });
+        }
+        if let Some(fit) = taken {
+            // a class given here takes the place of the file's, as on IntuiCAM's command line
+            fits.retain(|f| !c.has(f));
+            fits.extend(fit);
+            self.fitting = Some(None);
+        }
+    }
+
     /// Step 2: the bar in the chuck, and the zero. Returns whether there is a program to run.
     fn hold(&mut self, ui: &mut Ui, status: &MachineStatus, out: &mut Vec<Vec<Command>>) -> bool {
         let Some(side) = self.planned.as_ref().and_then(|p| p.sides.get(self.side)) else {
             return false;
         };
-        error_note(ui, self.error.as_deref(), "");
+        error_note(ui, self.error.as_deref(), &self.note);
+        error_note(ui, self.of_tools.as_deref(), "");
         ui.label(&side.hold);
         let two = self.planned.as_ref().is_some_and(|p| p.sides.len() > 1);
         // a part made in two set-ups names its offsets, G54 and G55
@@ -1002,6 +1287,29 @@ fn minutes(s: f64) -> String {
     } else {
         format!("{s:.0} s")
     }
+}
+
+/// A button with its label in front that shows what is chosen, over the whole width.
+fn labelled(ui: &mut Ui, label: &str, chosen: &str) -> bool {
+    let name = format!("{label}: {chosen}");
+    ui.horizontal(|ui| {
+        ui.allocate_ui_with_layout(
+            Vec2::new(LABEL, design::TOUCH_MIN),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(LABEL);
+                muted(ui, label);
+            },
+        );
+        let size = Vec2::new(ui.available_width() - space::S, design::TOUCH_MIN);
+        let look = design::unselected(ui.ctx());
+        let chosen = RichText::new(chosen).font(text::body()).color(look.text);
+        let b = egui::Button::new(chosen).fill(look.fill).truncate();
+        let r = ui.add_sized(size, b);
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+        r.clicked()
+    })
+    .inner
 }
 
 /// A menu with its label in front, over the whole width; the number of the entry tapped.
