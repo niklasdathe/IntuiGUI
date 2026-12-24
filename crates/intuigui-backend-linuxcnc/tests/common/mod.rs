@@ -76,17 +76,23 @@ pub fn start_sim_with(lcnc: &Path, sim: &Path, work: &Path, display: &str) -> Si
 
 /// Write the sim's headless ModuLathe configuration to `work`, as `m.ini`.
 pub fn stage_sim(sim: &Path, work: &Path, display: &str) {
+    stage_machine(sim, work, display, "modulathe_v2");
+}
+
+/// [`stage_sim`] for another machine of the sim, by its folder in `configs/`.
+pub fn stage_machine(sim: &Path, work: &Path, display: &str, machine: &str) {
+    let configs = sim.join("configs").join(machine);
     std::fs::create_dir_all(work).unwrap_or(());
     let tool = work.join("tool.tbl");
-    std::fs::copy(sim.join("configs/modulathe_v2/tool.tbl"), &tool).unwrap_or(0);
+    std::fs::copy(configs.join("tool.tbl"), &tool).unwrap_or(0);
     std::fs::write(work.join("m.var"), "").unwrap_or(());
     let script = format!(
         "import sys; sys.path.insert(0, {runner:?}); import run_headless as rh; \
          rh.stage_headless_ini({src:?}, {dst:?}, display_cmd={display:?}, \
          param_file={var:?}, tool_table={tool:?})",
         runner = sim.join("runner").display().to_string(),
-        src = sim
-            .join("configs/modulathe_v2/modulathe_v2_headless.ini")
+        src = configs
+            .join(format!("{machine}_headless.ini"))
             .display()
             .to_string(),
         dst = work.join("m.ini").display().to_string(),

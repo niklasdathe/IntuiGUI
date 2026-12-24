@@ -49,6 +49,8 @@ pub struct AxisConfig {
 /// The machine the stand-in pretends to be.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MockConfig {
+    /// The machine's name.
+    pub name: String,
     /// Axes in ISO 841 order.
     pub axes: Vec<AxisConfig>,
     /// Velocity of feed moves without `G94 F`, mm/s.
@@ -61,6 +63,9 @@ pub struct MockConfig {
     pub warnings: Vec<String>,
     /// Top speed of the spindle.
     pub top_speed: Option<TopSpeed>,
+    /// Load on the spindle motor while the spindle turns, percent; `None` for a lathe that
+    /// does not know it. A fixed number: the stand-in cuts nothing.
+    pub spindle_load: Option<f64>,
     /// Whether the screen can end this controller, as it can end LinuxCNC. A demo has
     /// nothing to end.
     pub shut_down: bool,
@@ -78,6 +83,7 @@ impl MockConfig {
             max_velocity: 50.0,
         };
         MockConfig {
+            name: "ModuLathe v2".into(),
             axes: vec![axis(Axis::X, -5.0, 67.0), axis(Axis::Z, -120.0, 280.0)],
             feed_velocity: 5.0,
             homing_time: Duration::from_millis(300),
@@ -87,7 +93,31 @@ impl MockConfig {
                 forward: 2000.0,
                 reverse: 2000.0,
             }),
+            spindle_load: None,
             shut_down: false,
+        }
+    }
+
+    /// The Intui lathe of `linuxcnc-lathe-sim` (`configs/intui_lathe/machine.inc` at
+    /// a8b4360: X −35…65, Z −102…151, home 0, 100 mm/s, spindle up to 3500 rpm), which
+    /// knows the load on its spindle motor. Its tools are those of the ModuLathe.
+    pub fn intui_lathe() -> MockConfig {
+        let axis = |axis, min, max| AxisConfig {
+            axis,
+            min,
+            max,
+            home: 0.0,
+            max_velocity: 100.0,
+        };
+        MockConfig {
+            name: "Intui lathe (1.5 kW servo spindle)".into(),
+            axes: vec![axis(Axis::X, -35.0, 65.0), axis(Axis::Z, -102.0, 151.0)],
+            top_speed: Some(TopSpeed {
+                forward: 3500.0,
+                reverse: 3500.0,
+            }),
+            spindle_load: Some(0.0),
+            ..MockConfig::modulathe_v2()
         }
     }
 }
@@ -266,6 +296,7 @@ impl MockLathe {
     fn with_clock(cfg: MockConfig, clock: Clock) -> MockLathe {
         let caps = Capabilities {
             controller: format!("intuigui-backend-mock {}", env!("CARGO_PKG_VERSION")),
+            machine: Some(cfg.name.clone()),
             axes: cfg.axes.iter().map(|a| a.axis).collect(),
             spindles: 1,
             top_speed: cfg.top_speed,
@@ -306,6 +337,7 @@ impl MockLathe {
                 actual_rpm: Some(0.0),
                 revolutions: Some(0.0),
                 override_percent: 100.0,
+                load_percent: None,
             },
             flood: false,
             mist: false,
@@ -816,6 +848,7 @@ impl MockLathe {
                 } else {
                     0.0
                 });
+                sp.load_percent = self.cfg.spindle_load.map(|l| if turning { l } else { 0.0 });
                 sp
             }],
             flood: self.flood,

@@ -89,12 +89,17 @@ const MAX_EVENTS: usize = 32;
 const MESSAGE_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// HAL pins read for every status snapshot (names from the `motion(9)` man page).
-const STATUS_PINS: [&str; 5] = [
+///
+/// The last one is no pin of LinuxCNC: a machine that knows the load on its spindle motor
+/// gives it as `spindle-load.percent`, as the Intui lathe of `linuxcnc-lathe-sim` does (its
+/// README, "Spindle load"). Without such a pin there is no load to show.
+const STATUS_PINS: [&str; 6] = [
     "motion.current-vel",
     "spindle.0.speed-out",
     "spindle.0.speed-in",
     "spindle.0.revs",
     "motion.program-line",
+    "spindle-load.percent",
 ];
 
 /// The HAL pins with the tool offset in use, one per axis (`motion(9)`).
@@ -285,6 +290,12 @@ impl LinuxCnc {
             forward,
             reverse: speed("MAX_REVERSE_VELOCITY").unwrap_or(forward),
         });
+        // "INI Configuration", `[EMC]`: `MACHINE` is the name of the configuration.
+        let machine = rsh
+            .get("ini MACHINE EMC")
+            .ok()
+            .and_then(|r| r.split_once('=').map(|(_, v)| v.trim().to_string()))
+            .filter(|name| !name.is_empty());
         // `linuxcncrsh(1)`: `shutdown` ends LinuxCNC only when `linuxcncrsh` is its display,
         // and only for a session in control.
         let shut_down = config.rsh.enable_password.is_some()
@@ -308,6 +319,7 @@ impl LinuxCnc {
             hal,
             capabilities: Capabilities {
                 controller: "LinuxCNC (linuxcncrsh)".into(),
+                machine,
                 axes,
                 spindles,
                 top_speed,
@@ -685,6 +697,7 @@ impl Controller for LinuxCnc {
                 actual_rpm: pin(2).map(|rps| rps * 60.0),
                 revolutions: pin(3),
                 override_percent: spindle_override,
+                load_percent: pin(5),
             }],
             flood,
             mist,

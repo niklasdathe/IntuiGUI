@@ -6,7 +6,9 @@
 //! off the buttons that stop the machine.
 //!
 //! Digits lie as on a calculator and on machine control panels, 7 8 9 at the top (the
-//! numeric section of ISO/IEC 9995-4; clause **unverified**).
+//! numeric section of ISO/IEC 9995-4; clause **unverified**). Letters for names lie as on a
+//! keyboard (the QWERTY arrangement ISO/IEC 9995-2 builds on; clause **unverified**), beside
+//! the digits, because tool names such as `SCLCR1212-06` mix the two (issue #119).
 
 use egui::{Button, Id, Pos2, Rect, Response, RichText, Stroke, TextEdit, Ui, Vec2};
 use intuicam_project::FitRequest;
@@ -14,10 +16,12 @@ use intuicam_project::FitRequest;
 use crate::design::{self, Role, space, text};
 
 /// Width of the pad's keys together, px: three wide columns, or for a command letters
-/// beside digits, seven columns of the smallest touch target.
+/// beside digits, seven columns of the smallest touch target; thirteen for words.
 fn keys_width(keys: Keys) -> f32 {
+    let columns = |n: f32| n * design::TOUCH_MIN + (n - 1.0) * space::S;
     match keys {
-        Keys::Command => 7.0 * design::TOUCH_MIN + 6.0 * space::S,
+        Keys::Command => columns(7.0),
+        Keys::Words => columns(13.0),
         Keys::Number | Keys::Signed | Keys::Size { .. } => 252.0,
     }
 }
@@ -40,6 +44,8 @@ pub enum Keys {
     },
     /// A line of G-code.
     Command,
+    /// A name or remark.
+    Words,
 }
 
 /// Where the pad opens.
@@ -49,6 +55,8 @@ pub enum Side {
     Left,
     /// Beside the field's own column, to the right.
     Right,
+    /// Under the field, or over it where there is no room under it.
+    Under,
 }
 
 /// One key.
@@ -58,6 +66,8 @@ enum Key {
     /// Take the last character back.
     Delete,
     Clear,
+    /// The next letter is the other case.
+    Shift,
     /// The whole value.
     Set(String),
     /// A tolerance class for the size typed.
@@ -68,7 +78,9 @@ enum Key {
 impl Key {
     fn label(&self) -> String {
         match self {
+            Key::Char(' ') => "Space".into(),
             Key::Char(c) => c.to_string(),
+            Key::Shift => "Shift".into(),
             Key::Delete => "Delete".into(),
             Key::Clear => "Clear".into(),
             Key::Set(v) => format!("Largest: Ø{v}"),
@@ -76,13 +88,34 @@ impl Key {
             Key::Done => "Done".into(),
         }
     }
+
+    /// How many columns the key takes in its row.
+    fn span(&self, keys: Keys) -> f32 {
+        match self {
+            Key::Char(' ') => 4.0,
+            Key::Char(_) => 1.0,
+            _ if keys == Keys::Words => 2.0,
+            _ => 1.0,
+        }
+    }
 }
 
-/// The pad that is open: its field, and whether nothing was pressed on it yet.
+/// The pad that is open: its field, whether nothing was pressed on it yet, and whether the
+/// next letter is a capital.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Open {
     field: Id,
     fresh: bool,
+    capital: bool,
+}
+
+/// Width of each key of a row that fills `across`.
+fn widths(row: &[Key], keys: Keys, across: f32) -> Vec<f32> {
+    let columns: f32 = row.iter().map(|k| k.span(keys)).sum();
+    let one = (across - (columns - 1.0) * space::S) / columns;
+    row.iter()
+        .map(|k| k.span(keys) * one + (k.span(keys) - 1.0) * space::S)
+        .collect()
 }
 
 fn open_id() -> Id {
@@ -130,6 +163,19 @@ fn rows(keys: Keys) -> Vec<Vec<Key>> {
                 Key::Done,
             ],
         ],
+        Keys::Words => vec![
+            chars("qwertyuiop789"),
+            chars("asdfghjkl-456"),
+            chars("zxcvbnm,./123"),
+            vec![
+                Key::Shift,
+                Key::Clear,
+                Key::Char(' '),
+                Key::Delete,
+                Key::Char('0'),
+                Key::Done,
+            ],
+        ],
     }
 }
 
@@ -151,6 +197,12 @@ fn pressed(value: &str, key: &Key, keys: Keys, fresh: bool) -> String {
         Key::Char(c) if keys == Keys::Command => {
             let gap = c.is_ascii_alphabetic() && !value.is_empty() && !value.ends_with(' ');
             format!("{value}{}{c}", if gap { " " } else { "" })
+        }
+        Key::Char(c) if keys == Keys::Words => format!("{value}{c}"),
+        Key::Delete if keys == Keys::Words => {
+            let mut v = value.to_string();
+            v.pop();
+            v
         }
         // changes the sign of what stands there, as on a calculator
         Key::Char('-') => match value.trim().strip_prefix('-') {
@@ -185,7 +237,7 @@ fn pressed(value: &str, key: &Key, keys: Keys, fresh: bool) -> String {
         Key::Clear => String::new(),
         Key::Set(v) => v.clone(),
         Key::Fit(class) => with_class(value, class),
-        Key::Done => value.into(),
+        Key::Shift | Key::Done => value.into(),
     }
 }
 
@@ -221,25 +273,27 @@ pub fn field(
         return r;
     }
     if (r.clicked() || r.gained_focus()) && !mine(&open) {
-        open = Some(Open {
+        let new = Open {
             field: r.id,
             fresh: true,
-        });
-        ctx.data_mut(|d| {
-            d.insert_temp(
-                open_id(),
-                Open {
-                    field: r.id,
-                    fresh: true,
-                },
-            )
-        });
+            // a name starts with a capital
+            capital: value.is_empty(),
+        };
+        open = Some(new);
+        ctx.data_mut(|d| d.insert_temp(open_id(), new));
     }
     let Some(now) = open.filter(|o| o.field == r.id) else {
         return r;
     };
 
-    let rows = rows(keys);
+    let mut rows = rows(keys);
+    if now.capital {
+        for key in rows.iter_mut().flatten() {
+            if let Key::Char(c) = key {
+                c.make_ascii_uppercase();
+            }
+        }
+    }
     let across = keys_width(keys);
     let margin = space::M;
     let size = Vec2::new(
@@ -250,7 +304,18 @@ pub fn field(
     let column = ui.max_rect();
     let at = match side {
         Side::Left => Pos2::new(screen.left() + space::L, screen.bottom() - size.y),
+        // letters are wide, so they start level with the field and leave what is above free
+        Side::Right if keys == Keys::Words => Pos2::new(column.right() + space::L, r.rect.top()),
         Side::Right => Pos2::new(column.right() + space::L, r.rect.center().y - size.y / 2.0),
+        Side::Under => {
+            let under = r.rect.bottom() + space::S;
+            let y = if under + size.y <= screen.bottom() {
+                under
+            } else {
+                r.rect.top() - space::S - size.y
+            };
+            Pos2::new(column.left(), y)
+        }
     };
     let at = at.min(screen.max - size).max(screen.min);
     let mut key = None;
@@ -270,11 +335,9 @@ pub fn field(
                             .color(design::palette(ui.ctx()).ink_muted),
                     );
                     for row in &rows {
-                        let n = row.len() as f32;
-                        let w = (across - (n - 1.0) * space::S) / n;
                         ui.horizontal(|ui| {
-                            for k in row {
-                                if key_button(ui, k, w, value) {
+                            for (k, w) in row.iter().zip(widths(row, keys, across)) {
+                                if key_button(ui, k, w, value, now.capital) {
                                     key = Some(k.clone());
                                 }
                             }
@@ -291,15 +354,18 @@ pub fn field(
         if close {
             r.surrender_focus();
         } else {
-            ctx.data_mut(|d| {
-                d.insert_temp(
-                    open_id(),
-                    Open {
-                        field: r.id,
-                        fresh: false,
-                    },
-                )
-            });
+            let next = Open {
+                field: r.id,
+                fresh: false,
+                // one capital, then small letters again; a digit or a space changes nothing
+                capital: match &k {
+                    Key::Shift => !now.capital,
+                    Key::Char(c) if c.is_ascii_alphabetic() => false,
+                    Key::Clear => true,
+                    _ => now.capital,
+                },
+            };
+            ctx.data_mut(|d| d.insert_temp(open_id(), next));
             // a keyboard goes on where the pad stopped
             r.request_focus();
             cursor_to_end(&ctx, r.id, value);
@@ -327,7 +393,7 @@ fn cursor_to_end(ctx: &egui::Context, field: Id, value: &str) {
     }
 }
 
-fn key_button(ui: &mut Ui, key: &Key, width: f32, value: &str) -> bool {
+fn key_button(ui: &mut Ui, key: &Key, width: f32, value: &str, capital: bool) -> bool {
     let enabled = match key {
         Key::Fit(class) => FitRequest::parse(&with_class(value, class)).is_some(),
         _ => true,
@@ -337,7 +403,10 @@ fn key_button(ui: &mut Ui, key: &Key, width: f32, value: &str) -> bool {
     } else {
         Role::Neutral
     };
-    let (s, stroke) = design::button_look(ui.ctx(), role);
+    let (mut s, stroke) = design::button_look(ui.ctx(), role);
+    if *key == Key::Shift && capital {
+        s = design::selected(ui.ctx());
+    }
     let label = key.label();
     let drawn = if *key == Key::Delete { "" } else { &label };
     let b = Button::new(RichText::new(drawn).font(text::body()).color(s.text))
@@ -347,7 +416,7 @@ fn key_button(ui: &mut Ui, key: &Key, width: f32, value: &str) -> bool {
     let r = ui.add_enabled(enabled, b);
     // named as a key, since pages have buttons called "1" too
     let named = match key {
-        Key::Char(c) => format!("Key {c}"),
+        Key::Char(c) if *c != ' ' => format!("Key {c}"),
         _ => label,
     };
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &named));
@@ -428,11 +497,33 @@ mod tests {
             Keys::Signed,
             Keys::Size { largest: 19.999 },
             Keys::Command,
+            Keys::Words,
         ] {
             for row in rows(keys) {
-                let n = row.len() as f32;
-                assert!((keys_width(keys) - (n - 1.0) * space::S) / n >= design::TOUCH_MIN);
+                for w in widths(&row, keys, keys_width(keys)) {
+                    assert!(w >= design::TOUCH_MIN, "{keys:?}: {w}");
+                }
             }
         }
+    }
+
+    // Reference: the names of the tools in linuxcnc-lathe-sim's `modulathe_v2/tool.tbl`
+    // (ISO 5608 holder codes and remarks) need no other key; ISO/IEC 646 letters and digits.
+    #[test]
+    fn every_name_of_the_sims_tools_can_be_typed() {
+        let keys: Vec<char> = rows(Keys::Words)
+            .iter()
+            .flatten()
+            .filter_map(|k| match k {
+                Key::Char(c) => Some(*c),
+                _ => None,
+            })
+            .collect();
+        for c in ('a'..='z').chain('0'..='9').chain(" -,./".chars()) {
+            assert!(keys.contains(&c), "{c:?}");
+        }
+        let name = "SCLCR1212-06 right, turning";
+        assert_eq!(all("", Keys::Words, name), name);
+        assert_eq!(all("Boring bar ", Keys::Words, "<<r"), "Boring bar");
     }
 }

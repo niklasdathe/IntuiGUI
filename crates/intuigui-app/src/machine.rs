@@ -228,7 +228,7 @@ pub enum View {
     Tools,
     /// Every error and message, newest first.
     Messages,
-    /// Read-only ModuLathe simulation driven by the latest status.
+    /// Read-only 3D model of the machine driven by the latest status.
     Twin,
 }
 
@@ -236,7 +236,6 @@ impl MachinePage {
     /// A page for a controller.
     pub fn new(controller: Box<dyn Controller>) -> MachinePage {
         MachinePage {
-            controller,
             status: Err("not read yet".into()),
             log: crate::log::Log::default(),
             started: web_time::Instant::now(),
@@ -249,10 +248,11 @@ impl MachinePage {
             command: String::new(),
             history: Vec::new(),
             view: View::Machine,
-            twin: crate::twin::Twin::new(),
+            twin: crate::twin::Twin::of(controller.capabilities().machine.as_deref()),
             program: crate::program::ProgramPage::new(None),
             tools: crate::tools::ToolsPage::default(),
             stop: crate::stop::StopWatch::default(),
+            controller,
         }
     }
 
@@ -308,6 +308,8 @@ impl MachinePage {
     /// Read status and events from the controller.
     pub fn poll(&mut self) {
         self.status = self.controller.status().map_err(|e| e.to_string());
+        self.program
+            .set_machine(self.controller.capabilities().machine.as_deref());
         if let Ok(s) = &self.status {
             self.program.observe(s);
             self.stop.observe(s);
@@ -753,6 +755,9 @@ impl MachinePage {
                     }
                 }
             });
+            if let Some(load) = status.spindles.first().and_then(|s| s.load_percent) {
+                spindle_load(ui, load);
+            }
             ui.horizontal(|ui| {
                 let flood = status.flood;
                 let b = Button::new(if flood { "Coolant off" } else { "Coolant on" })
@@ -806,6 +811,41 @@ impl MachinePage {
             }
         });
     }
+}
+
+/// The load on the spindle motor, percent of what it holds for ever: words, and a bar that
+/// ends at twice that, with a mark at 100 %. Above the mark it is an abnormal state (IEC
+/// 60073 yellow, clause **unverified**): the drive holds it for a short time only.
+pub(crate) fn spindle_load(ui: &mut Ui, percent: f64) {
+    let over = percent > 100.0;
+    let p = design::palette(ui.ctx());
+    let words = if over {
+        format!("Spindle load {percent:.0} %: too much for long")
+    } else {
+        format!("Spindle load {percent:.0} %")
+    };
+    let text = RichText::new(words.as_str()).font(text::small());
+    ui.label(if over { text } else { text.color(p.ink_muted) });
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), space::M),
+        egui::Sense::hover(),
+    );
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 3.0, Role::Neutral.swatch(ui.ctx()).fill);
+    #[allow(clippy::cast_possible_truncation)]
+    let share = (percent / 200.0).clamp(0.0, 1.0) as f32;
+    let filled = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width() * share, space::M));
+    let role = if over {
+        Role::Abnormal
+    } else {
+        Role::Mandatory
+    };
+    painter.rect_filled(filled, 3.0, role.swatch(ui.ctx()).fill);
+    painter.vline(
+        rect.center().x,
+        rect.y_range(),
+        egui::Stroke::new(2.0, p.ink),
+    );
 }
 
 /// Feed and spindle override sliders (percent).

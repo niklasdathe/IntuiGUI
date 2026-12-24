@@ -51,7 +51,10 @@ fn table(name: &str) -> Vec<ToolEntry> {
 
 /// The page on a stand-in lathe that is on and homed and holds these tools.
 fn page(size: egui::Vec2, tools: Vec<ToolEntry>) -> H {
-    let mut c = MockConfig::modulathe_v2();
+    page_on(MockConfig::intui_lathe(), size, tools)
+}
+
+fn page_on(mut c: MockConfig, size: egui::Vec2, tools: Vec<ToolEntry>) -> H {
     c.tools = tools;
     let mut gui = IntuiGui::new(Box::new(MockLathe::new(c)));
     gui.machine.set_program_dir(steps());
@@ -166,6 +169,21 @@ fn plan(h: &mut H, file: &str, material: &str) {
 
 fn enabled(h: &H, label: &str) -> bool {
     !h.get_by_label(label).accesskit_node().is_disabled()
+}
+
+// Reference: the program IntuiCAM's command line writes for the ModuLathe and its tools
+// (`SOURCE.md`). The page takes both from the controller, nobody chooses them (issue #83).
+#[test]
+fn a_part_is_planned_for_the_lathe_it_is_opened_on() {
+    let lathe = MockConfig::modulathe_v2();
+    let tools = lathe.tools.clone();
+    let mut h = page_on(lathe, PANEL, tools);
+    plan(&mut h, "collar_shaft.step", "Carbon steel C45");
+    wait_for(&mut h, "It is held like this");
+    assert_eq!(
+        posted(&h, "collar_shaft.ngc"),
+        text("collar_shaft_modulathe.ngc.expected")
+    );
 }
 
 #[test]
