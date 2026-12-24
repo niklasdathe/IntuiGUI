@@ -405,8 +405,12 @@ fn differential_from(
     }
     press(&mut h, "Program");
     pick(&mut h);
+    // the runner counts the place it starts from; a program whose first block moves has left it
+    // before the page's first look
+    let s = status(&mut h);
+    let (x, z) = (axis(&s, Axis::X), axis(&s, Axis::Z));
+    let (mut x0, mut x1, mut z0, mut z1) = (x, x, z, z);
     press(&mut h, start);
-    let (mut x0, mut x1, mut z0, mut z1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
     let t0 = Instant::now();
     let mut started = false;
     let mut asked: Vec<String> = Vec::new();
