@@ -81,6 +81,15 @@ status and tool table hold the same values.*
 program page: every error and operator message the sim's own runner reports for them is in
 the log, newest first. Errors also show as a "new error" badge on the other pages.*
 
+![The viewer in a phone-sized browser: live, without contact, live again](docs/images/viewer-in-browser.png)
+
+*The lathe on a phone, only to look at: press "Watch on a phone" at the foot of IntuiGUI's
+screen and [point the phone's camera at the code](docs/images/viewer-switch.png). Left, a
+program running on the mock lathe; middle, IntuiGUI was frozen for six seconds, so the page
+says that its values are old; right, live again. Taken in Chromium at the size and
+sharpness of a phone; not tried on a real phone yet. Nothing on the page controls the
+machine, and the server behind it has no way to.*
+
 > **Status:** early. The controller interface is done and tested: our own LinuxCNC
 > backend is checked live against LinuxCNC (`linuxcnc.stat`) and linuxcnc-grpc on the
 > virtual lathes. The machine page (jog, typed commands, spindle, coolant, overrides) and the program page
@@ -149,6 +158,23 @@ package, and a Raspberry Pi, have not been tried here.
 
 ![IntuiGUI refuses LinuxCNC 2.9](docs/images/no-controller.png)
 
+## Watch from a phone or another computer
+
+Press **Watch on a phone** at the foot of the screen, then **Show on phones**, and scan the
+code. It shows the machine's state, how far the program is, the tool position, spindle,
+toolpath and the last messages. It is off after every start; `intuigui --viewer` switches it
+on by itself.
+
+- **It cannot control the machine.** The feed goes one way, the server refuses everything
+  but reading and is built without the controller interface (checked in CI).
+- There is no password and no encryption: while it is on, everybody in the same network can
+  look. Computers outside the local network get no answer.
+- The time left is IntuiCAM's estimate at 100 % feed. It is missing for machines
+  IntuiCAM does not know and for programs with loops.
+- "Add to Home Screen" works as far as the phone allows it for a page without HTTPS.
+- If the page says "No contact" although IntuiGUI runs, look whether the computer's own
+  firewall lets port 8080 through (`--viewer-port` takes another one).
+
 ## Try it
 
 ```sh
@@ -175,6 +201,9 @@ hand after each start: `sudo nft -f packaging/firewall/intuigui.nft`. The machin
 while the ports are open. `intuigui --setup` sets own `linuxcncrsh` passwords, but don't rely
 on passwords alone: port 5005 has none, and other users of the same computer can see them
 in the list of running programs (issue #78).
+
+From the source, build the phone's page once with `cd crates/intuigui-viewer && trunk build
+--release`, then `cargo run -p intuigui-app -- --viewer --viewer-files crates/intuigui-viewer/dist`.
 
 Screenshots are regenerated with `INTUIGUI_SCREENSHOTS=1 cargo test -p intuigui-app`.
 

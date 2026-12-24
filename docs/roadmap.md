@@ -164,8 +164,12 @@ Crates (planned), all ours:
   recorded there. Both are kept (owner, 2026-12-12).
 - Later, each when needed: a serial backend for grblHAL-style controllers (written from
   their published protocol documentation), and a backend for our own Rust controller.
-- `intuigui-bridge`: hosts one backend and serves `intuigui-protocol` on a Unix socket
-  to the screen, and read-only snapshots on an opt-in LAN WebSocket.
+- `intuigui-bridge`: read-only snapshots for viewers on the local network, switched on by
+  the operator, as a one-way stream (phase 8). Built without the `Controller` interface. The
+  screen holds its backend itself; a bridge that hosts it behind a Unix socket comes when
+  a second program needs it, as a crate of its own.
+- `intuigui-viewer`: the viewer's page (wasm), and the parts the screen draws the same way
+  (toolpath, colours, the machine's state in words).
 - `intuigui-core`: screen state machines, command gating (what is allowed in which
   mode), units; no UI toolkit, unit-testable.
 - `intuigui-app`: the front end (toolkit per decision D4).
@@ -360,7 +364,7 @@ principles. Results and the task list live in `docs/usability/`.
 
 | # | Step | Verified against |
 |---|------|------------------|
-| 8.1 | Read-only LAN viewer: status, progress, twin, camera; wasm build served by IntuiGUI's read-only WebSocket feed; installable (PWA) like IntuiCAM backlog 11. | Same protocol snapshots as the touch screen (differential); W3C Web App Manifest; no command path exists in the viewer build (checked in CI by the protocol's read-only role). |
+| 8.1 | Read-only LAN viewer: status, progress, twin, camera; wasm build served by IntuiGUI's read-only one-way feed; installable (PWA) like IntuiCAM backlog 11. | Same protocol snapshots as the touch screen (differential); W3C Web App Manifest; no command path exists in the viewer build (checked in CI by the protocol's read-only role). |
 
 ### Phase 9: on the real machine (waits for a lathe)
 
@@ -382,7 +386,8 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
 | Phase 2 | 2.1 first part: the program page opens IntuiCAM projects (`.intuicam`) with IntuiCAM's shared crates (`intuicam-view`, `intuicam-project`, pinned to IntuiCAM `0a67392`): the part and its plan in the lathe view, and the program posted from the project, which equals IntuiCAM's own CLI output byte for byte (`project_page`). 2.3 toolpath and live trace: the program page draws the program read by `intuicam-nc` (pinned likewise), with the moves done faded and the current line in bold, and the tool trace from the status. Every move drawn equals `rs274`'s canonical move within 1 µm (`backplot`, canon recorded in `crates/intuigui-app/tests/reference/backplot/`). On the sim, the page's trace stays within P + 1 µm of `rs274`'s path, checked by the sim's `trace_check.py` (`backplot_live`). `;` comments are removed before reading until IntuiCAM#348 is fixed. Still to come: 3D view, the image comparison with IntuiCAM's app, twin (2.2), touch navigation |
 | Phase 5 | First version (#127): a STEP or STL part opened on the program page, planned by IntuiCAM's own crates, checked, held, zeroed and run, all on the screen. 5.1: the page asks only for what the file does not say (material, lathe, tool set, threads, bar, finish) and takes fits from the file; others are picked from the classes of ISO 286-1 (#130). The choices are saved beside the part and come back when it is opened again (#129). 5.2: the tool set follows the controller's tool table; every tool that is missing from it, or differs, is named where the part is held, and LinuxCNC refuses the same tool (`program_run_live`, CI) (#131). 5.3: one picture of the bar in the chuck with the length to let out, the zero of `G54` (and `G55` for the second side), and no start before the operator says it is held like that. 5.4: speed, feed and depth per operation, or the operation left out; every edit plans, posts and reads back again. 5.5: programs and job files are byte-identical to IntuiCAM's CLI on the same part (`part_page`, CI), a plan IntuiCAM does not release gives no program, and on LinuxCNC the run covers the same range as `runner/run_sim.py` (`program_run_live`, CI). The browser demo cannot read STEP files. |
 | Phase 6 | First version (#136): the Cycles page makes a program for LinuxCNC from a list of steps on a bar: face, turn, bore, chamfer, groove, drill (`G83`'s moves), thread (`G76`) and part off. IntuiCAM's own crates plan, cut in simulation, post and read back, and only a program without a critical finding goes to the program page, with its job file. Checked against LinuxCNC's `G71`/`G70`/`G76`/`G83` on the same inputs, ISO 965-1 and Pappus (`cycles`), and on LinuxCNC the run covers the same range as `runner/run_sim.py` (`program_run_live`, CI). To come: steps kept over a restart, inside grooves, centre drilling, left-hand threads |
-| Phases 7–9 | not started |
+| Phase 8 | First version (#138): "Watch on a phone" on the lathe's screen shows a QR code; the page (`intuigui-viewer`, wasm) shows state, progress, position, spindle, toolpath with the live tool and messages, and says when its news is old. The feed is a stream of server-sent events (WHATWG HTML) instead of a WebSocket, because it can only go one way. Status equals the lathe's screen value for value and nothing sent to the server reaches the mock lathe (`phone`); neither the server nor the page is built with the controller interface (`scripts/viewer_is_read_only.sh`, CI). Tried in Chromium at phone size, not on a phone. To come: the 3D twin, the camera (phase 9), installing as an app (needs HTTPS) |
+| Phases 7 and 9 | not started, except the Debian package (7.2) |
 
 ## Backlog (outside the phases, in rough order)
 
