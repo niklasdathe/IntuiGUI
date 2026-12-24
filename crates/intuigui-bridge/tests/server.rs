@@ -1,0 +1,265 @@
+//! The server, spoken to over a real connection as a browser (or somebody up to no good)
+//! would.
+
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::time::{Duration, Instant};
+
+use intuigui_bridge::feed::{HEARTBEAT_S, Snapshot, Update};
+use intuigui_bridge::server::{MOST_CONNECTIONS, Page, Server};
+
+fn server() -> Server {
+    let mut page = Page::default();
+    page.add("index.html", b"<!DOCTYPE html>".to_vec());
+    page.add("viewer.wasm", vec![0, 0x61, 0x73, 0x6d]);
+    page.add("secret.key", b"never".to_vec());
+    Server::start(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), page)
+        .unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn send(s: &Server, request: &str) -> TcpStream {
+    let mut c = TcpStream::connect(s.address()).unwrap_or_else(|e| panic!("{e}"));
+    c.set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap_or_else(|e| panic!("{e}"));
+    c.write_all(request.as_bytes())
+        .unwrap_or_else(|e| panic!("{e}"));
+    c
+}
+
+/// Status line and headers, and the body.
+fn ask(s: &Server, request: &str) -> (String, Vec<u8>) {
+    let mut all = Vec::new();
+    // The server may close while a body it never reads is still on its way.
+    let _ = send(s, request).read_to_end(&mut all);
+    let end = all
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .unwrap_or_else(|| panic!("no head: {all:?}"));
+    let head = String::from_utf8_lossy(&all[..end]).into_owned();
+    (head, all[end + 4..].to_vec())
+}
+
+fn get(s: &Server, path: &str) -> (String, Vec<u8>) {
+    ask(
+        s,
+        &format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"),
+    )
+}
+
+/// Reads events as WHATWG HTML, "Server-sent events", section "Parsing an event stream",
+/// says: `data:` lines up to an empty line are one event, a line starting with `:` is a
+/// comment.
+struct Events(TcpStream, Vec<u8>);
+
+impl Events {
+    fn open(s: &Server) -> Events {
+        let mut e = Events(
+            send(s, "GET /feed HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+            Vec::new(),
+        );
+        let head = e.block().unwrap_or_else(|| panic!("no answer"));
+        assert!(head.starts_with("HTTP/1.1 200 "), "{head}");
+        assert!(head.contains("Content-Type: text/event-stream"), "{head}");
+        e
+    }
+
+    /// Up to the next empty line; `None` when the server has closed.
+    fn block(&mut self) -> Option<String> {
+        loop {
+            for (gap, skip) in [(&b"\r\n\r\n"[..], 4), (&b"\n\n"[..], 2)] {
+                if let Some(i) = self.1.windows(gap.len()).position(|w| w == gap) {
+                    let rest = self.1.split_off(i + skip);
+                    let block = std::mem::replace(&mut self.1, rest);
+                    return Some(String::from_utf8_lossy(&block[..i]).into_owned());
+                }
+            }
+            let mut buffer = [0; 4096];
+            match self.0.read(&mut buffer).unwrap_or_else(|e| panic!("{e}")) {
+                0 => return None,
+                n => self.1.extend_from_slice(&buffer[..n]),
+            }
+        }
+    }
+
+    fn next(&mut self) -> Option<Update> {
+        loop {
+            let block = self.block()?;
+            let data: Vec<&str> = block
+                .lines()
+                .filter_map(|l| l.strip_prefix("data:"))
+                .map(|d| d.strip_prefix(' ').unwrap_or(d))
+                .collect();
+            if !data.is_empty() {
+                return Some(Update::parse(&data.join("\n")).unwrap_or_else(|e| panic!("{e}")));
+            }
+        }
+    }
+}
+
+fn snapshot(text: &str) -> Snapshot {
+    Snapshot::new(Err(text.into()))
+}
+
+// Reference: RFC 9110 sections 9.1 (methods), 15.5.6 (405 with an `Allow` field) and 9.2.1
+// (GET and HEAD are the safe, read-only methods).
+#[test]
+fn only_reading_is_allowed() {
+    let s = server();
+    for method in [
+        "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "CONNECT", "get",
+    ] {
+        for path in ["/", "/feed", "/program", "/command"] {
+            let (head, _) = ask(
+                &s,
+                &format!(
+                    "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\n\r\n{{}}"
+                ),
+            );
+            assert!(head.starts_with("HTTP/1.1 405 "), "{method} {path}: {head}");
+            assert!(head.contains("\r\nAllow: GET, HEAD\r\n"), "{head}");
+        }
+    }
+    let (head, body) = ask(&s, "HEAD / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    assert!(head.contains("Content-Length: 15"), "{head}");
+    assert!(body.is_empty());
+}
+
+// Reference: RFC 6455 section 4.2.2: a server agrees to a WebSocket, a two-way channel,
+// with 101 only. The feed answers as a plain one-way stream.
+#[test]
+fn the_feed_cannot_be_turned_into_a_two_way_channel() {
+    let s = server();
+    let mut c = send(
+        &s,
+        "GET /feed HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
+         Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+    );
+    let mut first = [0; 13];
+    c.read_exact(&mut first).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(&first, b"HTTP/1.1 200 ");
+}
+
+// Reference: IANA media types (text/html, application/wasm) and RFC 9110 section 15.5.5
+// (404). Only the page's own files are there, whatever the path tries.
+#[test]
+fn only_the_page_s_files_are_served() {
+    let s = server();
+    let (head, body) = get(&s, "/");
+    assert!(head.starts_with("HTTP/1.1 200 "), "{head}");
+    assert!(head.contains("Content-Type: text/html"), "{head}");
+    assert_eq!(body, b"<!DOCTYPE html>");
+    let (head, _) = get(&s, "/viewer.wasm");
+    assert!(head.contains("Content-Type: application/wasm"), "{head}");
+    for path in [
+        "/secret.key",
+        "/../Cargo.toml",
+        "/%2e%2e/Cargo.toml",
+        "//etc/passwd",
+        "/etc/passwd",
+        "",
+    ] {
+        let (head, _) = get(&s, path);
+        assert!(head.starts_with("HTTP/1.1 404 "), "{path}: {head}");
+    }
+}
+
+// Reference: RFC 9110 section 15.5.20 (421 Misdirected Request): the request names a host
+// this server does not answer for. It keeps web pages from elsewhere out (DNS rebinding).
+#[test]
+fn a_foreign_host_name_gets_nothing() {
+    let s = server();
+    s.publish(snapshot("private"), None);
+    for host in ["Host: evil.example:8080\r\n", ""] {
+        for path in ["/", "/feed", "/program"] {
+            let (head, body) = ask(&s, &format!("GET {path} HTTP/1.1\r\n{host}\r\n"));
+            assert!(head.starts_with("HTTP/1.1 421 "), "{head}");
+            assert!(!String::from_utf8_lossy(&body).contains("private"));
+        }
+    }
+}
+
+// Reference: WHATWG HTML, "Server-sent events" (parsed above as it says).
+#[test]
+fn a_viewer_gets_every_change_and_the_program() {
+    let s = server();
+    s.publish(snapshot("one"), Some("G0 X10\nM2"));
+    let mut e = Events::open(&s);
+    let first = e.next().unwrap_or_else(|| panic!("closed"));
+    assert_eq!(first.snapshot.status, Err("one".into()));
+    let revision = first.snapshot.program.map(|p| p.revision);
+    assert_eq!(get(&s, "/program?revision=1").1, b"G0 X10\nM2");
+
+    s.publish(snapshot("two"), Some("G0 X10\nM2"));
+    let second = e.next().unwrap_or_else(|| panic!("closed"));
+    assert_eq!(second.snapshot.status, Err("two".into()));
+    assert_eq!(second.snapshot.program.map(|p| p.revision), revision);
+
+    s.publish(snapshot("two"), Some("G0 X20\nM2"));
+    let third = e.next().unwrap_or_else(|| panic!("closed"));
+    assert_ne!(third.snapshot.program.map(|p| p.revision), revision);
+    assert_eq!(get(&s, "/program").1, b"G0 X20\nM2");
+}
+
+// No outside reference: when the lathe's screen hangs, the feed goes on and says how old
+// its news is.
+#[test]
+fn the_age_grows_while_nothing_is_published() {
+    let s = server();
+    s.publish(snapshot("one"), None);
+    let mut e = Events::open(&s);
+    let begin = Instant::now();
+    let ages: Vec<f64> = (0..3)
+        .map(|_| e.next().unwrap_or_else(|| panic!("closed")).age_s)
+        .collect();
+    assert!(ages[2] >= 1.9 * HEARTBEAT_S, "{ages:?}");
+    assert!(ages[2] <= begin.elapsed().as_secs_f64() + 0.5, "{ages:?}");
+}
+
+// No outside reference: switching it off ends what is open and frees the port.
+#[test]
+fn switching_off_ends_every_connection() {
+    let s = server();
+    s.publish(snapshot("one"), None);
+    let mut e = Events::open(&s);
+    assert!(e.next().is_some());
+    assert_eq!(s.viewers(), 1);
+    let address = s.address();
+    drop(s);
+    assert_eq!(e.next(), None);
+    assert!(TcpStream::connect(address).is_err());
+}
+
+// Reference: RFC 9110 section 15.6.4 (503). Phones that pile up cannot take the lathe's
+// computer down.
+#[test]
+fn one_viewer_too_many_is_turned_away() {
+    let s = server();
+    s.publish(snapshot("one"), None);
+    let open: Vec<Events> = (0..MOST_CONNECTIONS).map(|_| Events::open(&s)).collect();
+    let (head, _) = get(&s, "/");
+    assert!(head.starts_with("HTTP/1.1 503 "), "{head}");
+    drop(open);
+    // The server notices at the next heartbeat.
+    let until = Instant::now() + Duration::from_secs(10);
+    while s.viewers() > 0 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(get(&s, "/").0.starts_with("HTTP/1.1 200 "));
+}
+
+// No outside reference: a request without an end is dropped, not kept in memory.
+#[test]
+fn an_endless_request_is_cut_off() {
+    let s = server();
+    let mut c = send(&s, "GET / HTTP/1.1\r\n");
+    let line = format!("X: {}\r\n", "a".repeat(1000));
+    let mut dropped = false;
+    for _ in 0..1000 {
+        if c.write_all(line.as_bytes()).is_err() {
+            dropped = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(dropped);
+}

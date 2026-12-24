@@ -134,6 +134,9 @@ Windows or macOS).
 | futures-macro v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | built in |
 | futures-task v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | built in |
 | futures-util v0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs | built in |
+| g2gen v1.2.2 | MIT/Apache-2.0 | https://github.com/WanzenBug/g2p | tests only |
+| g2p v1.2.2 | MIT/Apache-2.0 | https://github.com/WanzenBug/g2p | tests only |
+| g2poly v1.2.2 | MIT/Apache-2.0 | https://github.com/WanzenBug/g2p | tests only |
 | generic-array v0.14.7 | MIT | https://github.com/fizyk20/generic-array.git | built in |
 | geo v0.34.0 | MIT OR Apache-2.0 | https://github.com/georust/geo | built in |
 | geo-types v0.7.21 | MIT OR Apache-2.0 | https://github.com/georust/geo | built in |
@@ -197,6 +200,7 @@ Windows or macOS).
 | litrs v1.1.0 | MIT OR Apache-2.0 | https://github.com/LukasKalbertodt/litrs | built in |
 | lock_api v0.4.14 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot | built in |
 | log v0.4.35 | MIT OR Apache-2.0 | https://github.com/rust-lang/log | built in |
+| lru v0.18.5 | MIT | https://github.com/jeromefroe/lru-rs.git | tests only |
 | memchr v2.8.4 | Unlicense OR MIT | https://github.com/BurntSushi/memchr | built in |
 | memmap2 v0.9.12 | MIT OR Apache-2.0 | https://github.com/RazrFalcon/memmap2-rs | built in |
 | memoffset v0.9.1 | MIT | https://github.com/Gilnaa/memoffset | built in |
@@ -228,7 +232,6 @@ Windows or macOS).
 | objc2-ui-kit v0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 | built in |
 | once_cell v1.21.4 | MIT OR Apache-2.0 | https://github.com/matklad/once_cell | built in |
 | orbclient v0.3.55 | MIT | https://gitlab.redox-os.org/redox-os/orbclient | built in |
-| ordered-float v4.6.0 | MIT | https://github.com/reem/rust-ordered-float | built in |
 | ordered-float v5.5.1 | MIT | https://github.com/reem/rust-ordered-float | built in |
 | ordered-stream v0.2.0 | MIT OR Apache-2.0 | https://github.com/danieldg/ordered-stream | built in |
 | parking v2.2.1 | Apache-2.0 OR MIT | https://github.com/smol-rs/parking | built in |
@@ -257,6 +260,7 @@ Windows or macOS).
 | proc-macro2 v1.0.107 | MIT OR Apache-2.0 | https://github.com/dtolnay/proc-macro2 | built in |
 | profiling v1.0.18 | MIT OR Apache-2.0 | https://github.com/aclysma/profiling | built in |
 | pxfm v0.2.1 | BSD-3-Clause OR Apache-2.0 | https://github.com/awxkee/pxfm | built in |
+| qrcodegen v1.8.0 | MIT | https://github.com/nayuki/QR-Code-generator | built in |
 | quick-xml v0.41.0 | MIT | https://github.com/tafia/quick-xml | built in |
 | quote v1.0.47 | MIT OR Apache-2.0 | https://github.com/dtolnay/quote | built in |
 | r-efi v7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | https://github.com/r-efi/r-efi | built in |
@@ -274,6 +278,7 @@ Windows or macOS).
 | redox_syscall v0.9.5 | MIT | https://gitlab.redox-os.org/redox-os/kernel | built in |
 | renderdoc-sys v1.1.0 | MIT OR Apache-2.0 | https://github.com/ebkalderon/renderdoc-rs | built in |
 | robust v1.2.0 | MIT OR Apache-2.0 | https://github.com/georust/robust | built in |
+| rqrr v0.11.0 | (MIT OR Apache-2.0) AND ISC | https://github.com/WanzenBug/rqrr | tests only |
 | rstar v0.14.0 | MIT OR Apache-2.0 | https://github.com/georust/rstar | built in |
 | rustc-hash v1.1.0 | Apache-2.0/MIT | https://github.com/rust-lang-nursery/rustc-hash | built in |
 | rustc-hash v2.1.4 | Apache-2.0 OR MIT | https://github.com/rust-lang/rustc-hash | built in |

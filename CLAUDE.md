@@ -48,7 +48,8 @@ Cite standard and clause; mark values **unverified** where the text could not be
 - Pure Rust in every shipped build. Crates: `intuigui-protocol` (host-independent,
   wasm), `intuigui-controller` (the `Controller` trait and the conformance suite),
   `intuigui-backend-linuxcnc`, `intuigui-backend-mock`, `intuigui-bridge`, `intuigui-core`,
-  `intuigui-app`.
+  `intuigui-app`, `intuigui-viewer` (phones and browsers; read-only, never gets the controller
+  interface: `scripts/viewer_is_read_only.sh`).
 - Controller-agnostic: screens and bridge see only the `Controller` trait and the protocol
   types, never one controller's names. LinuxCNC is one backend; a future Rust controller
   or a serial controller must plug in without touching the screens.

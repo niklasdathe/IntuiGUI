@@ -1,0 +1,486 @@
+//! Sends the feed and the viewer's page to browsers on the local network.
+//!
+//! HTTP/1.1 (RFC 9110, RFC 9112) on `std` alone, as small as the job allows: `GET` and
+//! `HEAD` of a fixed list of names, one connection per request. Anything else is refused
+//! before it is looked at, and the body of a request is never read.
+//!
+//! Who gets an answer: only addresses of the local network (RFC 1918, RFC 3927 and this
+//! machine), and only requests that name the machine by its address, `localhost` or a
+//! `.local` name (RFC 6762), so that a web page from elsewhere cannot read the feed by
+//! pointing its own name at the lathe (DNS rebinding). There is no password: whoever is in
+//! the network may look while the operator has the viewer switched on.
+
+use std::collections::BTreeMap;
+use std::io::{ErrorKind, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::path::Path;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use crate::feed::{FEED_PATH, HEARTBEAT_S, PROGRAM_PATH, ProgramFile, Snapshot};
+
+/// Connections served at once; the next ones are turned away.
+pub const MOST_CONNECTIONS: usize = 32;
+
+/// The port, unless another is asked for: IANA's `http-alt`.
+pub const DEFAULT_PORT: u16 = 8080;
+
+const LONGEST_REQUEST: usize = 8 * 1024;
+const REQUEST_TIME: Duration = Duration::from_secs(5);
+/// How long a write may hang on a phone that went away.
+const WRITE_TIME: Duration = Duration::from_secs(5);
+const ACCEPT_EVERY: Duration = Duration::from_millis(50);
+
+/// Only our own server is spoken to, and no other page may frame it. The page's start
+/// script is written into it by trunk, hence `unsafe-inline`.
+const CONTENT_POLICY: &str = "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; \
+     style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; \
+     frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+/// The files of the viewer's page, held in memory by name.
+#[derive(Debug, Clone, Default)]
+pub struct Page {
+    files: BTreeMap<String, (&'static str, Arc<[u8]>)>,
+}
+
+impl Page {
+    /// The files directly in `dir`, of the kinds the page consists of.
+    pub fn load(dir: &Path) -> Result<Page, String> {
+        let say = |e: std::io::Error| format!("{}: {e}", dir.display());
+        let mut page = Page::default();
+        for f in std::fs::read_dir(dir).map_err(say)? {
+            let path = f.map_err(say)?.path();
+            if let (Some(name), true) = (path.file_name().and_then(|n| n.to_str()), path.is_file())
+            {
+                page.add(name, std::fs::read(&path).map_err(say)?);
+            }
+        }
+        if page.files.contains_key("/") {
+            Ok(page)
+        } else {
+            Err(format!("{}: no index.html", dir.display()))
+        }
+    }
+
+    /// Adds one file; kinds the page has no use for are left out.
+    pub fn add(&mut self, name: &str, bytes: Vec<u8>) {
+        let kind = match name.rsplit('.').next().unwrap_or_default() {
+            "html" => "text/html; charset=utf-8",
+            "js" => "text/javascript; charset=utf-8",
+            "wasm" => "application/wasm",
+            "webmanifest" => "application/manifest+json",
+            "png" => "image/png",
+            "svg" => "image/svg+xml",
+            _ => return,
+        };
+        let path = if name == "index.html" {
+            "/".to_string()
+        } else {
+            format!("/{name}")
+        };
+        self.files.insert(path, (kind, bytes.into()));
+    }
+}
+
+/// What the operator's screen last published. Written by it, read by the connections.
+#[derive(Debug)]
+struct Latest {
+    /// The snapshot as JSON; empty before the first one.
+    json: String,
+    /// Counts the changes.
+    change: u64,
+    reported: Instant,
+    program: Arc<str>,
+    revision: u64,
+    connections: usize,
+    stop: bool,
+}
+
+#[derive(Debug)]
+struct Shared {
+    latest: Mutex<Latest>,
+    changed: Condvar,
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, Latest> {
+        self.latest.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A running server. Dropping it ends it and every connection.
+#[derive(Debug)]
+pub struct Server {
+    shared: Arc<Shared>,
+    address: SocketAddr,
+    accepting: Option<JoinHandle<()>>,
+}
+
+impl Server {
+    /// Serves `page` and the feed at `address`.
+    pub fn start(address: SocketAddr, page: Page) -> Result<Server, String> {
+        let say = |e: std::io::Error| match e.kind() {
+            ErrorKind::AddrInUse => format!(
+                "port {} is in use by another program on this computer",
+                address.port()
+            ),
+            _ => format!("{address}: {e}"),
+        };
+        let listener = TcpListener::bind(address).map_err(say)?;
+        listener.set_nonblocking(true).map_err(say)?;
+        let address = listener.local_addr().map_err(say)?;
+        let shared = Arc::new(Shared {
+            latest: Mutex::new(Latest {
+                json: String::new(),
+                change: 0,
+                reported: Instant::now(),
+                program: "".into(),
+                revision: 0,
+                connections: 0,
+                stop: false,
+            }),
+            changed: Condvar::new(),
+        });
+        let accepting = {
+            let shared = shared.clone();
+            let page = Arc::new(page);
+            std::thread::Builder::new()
+                .name("viewer".into())
+                .spawn(move || accept(&listener, &shared, &page))
+                .map_err(say)?
+        };
+        Ok(Server {
+            shared,
+            address,
+            accepting: Some(accepting),
+        })
+    }
+
+    /// Where it listens.
+    pub fn address(&self) -> SocketAddr {
+        self.address
+    }
+
+    /// How many viewers follow the feed or load the page now.
+    pub fn viewers(&self) -> usize {
+        self.shared.lock().connections
+    }
+
+    /// Publishes what the lathe's screen shows now and the text of the loaded program.
+    /// Never waits for a viewer.
+    pub fn publish(&self, mut snapshot: Snapshot, program: Option<&str>) {
+        let mut latest = self.shared.lock();
+        latest.reported = Instant::now();
+        if let Some(text) = program {
+            if *latest.program != *text || latest.revision == 0 {
+                latest.program = text.into();
+                latest.revision += 1;
+            }
+            snapshot.program = Some(ProgramFile {
+                revision: latest.revision,
+            });
+        }
+        // Numbers, texts and lists only: this cannot fail.
+        let json = serde_json::to_string(&snapshot).unwrap_or_default();
+        if json != latest.json {
+            latest.json = json;
+            latest.change += 1;
+            self.shared.changed.notify_all();
+        }
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.shared.lock().stop = true;
+        self.shared.changed.notify_all();
+        if let Some(t) = self.accepting.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+/// This machine's address in the local network, as its route to other networks gives it.
+/// Nothing is sent: connecting a UDP socket only picks the route.
+pub fn local_address() -> Option<Ipv4Addr> {
+    let s = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    // TEST-NET-1 (RFC 5737), an address nobody has.
+    s.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
+    match s.local_addr().ok()?.ip() {
+        IpAddr::V4(a) if !a.is_loopback() && !a.is_unspecified() => Some(a),
+        _ => None,
+    }
+}
+
+fn accept(listener: &TcpListener, shared: &Arc<Shared>, page: &Arc<Page>) {
+    loop {
+        if shared.lock().stop {
+            return;
+        }
+        let Ok((stream, from)) = listener.accept() else {
+            std::thread::sleep(ACCEPT_EVERY);
+            continue;
+        };
+        if !is_local(from.ip()) {
+            continue;
+        }
+        let guard = Connection::new(shared.clone());
+        let page = page.clone();
+        // A connection that gets no thread is closed, like one too many.
+        let _ = std::thread::Builder::new()
+            .name("viewer connection".into())
+            .spawn(move || {
+                // An error here is a phone that went away.
+                let _ = serve(stream, &guard, &page);
+            });
+    }
+}
+
+/// Counts itself among the connections as long as it lives.
+struct Connection {
+    shared: Arc<Shared>,
+    too_many: bool,
+}
+
+impl Connection {
+    fn new(shared: Arc<Shared>) -> Connection {
+        let too_many = {
+            let mut latest = shared.lock();
+            latest.connections += 1;
+            latest.connections > MOST_CONNECTIONS
+        };
+        Connection { shared, too_many }
+    }
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        self.shared.lock().connections -= 1;
+    }
+}
+
+/// Whether an address belongs to the local network or this machine.
+fn is_local(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(a) => a.is_loopback() || a.is_private() || a.is_link_local(),
+        IpAddr::V6(a) => a.is_loopback(),
+    }
+}
+
+/// Whether a `Host` header names the machine directly, see the module's text.
+fn is_our_host(host: &str) -> bool {
+    let name = match host.rsplit_once(':') {
+        Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name,
+        _ => host,
+    };
+    name.parse::<Ipv4Addr>().is_ok()
+        || name.eq_ignore_ascii_case("localhost")
+        || name.to_ascii_lowercase().ends_with(".local")
+}
+
+/// The head of a request, up to its empty line.
+fn read_head(stream: &mut TcpStream) -> std::io::Result<String> {
+    let until = Instant::now() + REQUEST_TIME;
+    let mut head = Vec::new();
+    let mut buffer = [0; 1024];
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() || head.len() > LONGEST_REQUEST {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        stream.set_read_timeout(Some(left))?;
+        let n = stream.read(&mut buffer)?;
+        if n == 0 {
+            return Err(ErrorKind::UnexpectedEof.into());
+        }
+        head.extend_from_slice(&buffer[..n]);
+        if let Some(end) = head.windows(4).position(|w| w == b"\r\n\r\n") {
+            head.truncate(end);
+            return String::from_utf8(head).map_err(|_| ErrorKind::InvalidData.into());
+        }
+    }
+}
+
+fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+    head.split("\r\n").skip(1).find_map(|l| {
+        let (n, v) = l.split_once(':')?;
+        n.eq_ignore_ascii_case(name).then(|| v.trim())
+    })
+}
+
+fn serve(mut stream: TcpStream, connection: &Connection, page: &Page) -> std::io::Result<()> {
+    stream.set_nonblocking(false)?;
+    stream.set_write_timeout(Some(WRITE_TIME))?;
+    stream.set_nodelay(true)?;
+    let head = read_head(&mut stream)?;
+    let mut words = head.split("\r\n").next().unwrap_or_default().split(' ');
+    let (method, target) = (
+        words.next().unwrap_or_default(),
+        words.next().unwrap_or_default(),
+    );
+    let with_body = match method {
+        "GET" => true,
+        "HEAD" => false,
+        _ => {
+            let why = "This page only shows the lathe. It takes no commands.\n";
+            return answer(&mut stream, "405 Method Not Allowed", why, true);
+        }
+    };
+    if !header(&head, "host").is_some_and(is_our_host) {
+        let why = "Open this page by the lathe's address.\n";
+        return answer(&mut stream, "421 Misdirected Request", why, with_body);
+    }
+    if connection.too_many {
+        let why = "Too many viewers at once.\n";
+        return answer(&mut stream, "503 Service Unavailable", why, with_body);
+    }
+    match target.split('?').next().unwrap_or_default() {
+        FEED_PATH if with_body => feed(&mut stream, &connection.shared),
+        FEED_PATH => send(&mut stream, "200 OK", "text/event-stream", None, &[], false),
+        PROGRAM_PATH => {
+            let text = connection.shared.lock().program.clone();
+            let kind = "text/plain; charset=utf-8";
+            send(
+                &mut stream,
+                "200 OK",
+                kind,
+                Some(text.len()),
+                text.as_bytes(),
+                with_body,
+            )
+        }
+        path => match page.files.get(path) {
+            Some((kind, bytes)) => send(
+                &mut stream,
+                "200 OK",
+                kind,
+                Some(bytes.len()),
+                bytes,
+                with_body,
+            ),
+            None => answer(&mut stream, "404 Not Found", "Not here.\n", with_body),
+        },
+    }
+}
+
+fn answer(stream: &mut TcpStream, code: &str, why: &str, with_body: bool) -> std::io::Result<()> {
+    let kind = "text/plain; charset=utf-8";
+    send(
+        stream,
+        code,
+        kind,
+        Some(why.len()),
+        why.as_bytes(),
+        with_body,
+    )
+}
+
+fn send(
+    stream: &mut TcpStream,
+    code: &str,
+    kind: &str,
+    length: Option<usize>,
+    body: &[u8],
+    with_body: bool,
+) -> std::io::Result<()> {
+    let length = length.map_or_else(String::new, |n| format!("Content-Length: {n}\r\n"));
+    let allow = if code.starts_with("405") {
+        "Allow: GET, HEAD\r\n"
+    } else {
+        ""
+    };
+    // `no-store`: after an update of the package the phone gets the new page.
+    write!(
+        stream,
+        "HTTP/1.1 {code}\r\nContent-Type: {kind}\r\n{length}{allow}Connection: close\r\n\
+         Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\
+         Referrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n\
+         Content-Security-Policy: {CONTENT_POLICY}\r\n\r\n"
+    )?;
+    if with_body {
+        stream.write_all(body)?;
+    }
+    stream.flush()
+}
+
+/// Sends the newest snapshot whenever it changes, and once per heartbeat. A slow phone
+/// skips snapshots; it never gets a backlog.
+fn feed(stream: &mut TcpStream, shared: &Shared) -> std::io::Result<()> {
+    send(stream, "200 OK", "text/event-stream", None, &[], false)?;
+    let mut sent = 0;
+    loop {
+        let (json, age) = {
+            let latest = shared.lock();
+            let (latest, _) = shared
+                .changed
+                .wait_timeout_while(latest, Duration::from_secs_f64(HEARTBEAT_S), |l| {
+                    !l.stop && l.change == sent
+                })
+                .unwrap_or_else(PoisonError::into_inner);
+            if latest.stop {
+                return Ok(());
+            }
+            sent = latest.change;
+            (latest.json.clone(), latest.reported.elapsed())
+        };
+        if json.is_empty() {
+            // A comment: keeps the connection known to be alive.
+            write!(stream, ":\n\n")?;
+        } else {
+            // A `feed::Update`, around the snapshot that is JSON already.
+            write!(
+                stream,
+                "data: {{\"age_s\":{:.3},\"snapshot\":{json}}}\n\n",
+                age.as_secs_f64()
+            )?;
+        }
+        stream.flush()?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Reference: RFC 1918 section 3 (private addresses), RFC 3927 (link-local).
+    #[test]
+    fn only_the_local_network_is_answered() {
+        for (ip, local) in [
+            ("127.0.0.1", true),
+            ("10.255.255.255", true),
+            ("172.16.0.1", true),
+            ("172.31.255.255", true),
+            ("172.32.0.1", false),
+            ("192.168.178.20", true),
+            ("169.254.7.7", true),
+            ("192.169.0.1", false),
+            ("8.8.8.8", false),
+        ] {
+            let parsed: IpAddr = ip.parse().unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(is_local(parsed), local, "{ip}");
+        }
+    }
+
+    // Reference: RFC 9110 section 7.2 (Host), RFC 6762 section 3 (`.local`).
+    #[test]
+    fn only_the_machine_s_own_names_are_taken() {
+        for h in [
+            "192.168.1.5:8080",
+            "192.168.1.5",
+            "localhost:8080",
+            "lathe.local:8080",
+        ] {
+            assert!(is_our_host(h), "{h}");
+        }
+        for h in [
+            "evil.example:8080",
+            "192.168.1.5.evil.example",
+            "",
+            "local",
+            "localhost.evil.example",
+        ] {
+            assert!(!is_our_host(h), "{h}");
+        }
+    }
+}

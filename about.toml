@@ -1,6 +1,6 @@
 # cargo-about: collects the licence texts of the crates linked into the packaged program;
 # packaging/build-deb.sh ships them as THIRD_PARTY_LICENSES.html. The accepted licences are
-# those of deny.toml.
+# those of deny.toml. wasm32 is the page for phones (crates/intuigui-viewer), in the package too.
 accepted = [
     "MIT",
     "Apache-2.0",
@@ -13,7 +13,7 @@ accepted = [
     "BSL-1.0",
     "CC0-1.0",
 ]
-targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "wasm32-unknown-unknown"]
 # The owner's own crates (publish = false) are covered by LICENSE.
 private = { ignore = true }
 ignore-build-dependencies = true

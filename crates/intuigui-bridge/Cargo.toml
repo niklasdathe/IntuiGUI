@@ -1,6 +1,6 @@
 [package]
 name = "intuigui-bridge"
-description = "IntuiGUI's bridge: hosts one controller backend and serves intuigui-protocol to the screen and viewers"
+description = "IntuiGUI's one-way feed: hands what the operator's screen shows to phones and browsers, and takes nothing back"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,9 @@ repository.workspace = true
 [lints]
 workspace = true
 
+# No `intuigui-controller` and no backend here: what serves the viewers cannot reach the
+# machine (scripts/viewer_is_read_only.sh, CI).
 [dependencies]
 intuigui-protocol.workspace = true
-intuigui-controller.workspace = true
+serde.workspace = true
+serde_json.workspace = true

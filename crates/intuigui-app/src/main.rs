@@ -12,6 +12,9 @@
 //! `profile-v1.json` files to `DIR`; `--beam-ahead MM` is how far its beam runs in front of
 //! the tool plane (default: the Intui lathe's 109 mm, a design value). `--simulated-scanner`
 //! stands in for one; the mock controller has it without asking.
+//! `--viewer` lets phones and browsers in the network watch from the start (it can also be
+//! switched on at the foot of the screen); `--viewer-port PORT` (default 8080) and
+//! `--viewer-files DIR` (the built page of `crates/intuigui-viewer`) change where.
 //!
 //! In a browser (`trunk serve` in `crates/intuigui-app`) it runs the demo on the mock
 //! controller instead, see `web.rs`.
@@ -199,6 +202,12 @@ fn window() -> Result<(), String> {
             gui.machine.set_program_dir(program_dir());
             if let Some(s) = scanner {
                 gui.machine.set_scanner(s);
+            }
+            let port = option("--viewer-port").and_then(|p| p.parse().ok());
+            gui.phone
+                .set_up(port, option("--viewer-files").as_deref().map(AsRef::as_ref));
+            if std::env::args().any(|a| a == "--viewer") {
+                gui.phone.switch_on();
             }
             Ok(Box::new(App(gui)))
         }),
