@@ -270,6 +270,60 @@ fn every_control_is_reachable_at_720p_and_locked_before_homing() {
     shot(&mut h, "tools-page-1280x720.png");
 }
 
+/// Types on the pad that is open, with Shift for each capital.
+fn tap_keys(h: &mut H, typed: &str) {
+    for c in typed.chars() {
+        let key = match c {
+            ' ' => "Space".to_string(),
+            c => format!("Key {c}"),
+        };
+        if h.query_by_label(&key).is_none() {
+            press(h, "Shift");
+        }
+        press(h, &key);
+    }
+}
+
+// Reference: IntuiCAM's name for the tool (ISO 5608 holder code and remark), as the sim's
+// `tool.tbl` holds it. Only the pointer is used, as on a panel without a keyboard. That the
+// pad stays off the field and the button that adds the tool is a regression test (issue #119).
+#[test]
+fn a_tool_is_named_by_touch_alone() {
+    let mut h = harness(1280.0, 800.0);
+    at(&mut h, "G0 Z10");
+    press(&mut h, "Tools");
+    press(&mut h, "Add a tool");
+    press(&mut h, "New name");
+    tap_keys(&mut h, "SDJCR1212-07 right, turning");
+    shot(&mut h, "issues/119/new-name.png");
+    let clear = |h: &H, labels: &[&str]| {
+        let pad = (h.get_by_label_contains("ey q").rect())
+            .union(h.get_by_label("Done").rect())
+            .union(h.get_by_label("Shift").rect());
+        for l in labels {
+            let r = h.get_by_label(l).rect();
+            assert!(!pad.intersects(r), "{l} {r:?} under the pad {pad:?}");
+        }
+    };
+    clear(&h, &["New name", "Add T17", "Cancel"]);
+    press(&mut h, "Done");
+    press(&mut h, "Add T17");
+    assert_eq!(tool(&mut h, 17).comment, "SDJCR1212-07 right, turning");
+
+    // Its name in the values, in the middle column.
+    press(&mut h, "Name");
+    steps(&mut h, 2);
+    for _ in 0..", turning".len() {
+        press(&mut h, "Delete");
+    }
+    tap_keys(&mut h, " 0.4");
+    shot(&mut h, "issues/119/name.png");
+    clear(&h, &["Name"]);
+    press(&mut h, "Done");
+    press(&mut h, "Save values");
+    assert_eq!(tool(&mut h, 17).comment, "SDJCR1212-07 right 0.4");
+}
+
 // Reference: the highest tool number is 99999 (LinuxCNC documentation, "Tool Table Format"),
 // and a number stands once in the table. That LinuxCNC then knows the tool is checked in the
 // backend's `tests/tool_names.rs`. No outside reference for the steps on the page: regression
@@ -289,6 +343,8 @@ fn a_tool_is_added_renamed_and_removed_on_the_page() {
     enter(&mut h, "Number", "17");
     press(&mut h, "Done");
     enter(&mut h, "New name", "Knurling tool 21 TPI");
+    h.key_press(egui::Key::Escape);
+    steps(&mut h, 2);
     shot(&mut h, "tools-add.png");
     press(&mut h, "Add T17");
     let t = tool(&mut h, 17);

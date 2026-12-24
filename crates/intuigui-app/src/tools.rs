@@ -452,7 +452,7 @@ impl ToolsPage {
         let mut close = false;
         card(ui, "New tool", |ui| {
             tool_number(ui, &mut new.number, can);
-            words(ui, "New name", &mut new.name, can);
+            words(ui, "New name", &mut new.name, can, Side::Right);
             let number = new.number(table);
             if let Err(why) = &number {
                 note(ui, why);
@@ -653,7 +653,7 @@ impl ToolsPage {
         }
         draft.follow(t);
         card(ui, "Values in the tool table", |ui| {
-            words(ui, "Name", &mut draft.name, can);
+            words(ui, "Name", &mut draft.name, can, Side::Under);
             field(ui, "Nose radius", &mut draft.radius, can);
             field(ui, "X offset", &mut draft.x, can);
             field(ui, "Z offset", &mut draft.z, can);
@@ -822,14 +822,13 @@ fn tool_number(ui: &mut Ui, typed: &mut String, enabled: bool) {
 }
 
 /// A field for words, as wide as its place.
-fn words(ui: &mut Ui, label: &str, typed: &mut String, enabled: bool) {
+fn words(ui: &mut Ui, label: &str, typed: &mut String, enabled: bool, side: Side) {
     ui.horizontal(|ui| {
         let l = ui.label(label);
-        let edit = egui::TextEdit::singleline(typed)
-            .font(text::body())
-            .align(egui::Align2::LEFT_CENTER);
-        let size = egui::vec2(ui.available_width(), design::TOUCH_MIN);
-        ui.add_enabled_ui(enabled, |ui| ui.add_sized(size, edit).labelled_by(l.id));
+        let width = ui.available_width();
+        ui.add_enabled_ui(enabled, |ui| {
+            pad::field(ui, label, typed, width, Keys::Words, side).labelled_by(l.id)
+        });
     });
 }
 
