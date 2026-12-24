@@ -4,6 +4,7 @@
 
 pub mod backplot;
 pub mod closing;
+pub mod cycles;
 pub mod demo;
 pub mod design;
 pub mod log;

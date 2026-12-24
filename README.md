@@ -62,6 +62,13 @@ other surface stays. The scan is simulated: neither the scanner nor the lathe ha
 built. The program is checked to equal the one IntuiCAM posts for the same changes, byte
 for byte.*
 
+![A thread on the cycles page](docs/images/cycles-thread.png)
+
+*Turning, drilling and threading without a drawing: each step is a short form, and the page
+draws the result. IntuiCAM plans, simulates and reads back the program before it can be run.
+Checked against LinuxCNC's own cycles and run on the simulated LinuxCNC lathe; not tried on
+metal.*
+
 ![IntuiGUI tools page on LinuxCNC](docs/images/tools-page-linuxcnc.png)
 
 *The tools page on LinuxCNC after the live test touched off T1: the part's front face is the
