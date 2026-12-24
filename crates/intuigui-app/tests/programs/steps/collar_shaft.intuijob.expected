@@ -12,8 +12,8 @@
       "work_offset": null,
       "program": {
         "file": "collar_shaft.ngc",
-        "sha256": "7b4a4e905e386d70282eb38dc1b62c24a5e5856b760f258ff465e2ffe8ebb783",
-        "bytes": 5427,
+        "sha256": "54a765655755d3f6aad0f632107e6d6d48cbfaafd825f5f23154f48f2d35380c",
+        "bytes": 5541,
         "dialect": "linuxcnc"
       },
       "blank": "Ø32.0 mm bar, part 60.0 mm long",
@@ -43,7 +43,7 @@
           "orientation": 2
         }
       ],
-      "cycle_time_s": 154.02735537468607,
+      "cycle_time_s": 154.13103966063926,
       "released_unverified": false,
       "findings": [
         {

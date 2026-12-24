@@ -40,7 +40,7 @@ fn a_project_shows_its_part_and_posts_what_intuicam_posts() {
     press(&mut h, "Program");
     press(&mut h, "collar_shaft.intuicam");
     h.get_by_label("Plan");
-    h.get_by_label("collar_shaft.ngc  ·  192 lines");
+    h.get_by_label("collar_shaft.ngc  ·  194 lines");
     if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
         h.step();
         let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
@@ -48,8 +48,7 @@ fn a_project_shows_its_part_and_posts_what_intuicam_posts() {
             .unwrap_or_else(|e| panic!("save: {e}"));
     }
 
-    let want =
-        std::fs::read_to_string(parts().join("collar_shaft.ngc.expected")).unwrap_or_default();
+    let want = std::fs::read_to_string(parts().join("collar_shaft.ngc")).unwrap_or_default();
     let posted =
         std::fs::read_to_string(std::env::temp_dir().join("intuigui-projects/collar_shaft.ngc"))
             .unwrap_or_default();

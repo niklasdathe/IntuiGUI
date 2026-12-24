@@ -4,8 +4,9 @@
 //! Reference: `linuxcnc-lathe-sim`'s `runner/trace_check.py` (closed-loop phase C0):
 //! LinuxCNC's standalone interpreter `rs274` gives the canonical path of the same
 //! program, ini and tool table, and `compare` measures each sample's distance to it.
-//! The program sets `G64 P0.001`, so LinuxCNC keeps the tool within 1 µm of the path;
-//! the sim's own C0 gate allows P + 1 µm, and so does this test. The page samples the
+//! The program sets `G64 P0.0001`, as IntuiCAM's programs do: with `P0.001` LinuxCNC cut up
+//! to 20 µm into corners where an arc meets a line almost tangentially (IntuiCAM issue 467).
+//! The sim's own C0 gate allows P + 1 µm, and so does this test. The page samples the
 //! status every 10 ms instead of every servo period, so only the distance of each
 //! sample is held, not the corner misses, which need the servo-rate trace.
 //!
@@ -31,7 +32,7 @@ use intuigui_protocol::{Command, ProgramState};
 type H = Harness<'static, IntuiGui>;
 
 /// Path tolerance the program sets (G64 P, mm) and the allowance on top (sim C0 gate).
-const P_TOL: f64 = 0.001;
+const P_TOL: f64 = 0.0001;
 const ALLOW: f64 = 0.001;
 
 fn press(h: &mut H, label: &str) {
@@ -40,7 +41,7 @@ fn press(h: &mut H, label: &str) {
     h.step();
 }
 
-/// `turn.ngc` with `G64 P0.001` before its first motion block, as the sim's C0 tests
+/// `turn.ngc` with `G64 P0.0001` before its first motion block, as the sim's C0 tests
 /// stage their programs (`tests/test_trace.py with_path_tolerance`).
 fn staged_program(dir: &Path) -> PathBuf {
     let src = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -51,7 +52,7 @@ fn staged_program(dir: &Path) -> PathBuf {
     for l in text.lines() {
         let t = l.trim();
         if !done && !t.is_empty() && !t.starts_with(['%', '(', ';']) {
-            out.push_str("G64 P0.001\n");
+            out.push_str("G64 P0.0001\n");
             done = true;
         }
         out.push_str(l);

@@ -12,8 +12,8 @@
       "work_offset": null,
       "program": {
         "file": "collar.ngc",
-        "sha256": "5f782bf657981e5bc570e7bab87deefbf5e497cd4d8233dfe9c8a8cdeb628b46",
-        "bytes": 3946,
+        "sha256": "e3f2608f29fdebbf354c5f17e8043957f0dad07ab6c9c60690545e7d94b0636a",
+        "bytes": 4324,
         "dialect": "linuxcnc"
       },
       "blank": "Ø32.0 mm bar, part 60.0 mm long",
@@ -37,7 +37,7 @@
           "orientation": 2
         }
       ],
-      "cycle_time_s": 299.9172006446926,
+      "cycle_time_s": 308.29035036689794,
       "released_unverified": false,
       "findings": [
         {
@@ -53,7 +53,7 @@
         {
           "source": "plan",
           "severity": "incomplete",
-          "message": "PARTIAL PARTING: tool qa-1212 reaches 10.8 mm, the bar needs 16.0 mm; a web of Ø10.4 mm remains at z −60.00 (3.5 mm cut width). Cut it off by hand (saw) after the program."
+          "message": "PARTIAL PARTING: tool qa-1212 reaches 13.4 mm, the bar needs 15.4 mm; a web of Ø4.2 mm remains at z −60.00 (3.5 mm cut width). Cut it off by hand (saw) after the program."
         },
         {
           "source": "plan",
@@ -62,13 +62,13 @@
         },
         {
           "source": "plan",
-          "severity": "incomplete",
-          "message": "the plan uses 3 tools, the 1-position toolpost (manual change) holds 1: reload tools during the program"
+          "severity": "info",
+          "message": "1-position toolpost (manual change) stops the program 3 times for the operator to change tools"
         },
         {
           "source": "plan",
-          "severity": "info",
-          "message": "1-position toolpost (manual change) stops the program 3 times for the operator to change tools"
+          "severity": "quality",
+          "message": "workholding: VDI 3106 asks for 24806 N of clamping force with its safety factors, the chuck gives 14000 N (391 N cut on Ø16.9, 68.0 mm in front of the jaws)"
         },
         {
           "source": "plan",
