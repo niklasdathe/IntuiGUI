@@ -61,6 +61,8 @@ fn collar_tools() -> Vec<ToolEntry> {
             pocket: Some(t.number),
             x_offset: 0.0,
             z_offset: 0.0,
+            x_wear: 0.0,
+            z_wear: 0.0,
             nose_radius: t.nose_radius_mm,
             orientation: Some(t.orientation),
             comment: t.name.clone(),
