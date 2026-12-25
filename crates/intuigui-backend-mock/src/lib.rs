@@ -106,7 +106,7 @@ impl MockConfig {
     }
 
     /// The Intui lathe of `linuxcnc-lathe-sim` (`configs/intui_lathe/machine.inc` at
-    /// bb27071: X −35…65, Z −97.5…160.5, home 0, 100 mm/s, spindle up to 3500 rpm), which
+    /// bb27071: X −35…65, Z −97.5…160.5, home 0, 10 m/min, spindle up to 3500 rpm), which
     /// knows the load on its spindle motor. Its tools are those of the ModuLathe.
     pub fn intui_lathe() -> MockConfig {
         let axis = |axis, min, max| AxisConfig {
@@ -114,7 +114,7 @@ impl MockConfig {
             min,
             max,
             home: 0.0,
-            max_velocity: 100.0,
+            max_velocity: 10_000.0 / 60.0,
         };
         MockConfig {
             name: "Intui lathe (1.5 kW servo spindle)".into(),

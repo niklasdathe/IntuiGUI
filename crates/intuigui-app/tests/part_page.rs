@@ -61,7 +61,11 @@ fn folder() -> PathBuf {
         .join("steps");
     std::fs::remove_dir_all(&dir).unwrap_or(());
     std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
-    for f in ["collar_shaft.step", "showcase_shaft.step"] {
+    for f in [
+        "collar_shaft.step",
+        "showcase_shaft.step",
+        "slender_shaft.step",
+    ] {
         std::fs::copy(steps().join(f), dir.join(f)).unwrap_or_else(|e| panic!("{e}"));
     }
     dir
@@ -401,39 +405,141 @@ fn a_tool_the_lathe_does_not_have_is_named_and_holds_the_program_back() {
     assert!(!enabled(&h, "Run program"));
 }
 
-// Reference: IntuiCAM's release gate: its command line refuses this part when rough turning
-// takes 6 mm at once (`depth_of_cut` in the project's `settings.overrides`), because the jaws
-// do not hold it. With the depth it chooses itself there is nothing to refuse.
+// Reference: IntuiCAM's release gate: its command line refuses this part with the tailstock
+// at 236 (`--tailstock=236`), because the turret would run into it, and releases it where the
+// tailstock fits (tests/programs/steps/SOURCE.md).
 #[test]
 fn a_plan_that_is_not_released_gives_no_program_until_it_is_changed() {
-    let mut h = page(PANEL, table("collar_shaft.tbl"));
-    plan(&mut h, "collar_shaft.step", "Carbon steel C45");
-    wait_for(&mut h, "It is held like this");
-    press(&mut h, "Operations");
-    press(&mut h, "2  Rough turning");
-    enter(&mut h, "Depth", "6");
-    press(&mut h, "Plan it like this");
-    wait_for(&mut h, "slips or tips in the jaws");
-    assert!(
-        h.state()
-            .machine
-            .program_page()
-            .selected_program()
-            .is_none()
-    );
-    assert!(!enabled(&h, "Run program"));
-    picture(&mut h, "refused");
-    press(&mut h, "2  Rough turning");
-    enter(&mut h, "Depth", "0.78");
-    press(&mut h, "Plan it like this");
-    wait_for(&mut h, "It is held like this");
-    assert!(
+    let mut h = page(PANEL, table("slender_shaft.tbl"));
+    press(&mut h, "slender_shaft.step");
+    wait_for(&mut h, "Plan the part");
+    choose(&mut h, "Material", "Carbon steel C45");
+    press(&mut h, "Tailstock: Not used");
+    press(&mut h, "It stands at");
+    enter(&mut h, "On its scale", "236");
+    press(&mut h, "Back to the set-up");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "runs into the tailstock");
+    let program = |h: &H| {
         h.state()
             .machine
             .program_page()
             .selected_program()
             .is_some()
+    };
+    assert!(!program(&h));
+    assert!(!enabled(&h, "Run program"));
+    picture(&mut h, "refused");
+    press(&mut h, "Change the set-up");
+    press(&mut h, "Tailstock: At 236");
+    press(&mut h, "Where it fits");
+    press(&mut h, "Back to the set-up");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "It is held like this");
+    assert!(program(&h));
+}
+
+// Reference: the programs and the job file IntuiCAM's command line writes with `--tailstock`
+// and `--tailstock=250` (`SOURCE.md`); the places are those its programs name at their stops
+// ("SLIDE THE TAILSTOCK TO 244. ON ITS SCALE").
+#[test]
+fn a_slender_part_is_held_in_the_tailstock_as_intuicam_plans_it() {
+    let dir = folder();
+    let open = || {
+        let c = MockConfig::intui_lathe();
+        page_in(&dir, c, PANEL, table("slender_shaft.tbl"))
+    };
+    let mut h = open();
+    // the chuck alone: the bar stands out more than three times its diameter, where a
+    // support is due (US Army TC 9-524, p. 7-30, as cited by IntuiCAM)
+    plan(&mut h, "slender_shaft.step", "Carbon steel C45");
+    wait_for(&mut h, "It is held like this");
+    h.get_by_label_contains("The tailstock can hold it");
+    h.get_by_label_contains("Tailstock: leave it parked at 440");
+    press(&mut h, "Change the set-up");
+
+    press(&mut h, "Tailstock: Not used");
+    press(&mut h, "Where it fits");
+    picture(&mut h, "tailstock");
+    press(&mut h, "Back to the set-up");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "It is held like this");
+    for f in ["slender_shaft.ngc", "slender_shaft.intuijob"] {
+        assert_eq!(posted(&h, f), text(&format!("{f}.expected")), "{f}");
+    }
+    let program = text("slender_shaft.ngc.expected");
+    assert!(program.contains("TAILSTOCK MUST STAND AT 440. ON ITS SCALE"));
+    assert!(program.contains("SLIDE THE TAILSTOCK TO 244. ON ITS SCALE"));
+    h.get_by_label_contains("Tailstock: park it at 440 on its scale");
+    h.get_by_label_contains("holds the part at 244, quill 23.3 mm out");
+    assert!(
+        h.query_by_label_contains("The tailstock can hold it")
+            .is_none()
     );
+    picture(&mut h, "tailstock-hold");
+    drop(h);
+
+    // the choice is saved with the others
+    let mut h = open();
+    press(&mut h, "slender_shaft.step");
+    wait_for(&mut h, "Set up as the last time.");
+    press(&mut h, "Tailstock: Where it fits");
+    press(&mut h, "It stands at");
+    // its scale ends at 440
+    enter(&mut h, "On its scale", "500");
+    assert!(!enabled(&h, "Back to the set-up"));
+    enter(&mut h, "On its scale", "250");
+    picture(&mut h, "tailstock-at");
+    press(&mut h, "Back to the set-up");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "holds the part at 250");
+    assert_eq!(
+        posted(&h, "slender_shaft.ngc"),
+        text("slender_shaft_at_250.ngc.expected")
+    );
+}
+
+// Reference: the program IntuiCAM's command line writes for the ModuLathe with `--tailstock`
+// (`SOURCE.md`). Where its tailstock stands is not known, so no place can be chosen or named.
+#[test]
+fn a_lathe_without_a_known_tailstock_holds_the_part_too() {
+    let lathe = MockConfig::modulathe_v2();
+    let tools = lathe.tools.clone();
+    let mut h = page_on(lathe, PANEL, tools);
+    press(&mut h, "slender_shaft.step");
+    wait_for(&mut h, "Plan the part");
+    choose(&mut h, "Material", "Carbon steel C45");
+    press(&mut h, "Tailstock: Not used");
+    assert!(h.query_by_label("It stands at").is_none());
+    press(&mut h, "Where it fits");
+    press(&mut h, "Back to the set-up");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "Tailstock: keep it clear");
+    assert_eq!(
+        posted(&h, "slender_shaft.ngc"),
+        text("slender_shaft_modulathe.ngc.expected")
+    );
+}
+
+// Reference: ISO 14649-12 lets every operation stand on its own; an operation left out is
+// not in the program any more. What it looks like is IntuiGUI's, a regression test.
+#[test]
+fn an_operation_can_be_left_out() {
+    let mut h = page(PANEL, table("collar_shaft.tbl"));
+    plan(&mut h, "collar_shaft.step", "Carbon steel C45");
+    wait_for(&mut h, "It is held like this");
+    assert!(posted(&h, "collar_shaft.ngc").contains(" Drilling - "));
+    press(&mut h, "Operations");
+    h.get_by_label_contains("  Drilling").click();
+    // the page needs a frame more to settle
+    for _ in 0..3 {
+        h.step();
+    }
+    press(&mut h, "Leave it out");
+    wait_for(&mut h, "Set-up");
+    press(&mut h, "Set-up");
+    wait_for(&mut h, "It is held like this");
+    assert!(!posted(&h, "collar_shaft.ngc").contains(" Drilling - "));
 }
 
 // Reference: IntuiCAM's reader refuses the same text (`intuicam plan` on it).

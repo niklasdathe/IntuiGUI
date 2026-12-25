@@ -17,7 +17,7 @@ use intuicam_cam::ops::{self, CLEARANCE, CONTACT_CLEARANCE, RETRACT};
 use intuicam_cam::overrides::{AP_RANGE, FEED_RANGE, VC_RANGE};
 use intuicam_cam::plan::{clamping_check, simulation_findings, tool_changer_findings};
 use intuicam_cam::shape::{cutting_outline, front_reach, tool_outline};
-use intuicam_cam::stations::{tool_change_seconds, turret_findings};
+use intuicam_cam::stations::{shared_stations, tool_change_seconds, turret_findings};
 use intuicam_cam::thread::{COMPOUND_DEG, RUN_IN_PITCHES, bar_clearance, cycle_for};
 use intuicam_cam::workpiece::{Workpiece, mirror, mirror_path};
 use intuicam_cam::{
@@ -1783,6 +1783,8 @@ fn plan_of(
         } else {
             tool_change_seconds(&operations, &s.tools, &s.machine, tool_change.r)
         };
+    // tools of one station: the program stops to change them by hand
+    let by_hand = shared_stations(&operations, &s.tools, &s.machine);
     let mut plan = Plan {
         workpiece,
         operations,
@@ -1801,18 +1803,18 @@ fn plan_of(
         },
         cycle_time_s: time,
         thread_zones,
-        shared_stations: Vec::new(),
-        left_by_setup_before: Vec::new(),
-        tailstock: None,
         warnings: Vec::new(),
         drilled_bores: Vec::new(),
         partial_parting: None,
         threads_without_tool: Vec::new(),
         bore_unmade: false,
-        missing_tool: None,
         uncut_grooves: Vec::new(),
         groove_allowances: Vec::new(),
         drill_allowances: Vec::new(),
+        shared_stations: by_hand,
+        left_by_setup_before: Vec::new(),
+        tailstock: None,
+        missing_tool: None,
     };
     if plan.operations.is_empty() {
         return plan;

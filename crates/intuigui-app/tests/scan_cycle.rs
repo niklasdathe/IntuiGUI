@@ -622,15 +622,15 @@ fn shown_path(h: &H, lathe: &Lathe) -> Result<ScanPath, String> {
         .path(&status)
 }
 
-// Reference: IntuiLATHE. `mechanics/design/concept.py`: the slide ends at machine Z 160.5
-// (`Z_MAX` 335 less the jaw face at 74.5 and the 100 mm to the machine's zero), the beam runs
-// 109 mm in front of the tools or, with the scanner in front, 59.5 mm.
+// Reference: IntuiLATHE. `mechanics/design/motion.json`: the slide ends at machine Z 160.5
+// (the simulator's `configs/intui_lathe/machine.inc` too); `mechanics/design/concept.py`: the
+// beam runs 109 mm in front of the tools or, with the scanner in front, 59.5 mm.
 // `mechanics/design/scan_head.py` (`turn_for_scan`): with the drill in station 6 the turret
 // turns to station 4 and nothing comes out.
 #[test]
 fn a_long_part_is_scanned_in_one_go_with_the_drill_in_the_turret() {
     let dir = folder(&[]);
-    let (mut h, lathe) = long_part(intui(&[]), &dir, 99.5, "199");
+    let (mut h, lathe) = long_part(intui(&[]), &dir, 90.0, "199");
     h.get_by_label_contains("No tool has to come out: with station 4 at the work");
     picture(&mut h, "long-turn");
     let tool = |l: &Lathe| l.get().status().unwrap_or_else(|e| panic!("{e}")).tool;
@@ -650,7 +650,7 @@ fn a_long_part_is_scanned_in_one_go_with_the_drill_in_the_turret() {
     let p = shown_path(&h, &lathe).unwrap_or_else(|e| panic!("{e}"));
     assert!((p.ahead - 59.5).abs() < 1e-9 && (p.tools_x - 65.0).abs() < 1e-9);
     assert!(
-        (p.front - 1.5).abs() < 1e-9 && (p.back + 198.0).abs() < 1e-9,
+        (p.front - 2.0).abs() < 1e-9 && (p.back + 198.0).abs() < 1e-9,
         "{p:?}"
     );
     picture(&mut h, "long-path");
@@ -700,8 +700,25 @@ fn a_tool_without_a_free_place_has_to_come_out() {
     h.get_by_label_contains("Take out of station 8");
 }
 
-// Reference: the same numbers: the slide's end at 160.5 less the beam's 59.5 mm is 101, so a
-// front face at machine Z 104.5 is 4.5 mm (with 1 mm to spare) too far out.
+// Reference: the same numbers: the slide's end at 160.5 less the beam's 59.5 mm is 101. The
+// jaws are at machine Z -100 (`machine.inc`), so the front of a part of 200 mm, the longest
+// the lathe turns, is at Z 100 and the beam passes it by 1 mm (issue #160).
+#[test]
+fn a_part_of_200_mm_is_scanned_in_one_go() {
+    let dir = folder(&[]);
+    let (mut h, lathe) = long_part(intui(&[]), &dir, 100.0, "200");
+    press(&mut h, "Turn the turret");
+    run_out(&mut h, &lathe, 0.05);
+    press(&mut h, "The scanner is in front");
+    lathe.wait(0.5);
+    h.step();
+    let p = shown_path(&h, &lathe).unwrap_or_else(|e| panic!("{e}"));
+    assert!((p.front - 1.0).abs() < 1e-9, "{p:?}");
+    picture(&mut h, "200-mm");
+}
+
+// Reference: the same numbers: a front face at machine Z 104.5 is 4.5 mm (with 1 mm to
+// spare) too far out for 101.
 #[test]
 fn a_part_out_of_the_scanners_reach_is_refused() {
     let dir = folder(&[]);
