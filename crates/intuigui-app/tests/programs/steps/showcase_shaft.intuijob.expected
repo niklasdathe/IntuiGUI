@@ -12,8 +12,8 @@
       "work_offset": "G54",
       "program": {
         "file": "showcase_shaft.ngc",
-        "sha256": "6a25a9c06fe1ca59d65ac4180b2d2b0a34f6521126eeb68f59974c8aef08a745",
-        "bytes": 9467,
+        "sha256": "646ac96f80104bd561cfd480a41cbd60fc3aa52cc61547236a019fad66ba2b60",
+        "bytes": 8966,
         "dialect": "linuxcnc"
       },
       "blank": "Ø36.0 mm bar, part 74.0 mm long",
@@ -37,7 +37,7 @@
           "orientation": 2
         }
       ],
-      "cycle_time_s": 330.23310363741257,
+      "cycle_time_s": 343.75555311894004,
       "released_unverified": false,
       "findings": [
         {
@@ -53,7 +53,7 @@
         {
           "source": "plan",
           "severity": "info",
-          "message": "material behind a shoulder left for setup 2, which turns this end from the other side: 14.92 mm² of material stands at z -14.00…-21.26, Ø20.00…Ø28.31, up to 0.38 mm deep"
+          "message": "material behind a shoulder left for setup 2, which turns this end from the other side: 19.93 mm² of material stands at z -14.00…-22.38, Ø20.00…Ø29.60, up to 2.73 mm deep"
         },
         {
           "source": "plan",
@@ -73,7 +73,7 @@
         {
           "source": "plan",
           "severity": "quality",
-          "message": "workholding: VDI 3106 asks for 51897 N of clamping force with its safety factors, the chuck gives 14000 N (885 N cut on Ø24.4, 65.3 mm in front of the jaws)"
+          "message": "workholding: VDI 3106 asks for 47355 N of clamping force with its safety factors, the chuck gives 14000 N (789 N cut on Ø30.0, 65.5 mm in front of the jaws)"
         },
         {
           "source": "plan",
@@ -87,11 +87,6 @@
         },
         {
           "source": "plan",
-          "severity": "quality",
-          "message": "heavy finishing cut at z -17.67: much of the edge is in the material at once, with 885 N, and the part bends so that Ø20.00 comes out 0.0274 mm larger there, more than half the 0.0090 mm zone of Ø20 k5; finish it with a lower feed or less allowance"
-        },
-        {
-          "source": "plan",
           "severity": "info",
           "message": "edges: 4 sharp edge(s) broken 0.2 × 45° (ISO 13715 −0.1 / −0.3)"
         }
@@ -102,8 +97,8 @@
       "work_offset": "G55",
       "program": {
         "file": "showcase_shaft_op2.ngc",
-        "sha256": "ab67d7ed7d11460afcd4855d4bcbd85cbf4b379bb4a0fca3719970ea9a4bb805",
-        "bytes": 6734,
+        "sha256": "4c9b2f0986842e198c14d7e091a603892b85b0bf5aa610296e04284b62b64093",
+        "bytes": 6787,
         "dialect": "linuxcnc"
       },
       "blank": "Blank: setup 1 part flipped, gripped D30.00 x 10.9 in bored soft jaws",
@@ -127,7 +122,7 @@
           "orientation": 2
         }
       ],
-      "cycle_time_s": 206.18376659474487,
+      "cycle_time_s": 206.50665657649537,
       "released_unverified": false,
       "findings": [
         {
