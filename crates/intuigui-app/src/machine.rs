@@ -331,6 +331,11 @@ impl MachinePage {
 
     fn send_all(&mut self, label: &str, commands: &[Command]) {
         for c in commands {
+            if let Some(why) = self.program.refuses(c) {
+                let text = format!("{label}: {why}.");
+                self.log.push(self.started.elapsed(), Kind::Refused, text);
+                break;
+            }
             let sent = self.controller.command(c);
             if sent.is_ok() {
                 self.stop.sent(c);
