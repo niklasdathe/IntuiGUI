@@ -11,6 +11,7 @@ use intuigui_protocol::{
     Axis, Command, Event, Lid, MachineState, MachineStatus, OperatingMode, ProgramState,
     SpindleDirection, TopSpeed,
 };
+use intuigui_words::tr;
 
 use crate::design::{self, Role, space, text};
 use crate::layout;
@@ -32,7 +33,7 @@ pub struct Action {
 /// Opens the latch of the lid.
 pub(crate) fn unlock_lid() -> Action {
     Action {
-        label: "Unlock lid",
+        label: tr!("Unlock lid"),
         commands: vec![Command::UnlockLid],
     }
 }
@@ -47,14 +48,15 @@ pub fn next_step(s: &MachineStatus) -> Option<Action> {
         _ => {}
     }
     match (s.state, s.program_state) {
-        (MachineState::EmergencyStop, _) => {
-            a("Reset emergency stop", vec![Command::ResetEmergencyStop])
-        }
-        (MachineState::Off, _) => a("Switch on", vec![Command::PowerOn]),
-        (MachineState::On, ProgramState::Running) => a("Pause", vec![Command::Pause]),
-        (MachineState::On, ProgramState::Paused) => a("Continue", vec![Command::Resume]),
+        (MachineState::EmergencyStop, _) => a(
+            tr!("Reset emergency stop"),
+            vec![Command::ResetEmergencyStop],
+        ),
+        (MachineState::Off, _) => a(tr!("Switch on"), vec![Command::PowerOn]),
+        (MachineState::On, ProgramState::Running) => a(tr!("Pause"), vec![Command::Pause]),
+        (MachineState::On, ProgramState::Paused) => a(tr!("Continue"), vec![Command::Resume]),
         (MachineState::On, ProgramState::Idle) if !all_homed(s) => a(
-            "Home all axes",
+            tr!("Home all axes"),
             vec![Command::SetMode(OperatingMode::Manual), Command::HomeAll],
         ),
         (MachineState::On, ProgramState::Idle) => None,
@@ -65,11 +67,11 @@ pub fn next_step(s: &MachineStatus) -> Option<Action> {
 pub fn other_actions(s: &MachineStatus) -> Vec<Action> {
     let mut actions = match (s.state, s.program_state) {
         (MachineState::On, ProgramState::Paused | ProgramState::Running) => vec![Action {
-            label: "Stop program",
+            label: tr!("Stop program"),
             commands: vec![Command::Abort],
         }],
         (MachineState::On, ProgramState::Idle) => vec![Action {
-            label: "Switch off",
+            label: tr!("Switch off"),
             commands: vec![Command::PowerOff],
         }],
         _ => Vec::new(),
@@ -83,9 +85,9 @@ pub fn other_actions(s: &MachineStatus) -> Vec<Action> {
 /// The operating mode in plain words.
 pub fn mode_words(m: OperatingMode) -> &'static str {
     match m {
-        OperatingMode::Manual => "Manual",
-        OperatingMode::Automatic => "Program",
-        OperatingMode::ManualDataInput => "Commands",
+        OperatingMode::Manual => tr!("Manual"),
+        OperatingMode::Automatic => tr!("Program"),
+        OperatingMode::ManualDataInput => tr!("Commands"),
     }
 }
 
@@ -115,17 +117,17 @@ pub struct Allowed {
 pub fn allowed(s: &MachineStatus) -> Allowed {
     let jog = match (s.state, s.program_state) {
         (MachineState::On, ProgramState::Idle) => Ok(()),
-        (MachineState::On, _) => Err("Not while a program runs."),
-        _ => Err("Switch the machine on first."),
+        (MachineState::On, _) => Err(tr!("Not while a program runs.")),
+        _ => Err(tr!("Switch the machine on first.")),
     };
     let jog = if s.lid_shut() {
         jog
     } else {
-        Err("Shut the lid first.")
+        Err(tr!("Shut the lid first."))
     };
     let commands = match jog {
         Err(e) => Err(e),
-        Ok(()) if !all_homed(s) => Err("Home the machine first."),
+        Ok(()) if !all_homed(s) => Err(tr!("Home the machine first.")),
         Ok(()) => Ok(()),
     };
     Allowed { jog, commands }
@@ -134,9 +136,9 @@ pub fn allowed(s: &MachineStatus) -> Allowed {
 /// The spindle's top speed in words, beside the speed field.
 fn top_speed_words(top: &TopSpeed) -> String {
     if (top.forward - top.reverse).abs() < 0.5 {
-        format!("up to {:.0}", top.forward)
+        tr!("up to {:.0}", top.forward)
     } else {
-        format!("up to {:.0}, reverse {:.0}", top.forward, top.reverse)
+        tr!("up to {:.0}, reverse {:.0}", top.forward, top.reverse)
     }
 }
 
@@ -185,7 +187,7 @@ pub struct MachinePage {
     stop: crate::stop::StopWatch,
     /// A note at the end of the page tabs on every page, such as the browser demo's
     /// "not a machine" line.
-    pub notice: Option<String>,
+    pub notice: Option<fn() -> &'static str>,
 }
 
 /// The page shown below the state banner.
@@ -209,7 +211,7 @@ impl MachinePage {
     /// A page for a controller.
     pub fn new(controller: Box<dyn Controller>) -> MachinePage {
         MachinePage {
-            status: Err("not read yet".into()),
+            status: Err(tr!("not read yet").into()),
             log: crate::log::Log::default(),
             started: web_time::Instant::now(),
             tools_read: None,
@@ -302,6 +304,19 @@ impl MachinePage {
         &self.history
     }
 
+    /// Says something to the operator on the messages page.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn note(&mut self, text: &str) {
+        let at = self.started.elapsed();
+        self.log.push(at, crate::log::Kind::Message, text);
+    }
+
+    /// Offers the commands typed before the last restart, newest first.
+    pub fn set_history(&mut self, mut commands: Vec<String>) {
+        commands.truncate(HISTORY);
+        self.history = commands;
+    }
+
     /// Read status and events from the controller.
     pub fn poll(&mut self) {
         self.status = self.controller.status().map_err(|e| e.to_string());
@@ -392,7 +407,7 @@ impl MachinePage {
             OperatingMode::ManualDataInput,
             vec![Command::ManualDataInput(block.clone())],
         );
-        self.send_all("Command", &cmds);
+        self.send_all(tr!("Command"), &cmds);
         self.history.retain(|h| *h != block);
         self.history.insert(0, block);
         self.history.truncate(HISTORY);
@@ -409,8 +424,8 @@ impl MachinePage {
                     ui,
                     &Headline {
                         role: Role::Emergency,
-                        title: "No connection",
-                        detail: "IntuiGUI cannot reach the controller.",
+                        title: tr!("No connection"),
+                        detail: tr!("IntuiGUI cannot reach the controller."),
                     },
                     None,
                     &self.controller.capabilities().controller.clone(),
@@ -439,12 +454,12 @@ impl MachinePage {
             let tab = TAB.min((ui.available_width() - gaps) / 6.0);
             ui.spacing_mut().button_padding.x = 4.0;
             for (v, label) in [
-                (View::Machine, "Machine"),
-                (View::Program, "Program"),
-                (View::Cycles, "Cycles"),
-                (View::Tools, "Tools"),
-                (View::Messages, "Messages"),
-                (View::Twin, "3D twin"),
+                (View::Machine, tr!("Machine")),
+                (View::Program, tr!("Program")),
+                (View::Cycles, tr!("Cycles")),
+                (View::Tools, tr!("Tools")),
+                (View::Messages, tr!("Messages")),
+                (View::Twin, tr!("3D twin")),
             ] {
                 let r =
                     ui.add(
@@ -476,14 +491,14 @@ impl MachinePage {
                     .show(ui, |ui| {
                         ui.label(
                             RichText::new(match unseen {
-                                1 => "1 new error".to_string(),
-                                n => format!("{n} new errors"),
+                                1 => tr!("1 new error").to_string(),
+                                n => tr!("{n} new errors"),
                             })
                             .color(s.text),
                         );
                     });
             }
-            if let Some(n) = &self.notice {
+            if let Some(n) = self.notice.map(|n| n()) {
                 // Beside the tabs where it fits; never over them.
                 beside = notice_width(ui, n) + ui.spacing().item_spacing.x <= ui.available_width();
                 if beside {
@@ -493,7 +508,7 @@ impl MachinePage {
                 }
             }
         });
-        if let Some(n) = self.notice.as_ref().filter(|_| !beside) {
+        if let Some(n) = self.notice.filter(|_| !beside).map(|n| n()) {
             ui.add_space(space::S);
             notice(ui, n);
         }
@@ -569,7 +584,7 @@ impl MachinePage {
                     cmds = self.in_mode(OperatingMode::Manual, Vec::new());
                 }
                 cmds.extend(hold);
-                out.push(("Jog".into(), cmds));
+                out.push((tr!("Jog").into(), cmds));
             }
             self.jog_held = held;
 
@@ -597,7 +612,7 @@ impl MachinePage {
             }
             if status.lid == Some(Lid::WaitsForStandstill) {
                 ui.label(
-                    RichText::new("The lid opens as soon as the chuck stands.")
+                    RichText::new(tr!("The lid opens as soon as the chuck stands."))
                         .color(design::palette(ui.ctx()).ink_muted),
                 );
             }
@@ -632,7 +647,7 @@ impl MachinePage {
                 let ui = &mut cols[2];
                 ui.add_space(space::L);
                 ui.label(
-                    RichText::new("Latest messages")
+                    RichText::new(tr!("Latest messages"))
                         .font(text::small())
                         .color(design::palette(ui.ctx()).ink_muted),
                 );
@@ -659,15 +674,15 @@ impl MachinePage {
         out: &mut Vec<(String, Vec<Command>)>,
     ) -> Option<(Axis, f64)> {
         let title = match allow.jog {
-            Ok(()) => "Move the tool (X is radial: Ø changes by twice the step)".to_string(),
-            Err(why) => format!("Move the tool: {why}"),
+            Ok(()) => tr!("Move the tool (X is radial: Ø changes by twice the step)").to_string(),
+            Err(why) => tr!("Move the tool: {why}"),
         };
         card(ui, &title, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().button_padding = egui::vec2(4.0, space::S);
                 for step in JOG_STEPS {
                     let label = match step {
-                        None => "Hold".to_string(),
+                        None => tr!("Hold").to_string(),
                         Some(s) => format!("{s}"),
                     };
                     if choice(ui, &label, self.jog_step == step).clicked() {
@@ -710,7 +725,7 @@ impl MachinePage {
                             velocity: self.jog_speed,
                             distance: sign * step,
                         });
-                        out.push((format!("Jog {label}"), commands));
+                        out.push((tr!("Jog {label}"), commands));
                     }
                     _ => {}
                 }
@@ -747,20 +762,28 @@ impl MachinePage {
         };
         let (forward, reverse) = (below(|t| t.forward), below(|t| t.reverse));
         let title = match (allow.commands, &top) {
-            (Err(why), _) => format!("Spindle: {why}"),
+            (Err(why), _) => tr!("Spindle: {why}"),
             (Ok(()), Some(top)) if rpm.is_some() && !(forward && reverse) => {
-                format!("Spindle: it turns only {} rpm.", top_speed_words(top))
+                tr!("Spindle: it turns only {} rpm.", top_speed_words(top))
             }
-            (Ok(()), _) => "Spindle".to_string(),
+            (Ok(()), _) => tr!("Spindle").to_string(),
         };
         card(ui, &title, |ui| {
             // the top speed goes under the field where it has no room beside it
             ui.horizontal_wrapped(|ui| {
-                let l = ui.label(RichText::new("Speed").color(design::palette(ui.ctx()).ink_muted));
+                let l = ui
+                    .label(RichText::new(tr!("Speed")).color(design::palette(ui.ctx()).ink_muted));
                 // over the typed commands, clear of Stop
-                pad::field(ui, "Speed", &mut self.rpm, 100.0, Keys::Number, Side::Right)
-                    .labelled_by(l.id);
-                ui.label("rpm");
+                pad::field(
+                    ui,
+                    tr!("Speed"),
+                    &mut self.rpm,
+                    100.0,
+                    Keys::Number,
+                    Side::Right,
+                )
+                .labelled_by(l.id);
+                ui.label(tr!("rpm"));
                 if let Some(top) = &top {
                     let words = RichText::new(top_speed_words(top))
                         .color(design::palette(ui.ctx()).ink_muted);
@@ -776,9 +799,9 @@ impl MachinePage {
                 let w = (ui.available_width() - 2.0 * space::S) / 3.0;
                 ui.spacing_mut().button_padding.x = 4.0;
                 for (label, word, ok) in [
-                    ("Forward", "M3", forward),
-                    ("Reverse", "M4", reverse),
-                    ("Stop", "M5", turning),
+                    (tr!("Forward"), "M3", forward),
+                    (tr!("Reverse"), "M4", reverse),
+                    (tr!("Stop"), "M5", turning),
                 ] {
                     let b = Button::new(RichText::new(label))
                         .min_size(egui::vec2(w, design::TOUCH_MIN));
@@ -796,7 +819,7 @@ impl MachinePage {
                             OperatingMode::ManualDataInput,
                             vec![Command::ManualDataInput(block)],
                         );
-                        out.push((format!("Spindle {label}"), cmds));
+                        out.push((tr!("Spindle {label}"), cmds));
                     }
                 }
             });
@@ -805,10 +828,14 @@ impl MachinePage {
             }
             ui.horizontal(|ui| {
                 let flood = status.flood;
-                let b = Button::new(if flood { "Coolant off" } else { "Coolant on" })
-                    .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
+                let b = Button::new(if flood {
+                    tr!("Coolant off")
+                } else {
+                    tr!("Coolant on")
+                })
+                .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
                 if ui.add_enabled(allow.jog.is_ok(), b).clicked() {
-                    out.push(("Coolant".into(), vec![Command::Flood(!flood)]));
+                    out.push((tr!("Coolant").into(), vec![Command::Flood(!flood)]));
                 }
             });
         });
@@ -816,21 +843,28 @@ impl MachinePage {
 
     fn command_panel(&mut self, ui: &mut Ui, allow: &Allowed) {
         let title = match allow.commands {
-            Ok(()) => "Type a command (G-code)".to_string(),
-            Err(why) => format!("Type a command: {why}"),
+            Ok(()) => tr!("Type a command (G-code)").to_string(),
+            Err(why) => tr!("Type a command: {why}"),
         };
         card(ui, &title, |ui| {
             let enabled = allow.commands.is_ok();
-            let title_id = ui.label("Command").id;
+            let title_id = ui.label(tr!("Command")).id;
             let r = ui
                 .add_enabled(enabled, |ui: &mut Ui| {
                     let width = ui.available_width();
                     let keys = Keys::Command;
-                    pad::field(ui, "Command", &mut self.command, width, keys, Side::Left)
+                    pad::field(
+                        ui,
+                        tr!("Command"),
+                        &mut self.command,
+                        width,
+                        keys,
+                        Side::Left,
+                    )
                 })
                 .labelled_by(title_id);
             let entered = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let run = Button::new(RichText::new("Run command").font(text::body()))
+            let run = Button::new(RichText::new(tr!("Run command")).font(text::body()))
                 .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
             if (ui.add_enabled(enabled, run).clicked() || entered) && enabled {
                 let c = std::mem::take(&mut self.command);
@@ -838,7 +872,7 @@ impl MachinePage {
             }
             if !self.history.is_empty() {
                 ui.label(
-                    RichText::new("Earlier (tap to run again)")
+                    RichText::new(tr!("Earlier (tap to run again)"))
                         .font(text::small())
                         .color(design::palette(ui.ctx()).ink_muted),
                 );
@@ -860,17 +894,20 @@ impl MachinePage {
 
 /// Feed and spindle override sliders (percent).
 fn overrides(ui: &mut Ui, s: &MachineStatus, out: &mut Vec<(String, Vec<Command>)>) {
-    card(ui, "Overrides", |ui| {
+    card(ui, tr!("Overrides"), |ui| {
         let mut feed = s.feed_override_percent;
         ui.spacing_mut().slider_width = (ui.available_width() - 200.0).max(80.0);
         let r = ui.add(
             egui::Slider::new(&mut feed, 0.0..=120.0)
                 .step_by(5.0)
                 .suffix(" %")
-                .text("Feed"),
+                .text(tr!("Feed")),
         );
         if r.changed() {
-            out.push(("Feed override".into(), vec![Command::SetFeedOverride(feed)]));
+            out.push((
+                tr!("Feed override").into(),
+                vec![Command::SetFeedOverride(feed)],
+            ));
         }
         let mut sp = s
             .spindles
@@ -881,11 +918,11 @@ fn overrides(ui: &mut Ui, s: &MachineStatus, out: &mut Vec<(String, Vec<Command>
             egui::Slider::new(&mut sp, 50.0..=120.0)
                 .step_by(5.0)
                 .suffix(" %")
-                .text("Spindle"),
+                .text(tr!("Spindle")),
         );
         if r.changed() {
             out.push((
-                "Spindle override".into(),
+                tr!("Spindle override").into(),
                 vec![Command::SetSpindleOverride {
                     spindle: 0,
                     percent: sp,
@@ -983,7 +1020,7 @@ fn positions(ui: &mut Ui, s: &MachineStatus) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(
-                RichText::new("Tool position (work, mm)")
+                RichText::new(tr!("Tool position (work, mm)"))
                     .font(text::small())
                     .color(design::palette(ui.ctx()).ink_muted),
             );
@@ -1004,7 +1041,7 @@ fn positions(ui: &mut Ui, s: &MachineStatus) {
                         if !homed {
                             // warning text, as IntuiCAM writes its warnings
                             ui.label(
-                                RichText::new("not homed")
+                                RichText::new(tr!("not homed"))
                                     .font(text::small())
                                     .color(intuicam_theme::current(ui.ctx()).ui.warning.c()),
                             );
@@ -1041,33 +1078,33 @@ fn machine_values(ui: &mut Ui, s: &MachineStatus) {
     };
     let spindle = s.spindles.first();
     let turning = match spindle.map(|sp| sp.direction) {
-        Some(SpindleDirection::Clockwise) => "turning (M3)",
-        Some(SpindleDirection::CounterClockwise) => "turning (M4)",
+        Some(SpindleDirection::Clockwise) => tr!("turning (M3)"),
+        Some(SpindleDirection::CounterClockwise) => tr!("turning (M4)"),
         // Still turning down after M5 (the sim's spindle has a ramp).
         _ if spindle
             .and_then(|sp| sp.actual_rpm)
             .is_some_and(|r| r.abs() >= 1.0) =>
         {
-            "stopping"
+            tr!("stopping")
         }
-        _ => "stopped",
+        _ => tr!("stopped"),
     };
     let rpm = spindle
         .and_then(|sp| sp.actual_rpm)
-        .map(|r| format!(", {r:.0} rpm"))
+        .map(|r| tr!(", {r:.0} rpm"))
         .unwrap_or_default();
-    row(ui, "Spindle", format!("{turning}{rpm}"));
+    row(ui, tr!("Spindle"), format!("{turning}{rpm}"));
     row(
         ui,
-        "Tool",
+        tr!("Tool"),
         match s.tool {
             Some(t) if t > 0 => format!("T{t}"),
-            _ => "none".to_string(),
+            _ => tr!("none").to_string(),
         },
     );
     if let Some(p) = &s.program {
         let name = p.rsplit('/').next().unwrap_or(p);
-        row(ui, "Program", format!("{name}, line {}", s.program_line));
+        row(ui, tr!("Program"), tr!("{name}, line {}", s.program_line));
     }
 }
 

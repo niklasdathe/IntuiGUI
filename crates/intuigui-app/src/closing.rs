@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use egui::{Button, Key, Modal, RichText, Ui, ViewportCommand};
 use intuigui_protocol::{MachineStatus, ProgramState};
+use intuigui_words::tr;
 use web_time::Instant;
 
 use crate::design::{self, Role, space, text};
@@ -52,11 +53,15 @@ fn why_not(s: &MachineStatus) -> Option<&'static str> {
     if s.at_rest() {
         None
     } else if s.program_state != ProgramState::Idle {
-        Some("A program or a command is still running. Stop it first.")
+        Some(tr!(
+            "A program or a command is still running. Stop it first."
+        ))
     } else if s.velocity.unwrap_or(0.0) != 0.0 {
-        Some("The machine is still moving. Wait until it stands.")
+        Some(tr!("The machine is still moving. Wait until it stands."))
     } else {
-        Some("The spindle is still turning. Stop it, then wait until it stands.")
+        Some(tr!(
+            "The spindle is still turning. Stop it, then wait until it stands."
+        ))
     }
 }
 
@@ -89,9 +94,9 @@ impl Closing {
             Step::Asking(problem) => ask(&ctx, page, problem.as_deref()),
             Step::Ending(since) => {
                 let name = name(page);
-                dialog(&ctx, &format!("Ending {name} …"), |_| ());
+                dialog(&ctx, &tr!("Ending {name} …"), |_| ());
                 (since.elapsed() > LONGEST_END)
-                    .then(|| Step::Asking(Some(format!("{name} has not ended."))))
+                    .then(|| Step::Asking(Some(tr!("{name} has not ended."))))
             }
             Step::Ended(since) => ended_note(&ctx, page, since.elapsed()),
         };
@@ -129,8 +134,8 @@ fn wide(ui: &mut Ui, enabled: bool, label: &str) -> bool {
 fn ask(ctx: &egui::Context, page: &mut MachinePage, problem: Option<&str>) -> Option<Step> {
     let name = name(page);
     let why_not = page.status().and_then(why_not);
-    dialog(ctx, &format!("Close IntuiGUI and end {name}?"), |ui| {
-        ui.label(format!(
+    dialog(ctx, &tr!("Close IntuiGUI and end {name}?"), |ui| {
+        ui.label(tr!(
             "If only IntuiGUI closes, {name} keeps running and the machine has no screen."
         ));
         for note in problem.into_iter().chain(why_not) {
@@ -139,14 +144,14 @@ fn ask(ctx: &egui::Context, page: &mut MachinePage, problem: Option<&str>) -> Op
                 ui.label(RichText::new(note).color(ink));
             });
         }
-        let end = wide(ui, why_not.is_none(), &format!("End {name} and close"));
-        let only = wide(ui, true, "Close only IntuiGUI");
+        let end = wide(ui, why_not.is_none(), &tr!("End {name} and close"));
+        let only = wide(ui, true, tr!("Close only IntuiGUI"));
         let back =
-            wide(ui, true, "Back to the machine") || ui.input(|i| i.key_pressed(Key::Escape));
+            wide(ui, true, tr!("Back to the machine")) || ui.input(|i| i.key_pressed(Key::Escape));
         if end {
             Some(match page.controller_mut().shut_down() {
                 Ok(()) => Step::Ending(Instant::now()),
-                Err(e) => Step::Asking(Some(format!("{name} did not end: {e}."))),
+                Err(e) => Step::Asking(Some(tr!("{name} did not end: {e}."))),
             })
         } else if only {
             Some(leave(ctx))
@@ -161,15 +166,19 @@ fn ended_note(ctx: &egui::Context, page: &mut MachinePage, since: Duration) -> O
     if left.is_zero() {
         return Some(leave(ctx));
     }
-    dialog(ctx, &format!("{} has ended", name(page)), |ui| {
+    dialog(ctx, &tr!("{} has ended", name(page)), |ui| {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let seconds = left.as_secs_f64().ceil() as u32;
-        let unit = if seconds == 1 { "second" } else { "seconds" };
-        ui.label(format!("IntuiGUI closes in {seconds} {unit}."));
-        if wide(ui, true, "Close now") {
+        let unit = if seconds == 1 {
+            tr!("second")
+        } else {
+            tr!("seconds")
+        };
+        ui.label(tr!("IntuiGUI closes in {seconds} {unit}."));
+        if wide(ui, true, tr!("Close now")) {
             Some(leave(ctx))
         } else {
-            wide(ui, true, "Keep it open to read the messages").then_some(Step::Kept)
+            wide(ui, true, tr!("Keep it open to read the messages")).then_some(Step::Kept)
         }
     })
 }

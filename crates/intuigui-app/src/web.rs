@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use intuigui_app::IntuiGui;
+use intuigui_words::{Language, set_language, tr};
 use wasm_bindgen::JsCast;
 
 struct App(IntuiGui);
@@ -21,6 +22,9 @@ pub fn start() {
         let Some(document) = web_sys::window().and_then(|w| w.document()) else {
             return;
         };
+        // as the browser is set (HTML, `navigator.language`)
+        let tag = web_sys::window().and_then(|w| w.navigator().language());
+        set_language(tag.and_then(|t| Language::of_tag(&t)).unwrap_or_default());
         let status = |text: &str| {
             if let Some(el) = document.get_element_by_id("loading") {
                 el.set_text_content(Some(text));
@@ -30,7 +34,7 @@ pub fn start() {
             .get_element_by_id("intuigui")
             .and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok())
         else {
-            status("IntuiGUI failed to start: the page has no canvas.");
+            status(tr!("IntuiGUI failed to start: the page has no canvas."));
             return;
         };
         let mut options = eframe::WebOptions::default();
@@ -55,7 +59,7 @@ pub fn start() {
                     el.remove();
                 }
             }
-            Err(e) => status(&format!(
+            Err(e) => status(&tr!(
                 "IntuiGUI failed to start (WebGPU or WebGL2 is required): {e:?}"
             )),
         }

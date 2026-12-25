@@ -13,6 +13,7 @@ use intuicam_tooling::{
 };
 use intuicam_view::view3d::{self, Orbit, PartMesh, Placed, Upright};
 use intuigui_protocol::{Axis, MachineStatus, ToolEntry};
+use intuigui_words::tr;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lathe_model::Loading;
@@ -54,7 +55,7 @@ pub(super) enum Twin {
 impl Twin {
     pub(super) fn of(machine: Option<&str>) -> Self {
         let Some(name) = machine else {
-            return Self::None("The controller does not say which machine it is.".into());
+            return Self::None(tr!("The controller does not say which machine it is.").into());
         };
         let known = [
             MachineProfile::intui_lathe(),
@@ -62,7 +63,7 @@ impl Twin {
         ];
         match known.into_iter().find(|p| p.name == name) {
             Some(p) => Self::Model(Box::new(Model::with_bar(p, 30))),
-            None => Self::None(format!("There is no 3D model of this machine: {name}.")),
+            None => Self::None(tr!("There is no 3D model of this machine: {name}.")),
         }
     }
 
@@ -203,8 +204,8 @@ impl Model {
         #[cfg(not(target_arch = "wasm32"))]
         if matches!(self.own, Loading::Done(_)) {
             return Some(self.station(status.tool).map_or_else(
-                || "Station not known, drawn at 1".into(),
-                |s| format!("Turret at station {s}"),
+                || tr!("Station not known, drawn at 1").into(),
+                |s| tr!("Turret at station {s}"),
             ));
         }
         #[cfg(target_arch = "wasm32")]
@@ -218,20 +219,20 @@ impl Model {
         #[cfg(not(target_arch = "wasm32"))]
         match &self.own {
             Loading::None => {}
-            Loading::Reading(_) => return format!("{name}, simplified · reading its 3D model …"),
-            Loading::Done(_) => return format!("{name}, lid left out"),
+            Loading::Reading(_) => return tr!("{name}, simplified · reading its 3D model …"),
+            Loading::Done(_) => return tr!("{name}, lid left out"),
             Loading::Failed(why) => {
-                return format!("{name}, simplified · its 3D model cannot be read: {why}");
+                return tr!("{name}, simplified · its 3D model cannot be read: {why}");
             }
         }
-        format!("{name}, simplified")
+        tr!("{name}, simplified")
     }
 
     fn show(&mut self, ui: &mut Ui, status: &MachineStatus) {
         #[cfg(not(target_arch = "wasm32"))]
         self.own.poll(self.radius());
         ui.horizontal_wrapped(|ui| {
-            ui.label(format!(
+            ui.label(tr!(
                 "{}   ·   Uncut bar, {:.0} mm out",
                 self.source(),
                 -self.sim.jaw_face_z_mm
@@ -245,7 +246,7 @@ impl Model {
                     self.set_bar(diameter);
                 }
             }
-            ui.label("No tool or collision check");
+            ui.label(tr!("No tool or collision check"));
         });
         if status.velocity.is_some_and(|v| v.abs() > 0.0)
             || status
@@ -258,29 +259,29 @@ impl Model {
         }
         let revs = revolutions(status);
         let Some(mut pose) = sample(self.sim, &status.machine_position, revs) else {
-            ui.label("Waiting for machine X and Z feedback");
+            ui.label(tr!("Waiting for machine X and Z feedback"));
             return;
         };
         let homed = [Axis::X, Axis::Z]
             .iter()
             .all(|a| status.homed.contains(&(*a, true)));
         let spindle = revs.map_or_else(
-            || "No encoder · chuck angle unknown".into(),
+            || tr!("No encoder · chuck angle unknown").into(),
             |r| format!("{:.1}°", r.rem_euclid(1.) * 360.),
         );
         ui.horizontal_wrapped(|ui| {
-            ui.monospace(format!(
+            ui.monospace(tr!(
                 "Machine   X radius {:.3}   Z {:.3} mm   ·   {spindle}",
                 pose.x,
                 pose.z + self.sim.jaw_face_z_mm
             ));
             if !homed {
-                ui.strong("Axes not homed");
+                ui.strong(tr!("Axes not homed"));
             }
             if let Some(says) = self.turret_says(status) {
                 ui.label(says);
             }
-            if ui.button("Reset view").clicked() {
+            if ui.button(tr!("Reset view")).clicked() {
                 self.orbit = Orbit::MACHINE;
             }
         });

@@ -15,6 +15,7 @@ use egui::{Button, Frame, RichText, ScrollArea, Sense, Ui, Vec2};
 use intuigui_protocol::{
     Axis, Command, HIGHEST_TOOL, MachineStatus, ToolEntry, ToolValues, WORK_OFFSETS,
 };
+use intuigui_words::tr;
 
 use crate::design::{self, Role, space, text};
 use crate::layout;
@@ -54,22 +55,22 @@ const TIP_GRID: [[u8; 3]; 3] = [[3, 8, 4], [7, 9, 5], [2, 6, 1]];
 pub fn tip_words(orientation: u8) -> String {
     let Some((z, x)) = tip(orientation) else {
         return match orientation {
-            9 => "Set to the centre of the nose".into(),
-            _ => "On the axis (drills)".into(),
+            9 => tr!("Set to the centre of the nose").into(),
+            _ => tr!("On the axis (drills)").into(),
         };
     };
     let along = match z {
-        -1 => Some("the chuck"),
-        1 => Some("the tailstock"),
+        -1 => Some(tr!("the chuck")),
+        1 => Some(tr!("the tailstock")),
         _ => None,
     };
     let across = match x {
-        -1 => Some("the axis"),
-        1 => Some("the outside"),
+        -1 => Some(tr!("the axis")),
+        1 => Some(tr!("the outside")),
         _ => None,
     };
     let to: Vec<&str> = along.into_iter().chain(across).collect();
-    format!("Cuts towards {}", to.join(" and "))
+    tr!("Cuts towards {}", to.join(tr!(" and ")))
 }
 
 /// A typed number; a decimal comma counts as a point.
@@ -218,27 +219,27 @@ impl Draft {
         let nose_radius = read(
             &self.radius,
             self.from.nose_radius,
-            "The nose radius is not a number.",
+            tr!("The nose radius is not a number."),
         )?;
         if nose_radius < 0.0 {
-            return Err("The nose radius cannot be negative.");
+            return Err(tr!("The nose radius cannot be negative."));
         }
         let own = |axis| self.from.own_offset(axis);
-        let x = read(&self.x, own(Axis::X), "The X offset is not a number.")?;
-        let z = read(&self.z, own(Axis::Z), "The Z offset is not a number.")?;
+        let x = read(&self.x, own(Axis::X), tr!("The X offset is not a number."))?;
+        let z = read(&self.z, own(Axis::Z), tr!("The Z offset is not a number."))?;
         let x_wear = read(
             &self.x_wear,
             self.from.x_wear,
-            "The X wear is not a number.",
+            tr!("The X wear is not a number."),
         )?;
         let z_wear = read(
             &self.z_wear,
             self.from.z_wear,
-            "The Z wear is not a number.",
+            tr!("The Z wear is not a number."),
         )?;
         let typed = (x_wear, z_wear) != (self.from.x_wear, self.from.z_wear);
         if typed && crate::set_tools::too_worn(x_wear, z_wear) {
-            return Err("That is too much for wear. Touch the tool off again.");
+            return Err(tr!("That is too much for wear. Touch the tool off again."));
         }
         Ok(ToolValues {
             number: self.from.number,
@@ -281,10 +282,10 @@ impl NewTool {
     fn number(&self, table: &[ToolEntry]) -> Result<u32, String> {
         let n = self.number.trim().parse().ok();
         let Some(n) = n.filter(|n| (1..=HIGHEST_TOOL).contains(n)) else {
-            return Err(format!("The number has to be from 1 to {HIGHEST_TOOL}."));
+            return Err(tr!("The number has to be from 1 to {HIGHEST_TOOL}."));
         };
         match table.iter().any(|t| t.number == n) {
-            true => Err(format!("T{n} is already in the table.")),
+            true => Err(tr!("T{n} is already in the table.")),
             false => Ok(n),
         }
     }
@@ -358,15 +359,13 @@ impl ToolsPage {
     ) {
         let table = match &self.table {
             None => {
-                ui.label("Reading the tool table.");
+                ui.label(tr!("Reading the tool table."));
                 return;
             }
             Some(Err(e)) => {
                 design::marked(ui, Role::Abnormal, space::M, |ui, ink| {
                     ui.set_width(ui.available_width());
-                    ui.label(
-                        RichText::new(format!("The tool table cannot be read: {e}")).color(ink),
-                    );
+                    ui.label(RichText::new(tr!("The tool table cannot be read: {e}")).color(ink));
                 });
                 return;
             }
@@ -405,7 +404,7 @@ impl ToolsPage {
                 let bar = ui.spacing().scroll.allocated_width().max(space::S);
                 ui.set_width(ui.available_width() - bar);
                 if table.is_empty() {
-                    ui.label("The tool table is empty.");
+                    ui.label(tr!("The tool table is empty."));
                 }
                 self.add_tool(ui, &table, why_not.is_none(), &mut set);
                 for t in &table {
@@ -449,9 +448,7 @@ impl ToolsPage {
                 if let Some(why) = why_not {
                     design::marked(ui, Role::Abnormal, space::S, |ui, ink| {
                         ui.set_width(ui.available_width());
-                        ui.label(
-                            RichText::new(format!("Nothing can be set now. {why}")).color(ink),
-                        );
+                        ui.label(RichText::new(tr!("Nothing can be set now. {why}")).color(ink));
                     });
                     ui.add_space(space::S);
                 }
@@ -505,38 +502,35 @@ impl ToolsPage {
         set: &mut Vec<(String, Command)>,
     ) {
         let Some(new) = &mut self.adding else {
-            if button(ui, "Add a tool", false, can).clicked() {
+            if button(ui, tr!("Add a tool"), false, can).clicked() {
                 self.adding = Some(NewTool::after(table));
             }
             return;
         };
         let mut close = false;
-        card(ui, "New tool", |ui| {
+        card(ui, tr!("New tool"), |ui| {
             tool_number(ui, &mut new.number, can);
-            words(ui, "New name", &mut new.name, can, Side::Right);
+            words(ui, tr!("New name"), &mut new.name, can, Side::Right);
             let number = new.number(table);
             if let Err(why) = &number {
                 note(ui, why);
             }
             let label = match &number {
-                Ok(n) => format!("Add T{n}"),
-                Err(_) => "Add".into(),
+                Ok(n) => tr!("Add T{n}"),
+                Err(_) => tr!("Add").into(),
             };
             if button(ui, &label, true, can && number.is_ok()).clicked()
                 && let Ok(number) = number
             {
                 let name = new.name.trim().to_string();
-                set.push((
-                    format!("T{number} added"),
-                    Command::AddTool { number, name },
-                ));
+                set.push((tr!("T{number} added"), Command::AddTool { number, name }));
                 // its nose radius and tip direction come next
                 self.picked = Some(number);
                 self.added = Some(number);
                 self.task = Task::Values;
                 close = true;
             }
-            close |= button(ui, "Cancel", false, true).clicked();
+            close |= button(ui, tr!("Cancel"), false, true).clicked();
         });
         if close {
             self.adding = None;
@@ -554,26 +548,29 @@ impl ToolsPage {
     ) {
         let n = t.number;
         let in_place = s.tool == Some(n);
-        card(ui, &format!("Tool {n}"), |ui| {
+        card(ui, &tr!("Tool {n}"), |ui| {
             ui.label(if t.comment.is_empty() {
-                "No name"
+                tr!("No name")
             } else {
                 t.comment.as_str()
             });
             if !in_place {
-                if button(ui, &format!("T{n} is in the toolpost"), true, can).clicked() {
-                    set.push((format!("T{n} in place"), Command::ToolInPlace(n)));
+                if button(ui, &tr!("T{n} is in the toolpost"), true, can).clicked() {
+                    set.push((tr!("T{n} in place"), Command::ToolInPlace(n)));
                 }
             } else if offsets_in_use(s, t) {
                 ui.label(
-                    RichText::new("In the toolpost, its offsets are in use")
+                    RichText::new(tr!("In the toolpost, its offsets are in use"))
                         .font(text::small())
                         .color(design::palette(ui.ctx()).ink_muted),
                 );
             } else {
-                note(ui, "The position is shown without this tool's offsets.");
-                if button(ui, &format!("Use the offsets of T{n}"), true, can).clicked() {
-                    set.push((format!("Offsets of T{n}"), Command::ToolInPlace(n)));
+                note(
+                    ui,
+                    tr!("The position is shown without this tool's offsets."),
+                );
+                if button(ui, &tr!("Use the offsets of T{n}"), true, can).clicked() {
+                    set.push((tr!("Offsets of T{n}"), Command::ToolInPlace(n)));
                 }
             }
         });
@@ -591,7 +588,7 @@ impl ToolsPage {
         if self.task == Task::TouchOff {
             ui.add_space(space::S);
             if let Some(v) = self.correction.ui(ui, t, self.dir.as_ref(), can) {
-                set.push((format!("Wear of T{n}"), Command::SetTool(v)));
+                set.push((tr!("Wear of T{n}"), Command::SetTool(v)));
             }
         }
     }
@@ -600,9 +597,9 @@ impl ToolsPage {
         ui.horizontal(|ui| {
             let w = (ui.available_width() - 2.0 * space::S) / 3.0;
             for (task, label) in [
-                (Task::TouchOff, "Touch off"),
-                (Task::Values, "Values"),
-                (Task::SetAll, "Set all"),
+                (Task::TouchOff, tr!("Touch off")),
+                (Task::Values, tr!("Values")),
+                (Task::SetAll, tr!("Set all")),
             ] {
                 if choice(ui, label, self.task == task, w).clicked() {
                     self.task = task;
@@ -622,8 +619,8 @@ impl ToolsPage {
     ) {
         let n = t.number;
         if s.tool != Some(n) {
-            card(ui, "Touch off", |ui| {
-                ui.label(format!(
+            card(ui, tr!("Touch off"), |ui| {
+                ui.label(tr!(
                     "Put T{n} in the toolpost and press the button above first."
                 ));
             });
@@ -631,48 +628,55 @@ impl ToolsPage {
         }
         card(
             ui,
-            "X: turn a diameter, move away along Z, measure it",
+            tr!("X: turn a diameter, move away along Z, measure it"),
             |ui| {
                 let radius = number(&self.diameter)
                     .filter(|d| *d >= 0.0)
                     .map(|d| d / 2.0);
-                let pressed =
-                    field_and_set(ui, "Measured Ø", &mut self.diameter, "Set X", can, radius);
+                let pressed = field_and_set(
+                    ui,
+                    tr!("Measured Ø"),
+                    &mut self.diameter,
+                    tr!("Set X"),
+                    can,
+                    radius,
+                );
                 preview(
                     ui,
                     Axis::X,
                     t.own_offset(Axis::X),
                     radius.map(|r| new_tool_offset(s, Axis::X, r)),
                 );
-                wear_goes(ui, "X wear", t.x_wear, radius.is_some());
+                wear_goes(ui, tr!("X wear"), t.x_wear, radius.is_some());
                 if let Some(position) = pressed {
                     let axis = Axis::X;
-                    set.push((
-                        format!("X of T{n}"),
-                        Command::TouchOffTool { axis, position },
-                    ));
+                    set.push((tr!("X of T{n}"), Command::TouchOffTool { axis, position }));
                     // the next cut has another diameter
                     self.diameter.clear();
                 }
             },
         );
         ui.add_space(space::S);
-        card(ui, "Z: touch a face whose Z you know", |ui| {
+        card(ui, tr!("Z: touch a face whose Z you know"), |ui| {
             let z = number(&self.face);
-            let pressed = field_and_set(ui, "Z of the face", &mut self.face, "Set Z", can, z);
+            let pressed = field_and_set(
+                ui,
+                tr!("Z of the face"),
+                &mut self.face,
+                tr!("Set Z"),
+                can,
+                z,
+            );
             preview(
                 ui,
                 Axis::Z,
                 t.own_offset(Axis::Z),
                 z.map(|z| new_tool_offset(s, Axis::Z, z)),
             );
-            wear_goes(ui, "Z wear", t.z_wear, z.is_some());
+            wear_goes(ui, tr!("Z wear"), t.z_wear, z.is_some());
             if let Some(position) = pressed {
                 let axis = Axis::Z;
-                set.push((
-                    format!("Z of T{n}"),
-                    Command::TouchOffTool { axis, position },
-                ));
+                set.push((tr!("Z of T{n}"), Command::TouchOffTool { axis, position }));
             }
         });
     }
@@ -691,18 +695,20 @@ impl ToolsPage {
             return;
         }
         if self.removing != Some(n) {
-            if button(ui, &format!("Remove T{n} from the table"), false, can).clicked() {
+            if button(ui, &tr!("Remove T{n} from the table"), false, can).clicked() {
                 self.removing = Some(n);
             }
             return;
         }
-        card(ui, &format!("Remove T{n}?"), |ui| {
-            ui.label("Its offsets are lost. Programs that call it will not run.");
-            if button(ui, &format!("Remove T{n}"), false, can).clicked() {
-                set.push((format!("T{n} removed"), Command::RemoveTool(n)));
+        card(ui, &tr!("Remove T{n}?"), |ui| {
+            ui.label(tr!(
+                "Its offsets are lost. Programs that call it will not run."
+            ));
+            if button(ui, &tr!("Remove T{n}"), false, can).clicked() {
+                set.push((tr!("T{n} removed"), Command::RemoveTool(n)));
                 self.removing = None;
             }
-            if button(ui, &format!("Keep T{n}"), true, true).clicked() {
+            if button(ui, &tr!("Keep T{n}"), true, true).clicked() {
                 self.removing = None;
             }
         });
@@ -715,13 +721,13 @@ impl ToolsPage {
             *draft = Draft::new(t);
         }
         draft.follow(t);
-        card(ui, "Values in the tool table", |ui| {
-            words(ui, "Name", &mut draft.name, can, Side::Under);
-            field(ui, "Nose radius", &mut draft.radius, can);
-            field(ui, "X offset", &mut draft.x, can);
-            field(ui, "X wear", &mut draft.x_wear, can);
-            field(ui, "Z offset", &mut draft.z, can);
-            field(ui, "Z wear", &mut draft.z_wear, can);
+        card(ui, tr!("Values in the tool table"), |ui| {
+            words(ui, tr!("Name"), &mut draft.name, can, Side::Under);
+            field(ui, tr!("Nose radius"), &mut draft.radius, can);
+            field(ui, tr!("X offset"), &mut draft.x, can);
+            field(ui, tr!("X wear"), &mut draft.x_wear, can);
+            field(ui, tr!("Z offset"), &mut draft.z, can);
+            field(ui, tr!("Z wear"), &mut draft.z_wear, can);
             ui.horizontal(|ui| {
                 egui::Grid::new("tip")
                     .spacing(Vec2::splat(4.0))
@@ -738,7 +744,7 @@ impl ToolsPage {
                 ui.vertical(|ui| {
                     ui.label(RichText::new(tip_words(draft.orientation)).font(text::small()));
                     ui.label(
-                        RichText::new(format!("Orientation {}", draft.orientation))
+                        RichText::new(tr!("Orientation {}", draft.orientation))
                             .font(text::small())
                             .color(design::palette(ui.ctx()).ink_muted),
                     );
@@ -750,19 +756,19 @@ impl ToolsPage {
             }
             let (renamed, changed) = (draft.renamed(), draft.values_changed());
             let ready = can && (renamed || changed) && values.is_ok();
-            if button(ui, "Save values", false, ready).clicked()
+            if button(ui, tr!("Save values"), false, ready).clicked()
                 && let Ok(v) = values
             {
                 let number = v.number;
                 if renamed {
                     let name = draft.name.trim().to_string();
                     set.push((
-                        format!("Name of T{number}"),
+                        tr!("Name of T{number}"),
                         Command::RenameTool { number, name },
                     ));
                 }
                 if changed {
-                    set.push((format!("Values of T{number}"), Command::SetTool(v)));
+                    set.push((tr!("Values of T{number}"), Command::SetTool(v)));
                 }
             }
         });
@@ -778,7 +784,7 @@ impl ToolsPage {
         set: &mut Vec<(String, Command)>,
     ) {
         let active = s.work_offset_number();
-        card(ui, "Zero point of the part", |ui| {
+        card(ui, tr!("Zero point of the part"), |ui| {
             // G59.1 to G59.3 only show when one of them is active
             let shown = active.map_or(6, |n| usize::from(n).max(6));
             for (r, row) in WORK_OFFSETS[..shown].chunks(3).enumerate() {
@@ -788,25 +794,31 @@ impl ToolsPage {
                         let n = (3 * r + i + 1) as u8;
                         let r = ui.add_enabled_ui(can, |ui| choice(ui, word, active == Some(n), w));
                         if r.inner.clicked() && active != Some(n) {
-                            set.push((format!("Zero point {word}"), Command::SelectWorkOffset(n)));
+                            set.push((tr!("Zero point {word}"), Command::SelectWorkOffset(n)));
                         }
                     }
                 });
             }
             if in_place.is_none() {
-                note(ui, "Say which tool is in the toolpost first.");
+                note(ui, tr!("Say which tool is in the toolpost first."));
             }
             let can = can && in_place.is_some();
-            field(ui, "Z of the front face", &mut self.front, can);
+            field(ui, tr!("Z of the front face"), &mut self.front, can);
             let z = number(&self.front);
             let now = value(&s.work_offset, Axis::Z);
             let new = |p| new_work_offset(s, in_place, Axis::Z, p);
             preview(ui, Axis::Z, now, z.filter(|_| in_place.is_some()).map(new));
-            if button(ui, "Set the zero point here", false, can && z.is_some()).clicked()
+            if button(
+                ui,
+                tr!("Set the zero point here"),
+                false,
+                can && z.is_some(),
+            )
+            .clicked()
                 && let Some(position) = z
             {
                 set.push((
-                    "Zero point".into(),
+                    tr!("Zero point").into(),
                     Command::TouchOffWork {
                         axis: Axis::Z,
                         position,
@@ -817,13 +829,10 @@ impl ToolsPage {
             // on the spindle axis (ISO 841, IntuiCAM's posts).
             let x = value(&s.work_offset, Axis::X);
             if x.abs() >= SAME {
-                note(
-                    ui,
-                    &format!("X zero is {} mm off the spindle axis.", show(x)),
-                );
-                if button(ui, "Put X zero on the axis", false, can).clicked() {
+                note(ui, &tr!("X zero is {} mm off the spindle axis.", show(x)));
+                if button(ui, tr!("Put X zero on the axis"), false, can).clicked() {
                     set.push((
-                        "Zero point X".into(),
+                        tr!("Zero point X").into(),
                         Command::TouchOffWork {
                             axis: Axis::X,
                             position: new_work_offset(s, in_place, Axis::X, 0.0),
@@ -838,7 +847,7 @@ impl ToolsPage {
 /// Where the tool is, small: what a touch-off starts from.
 fn position(ui: &mut Ui, s: &MachineStatus) {
     let top = ui.cursor().min;
-    card(ui, "Tool position (work, mm)", |ui| {
+    card(ui, tr!("Tool position (work, mm)"), |ui| {
         ui.horizontal(|ui| {
             for (name, v) in [
                 ("X Ø", 2.0 * value(&s.work_position, Axis::X)),
@@ -856,7 +865,7 @@ fn position(ui: &mut Ui, s: &MachineStatus) {
 
 /// What an offset is and what it will become.
 pub(crate) fn preview(ui: &mut Ui, axis: Axis, now: f64, new: Option<f64>) {
-    preview_of(ui, &format!("{} offset", axis.letter()), now, new);
+    preview_of(ui, &tr!("{} offset", axis.letter()), now, new);
 }
 
 /// Says that a touch-off sets the wear back to 0, where there is any.
@@ -868,8 +877,8 @@ fn wear_goes(ui: &mut Ui, name: &str, wear: f64, measured: bool) {
 
 pub(crate) fn preview_of(ui: &mut Ui, name: &str, now: f64, new: Option<f64>) {
     let line = match new {
-        Some(v) => format!("{name}: {} now, will be {}", show(now), show(v)),
-        None => format!("{name}: {} now", show(now)),
+        Some(v) => tr!("{name}: {} now, will be {}", show(now), show(v)),
+        None => tr!("{name}: {} now", show(now)),
     };
     ui.label(
         RichText::new(line)
@@ -910,10 +919,10 @@ fn labelled_row(ui: &mut Ui, label: &str, width: f32, add: impl FnOnce(&mut Ui, 
 /// The number of a new tool. Its pad opens beside the list, clear of the button to add it.
 fn tool_number(ui: &mut Ui, typed: &mut String, enabled: bool) {
     ui.horizontal(|ui| {
-        let l = ui.label("Number");
+        let l = ui.label(tr!("Number"));
         let width = ui.available_width();
         ui.add_enabled_ui(enabled, |ui| {
-            pad::field(ui, "Number", typed, width, Keys::Number, Side::Right).labelled_by(l.id)
+            pad::field(ui, tr!("Number"), typed, width, Keys::Number, Side::Right).labelled_by(l.id)
         });
     });
 }
@@ -1071,7 +1080,7 @@ fn tool_row(ui: &mut Ui, t: &ToolEntry, picked: bool, in_place: bool) -> egui::R
     let name = line(t.comment.clone(), text::small(), s.text, width);
     let values = format!(
         "{}r {}  X {}  Z {}",
-        if in_place { "In place  " } else { "" },
+        if in_place { tr!("In place  ") } else { "" },
         show(t.nose_radius),
         own_and_wear(t.own_offset(Axis::X), t.x_wear),
         own_and_wear(t.own_offset(Axis::Z), t.z_wear)

@@ -87,6 +87,24 @@ where something to press leaves the page or lies over another one.
 
 ![Machine, program and tools page upright](images/portrait-pages.png)
 
+## Languages
+
+English and German, switched at the foot of every page; the button names the other language in
+that language. The first start follows the system (`LC_ALL`, `LC_MESSAGES`, `LANG`; the phone
+page follows the phone), `--language en|de` sets it for one start, and a choice on the screen is
+kept in `intuigui.json` beside the theme file, with the commands typed last.
+
+- Write the English text in the code as `tr!("Line {n}")` and add the German to
+  `crates/intuigui-words/po/de.po`. Without it the build stops and names the text. Where the
+  German order differs, number the placeholders: `{1} … {0}`.
+- German words are longer. The test `german` leads through every page, wide and upright, and
+  fails where something leaves the page, covers another target or is cut off. With
+  `INTUIGUI_TOUR_DIR=DIR` it writes a picture of every view.
+- Numbers keep the decimal point, as in G-code. G-code, file names and what LinuxCNC and
+  IntuiCAM say stay as they are.
+
+![Cycles page in German](images/german-cycles-turn.png)
+
 ## Words
 
 Plain language on the main screens, not controller jargon: "Ready", "Not homed", "Switched

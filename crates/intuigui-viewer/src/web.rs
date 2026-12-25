@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use intuigui_bridge::feed::{FEED_PATH, PROGRAM_PATH};
 use intuigui_viewer::{design, page::ViewerPage};
+use intuigui_words::{Language, set_language, tr};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{EventSource, MessageEvent};
@@ -129,6 +130,9 @@ pub fn start() {
         let Some(document) = web_sys::window().and_then(|w| w.document()) else {
             return;
         };
+        // The phone's own language (HTML, `navigator.language`), not the lathe's.
+        let tag = web_sys::window().and_then(|w| w.navigator().language());
+        set_language(tag.and_then(|t| Language::of_tag(&t)).unwrap_or_default());
         let loading = document.get_element_by_id("loading");
         let say = |text: &str| {
             if let Some(el) = &loading {
@@ -139,7 +143,7 @@ pub fn start() {
             .get_element_by_id("viewer")
             .and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok())
         else {
-            say("The page has no canvas.");
+            say(tr!("The page has no canvas."));
             return;
         };
         let result = eframe::WebRunner::new()
@@ -169,7 +173,7 @@ pub fn start() {
                     el.remove();
                 }
             }
-            Err(e) => say(&format!(
+            Err(e) => say(&tr!(
                 "This browser cannot draw the page (it needs WebGPU or WebGL2): {e:?}"
             )),
         }

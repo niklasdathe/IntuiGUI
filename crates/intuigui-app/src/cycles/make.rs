@@ -34,6 +34,7 @@ use intuicam_tooling::{
     CuttingData, CuttingRequest, MachineProfile, Material, OperationClass, Quality, Tool, ToolKind,
     ToolLibrary, recommend,
 };
+use intuigui_words::tr;
 
 use crate::scan::{mm, sentence};
 
@@ -485,7 +486,7 @@ impl Work<'_> {
     fn face(&self) -> Result<Cut, Stop> {
         let front = front_of(self.standing);
         if front < SAME {
-            return Err("The front already is at the zero, there is nothing to face.".into());
+            return Err(tr!("The front already is at the zero, there is nothing to face.").into());
         }
         let (hole, radius) =
             extent(self.standing, 0.0, front).unwrap_or((0.0, self.wp.stock_radius));
@@ -527,22 +528,22 @@ impl Work<'_> {
             diameter / 2.0
         };
         let front = front_of(self.standing);
-        let (hole, outside) =
-            extent(self.standing, -length, front).ok_or("There is no material at this place.")?;
+        let (hole, outside) = extent(self.standing, -length, front)
+            .ok_or(tr!("There is no material at this place."))?;
         let from = if inside { -hole } else { outside };
         // room for the bar to lift off the wall on its way out
         let needs = smallest_hole(self.tool) + LEAST_LIFT;
         let room = lift_in(self.tool, 2.0 * hole);
         if inside && (hole < SAME || room.is_none()) {
             return Err(if hole < SAME {
-                format!(
+                tr!(
                     "There is no hole down to {} mm yet. Drill one of at least Ø{} mm first; the \
                      drill's tip has to go deeper than the bore.",
                     mm(length),
                     mm(needs)
                 )
             } else {
-                format!(
+                tr!(
                     "This boring bar needs a hole of Ø{} mm to go in, the hole is Ø{} mm.",
                     mm(needs),
                     mm(2.0 * hole)
@@ -552,9 +553,9 @@ impl Work<'_> {
         }
         if from - target < SAME {
             return Err(if inside {
-                format!("The hole already is Ø{} mm wide here.", mm(2.0 * hole))
+                tr!("The hole already is Ø{} mm wide here.", mm(2.0 * hole))
             } else {
-                format!("The outside already is Ø{} mm here.", mm(2.0 * outside))
+                tr!("The outside already is Ø{} mm here.", mm(2.0 * outside))
             }
             .into());
         }
@@ -756,9 +757,9 @@ impl Work<'_> {
     ) -> Result<Cut, Stop> {
         let (w, reach) = blade(self.tool);
         let (hole, outside) = extent(self.standing, -from - width, -from)
-            .ok_or("There is no material at this place.")?;
+            .ok_or(tr!("There is no material at this place."))?;
         if w > width + SAME {
-            return Err(format!("The blade is {} mm wide, wider than the groove.", mm(w)).into());
+            return Err(tr!("The blade is {} mm wide, wider than the groove.", mm(w)).into());
         }
         let front = front_of(self.standing);
         let floor = diameter / 2.0;
@@ -767,14 +768,14 @@ impl Work<'_> {
         let deep = if inside {
             let needs = smallest_hole(self.tool) + LEAST_LIFT;
             if way < SAME {
-                return Err(format!(
+                return Err(tr!(
                     "There is no hole down to {} mm yet. Drill and bore it first.",
                     mm(from + width)
                 )
                 .into());
             }
             if lift_in(self.tool, 2.0 * way).is_none() {
-                return Err(format!(
+                return Err(tr!(
                     "This tool needs a hole of Ø{} mm to go in, the hole is Ø{} mm.",
                     mm(needs),
                     mm(2.0 * way)
@@ -782,12 +783,10 @@ impl Work<'_> {
                 .into());
             }
             if floor - hole < SAME {
-                return Err(
-                    format!("The hole already is Ø{} mm wide here.", mm(2.0 * hole)).into(),
-                );
+                return Err(tr!("The hole already is Ø{} mm wide here.", mm(2.0 * hole)).into());
             }
             if floor > outside - 0.2 {
-                return Err("The groove would cut through to the outside.".into());
+                return Err(tr!("The groove would cut through to the outside.").into());
             }
             // the thicker bar behind the neck stays in front of what is narrower than the groove
             if let Some(neck) = neck(self.tool) {
@@ -796,7 +795,7 @@ impl Work<'_> {
                     .then(|| extent(self.standing, behind, front))
                     .flatten();
                 if there.is_some_and(|e| e.0 < floor) {
-                    return Err(format!(
+                    return Err(tr!(
                         "This tool reaches {} mm into the hole, the groove ends at {} mm.",
                         mm(neck),
                         mm(front + from + width)
@@ -807,17 +806,15 @@ impl Work<'_> {
             floor - way
         } else {
             if outside - floor < SAME {
-                return Err(
-                    format!("The outside already is Ø{} mm here.", mm(2.0 * outside)).into(),
-                );
+                return Err(tr!("The outside already is Ø{} mm here.", mm(2.0 * outside)).into());
             }
             if hole > floor - 0.2 {
-                return Err("The groove would cut through to the hole.".into());
+                return Err(tr!("The groove would cut through to the hole.").into());
             }
             outside - floor
         };
         if deep > reach + SAME {
-            return Err(format!(
+            return Err(tr!(
                 "The groove is {} mm deep, this blade reaches {} mm.",
                 mm(deep),
                 mm(reach)
@@ -869,16 +866,16 @@ impl Work<'_> {
     /// depth ISO 6411 gives with its size.
     fn centre(&self) -> Result<Cut, Stop> {
         let ToolKind::CentreDrill { hole, .. } = self.tool.kind else {
-            return Err("This tool is no centre drill.".into());
+            return Err(tr!("This tool is no centre drill.").into());
         };
         let front = front_of(self.standing);
         let (open, outside) =
             extent(self.standing, front - 0.01, front).unwrap_or((0.0, self.wp.stock_radius));
         if open > SAME {
-            return Err("There already is a hole in the middle.".into());
+            return Err(tr!("There already is a hole in the middle.").into());
         }
         if hole.diameter / 2.0 > outside - 0.2 {
-            return Err(format!(
+            return Err(tr!(
                 "This centre hole is Ø{} mm wide, the bar's end is Ø{} mm.",
                 mm(hole.diameter),
                 mm(2.0 * outside)
@@ -917,11 +914,11 @@ impl Work<'_> {
             ..
         } = self.tool.kind
         else {
-            return Err("This tool is no drill.".into());
+            return Err(tr!("This tool is no drill.").into());
         };
         let front = front_of(self.standing);
         if depth + front > flute_length + SAME {
-            return Err(format!(
+            return Err(tr!(
                 "The hole is {} mm deep, this drill cuts {} mm.",
                 mm(depth + front),
                 mm(flute_length)
@@ -930,7 +927,7 @@ impl Work<'_> {
         }
         let hole = extent(self.standing, -depth, front).map_or(0.0, |e| e.0);
         if 2.0 * hole > diameter - SAME {
-            return Err(format!("There already is a hole of Ø{} mm here.", mm(2.0 * hole)).into());
+            return Err(tr!("There already is a hole of Ø{} mm here.", mm(2.0 * hole)).into());
         }
         let base = self.recommended(OperationClass::Drilling, diameter);
         let rpm = |vc: f64| self.setup.machine.rpm_for(vc, diameter);
@@ -975,7 +972,7 @@ impl Work<'_> {
         let gap = bar_clearance(self.tool, t, length + front)
             .filter(|_| !t.internal || t.cut_diameters().0 > smallest_hole(self.tool) - SAME)
             .ok_or_else(|| {
-                format!(
+                tr!(
                     "The bar of this tool does not fit into the hole of {}.",
                     t.designation()
                 )
@@ -1070,7 +1067,7 @@ impl Work<'_> {
         let (w, reach) = blade(self.tool);
         let face = self.wp.chuck_face + self.wp.jaw_clearance;
         if -length - w < face - SAME {
-            return Err(format!(
+            return Err(tr!(
                 "The blade would come too near to the jaws: the bar has to stand out {} mm or \
                  more.",
                 mm(length + w + self.wp.jaw_clearance + self.setup.front)
@@ -1078,9 +1075,9 @@ impl Work<'_> {
             .into());
         }
         let (hole, outside) = extent(self.standing, -length - w, -length)
-            .ok_or("There is no material at this place.")?;
+            .ok_or(tr!("There is no material at this place."))?;
         if outside - hole > reach + SAME {
-            return Err(format!(
+            return Err(tr!(
                 "The blade reaches {} mm and has {} mm to go. Turn the bar down to Ø{} mm there \
                  first, or take a longer blade.",
                 mm(reach),
@@ -1124,9 +1121,9 @@ fn edge(standing: &Region, inside: bool, size: f64, at: f64) -> Result<f64, Stop
     let ahead = extent(standing, -at, -at + 0.01).map(pick);
     let Some(r) = behind.filter(|r| *r > SAME) else {
         return Err(if inside {
-            "There is no hole here to chamfer."
+            tr!("There is no hole here to chamfer.")
         } else {
-            "There is no material at this place."
+            tr!("There is no material at this place.")
         }
         .into());
     };
@@ -1141,15 +1138,15 @@ fn edge(standing: &Region, inside: bool, size: f64, at: f64) -> Result<f64, Stop
     if !free {
         return Err(
             if at.abs() < SAME && ahead.is_some_and(|a| (a - r).abs() < SAME) {
-                "The bar still stands in front of the zero. Face it first."
+                tr!("The bar still stands in front of the zero. Face it first.")
             } else {
-                "There is no edge here with room for this chamfer."
+                tr!("There is no edge here with room for this chamfer.")
             }
             .into(),
         );
     }
     if !inside && size > r {
-        return Err("The chamfer is larger than the part.".into());
+        return Err(tr!("The chamfer is larger than the part.").into());
     }
     Ok(r)
 }
@@ -1212,7 +1209,7 @@ fn region(shape: &Shape, tool: &Tool, standing: &Region) -> Result<Region, Stop>
                 p.extend(hole.wall().iter().map(|q| Zr::new(end + q.z, q.r)));
                 MultiPolygon(vec![polygon(&p)])
             }
-            _ => return Err("This tool is no centre drill.".into()),
+            _ => return Err(tr!("This tool is no centre drill.").into()),
         },
         Shape::Drill { depth } => match tool.kind {
             ToolKind::Drill {
@@ -1220,7 +1217,7 @@ fn region(shape: &Shape, tool: &Tool, standing: &Region) -> Result<Region, Stop>
                 point_angle_deg,
                 ..
             } => drilled(diameter, point_angle_deg, depth, front),
-            _ => return Err("This tool is no drill.".into()),
+            _ => return Err(tr!("This tool is no drill.").into()),
         },
         Shape::Thread { .. } => MultiPolygon(Vec::new()),
         Shape::PartOff { length } => one(-1e4, -length, 0.0, far),
@@ -1305,11 +1302,11 @@ fn crest(
     };
     if t.internal {
         if now < SAME {
-            return Err(format!("{name} needs a hole first, bored to Ø{} mm.", mm(want)).into());
+            return Err(tr!("{name} needs a hole first, bored to Ø{} mm.", mm(want)).into());
         }
         if now < want - slack {
             return Err(Stop(
-                format!(
+                tr!(
                     "The hole for {name} has to be Ø{} mm wide, it is Ø{} mm.",
                     mm(want),
                     mm(now)
@@ -1318,7 +1315,7 @@ fn crest(
             ));
         }
         if now > want + tol + slack {
-            return Err(format!(
+            return Err(tr!(
                 "The hole is too wide for {name}: Ø{} mm, at most Ø{} mm.",
                 mm(now),
                 mm(want + tol)
@@ -1329,7 +1326,7 @@ fn crest(
             return start_groove(t, length, behind, i, after > t.cut_diameters().1);
         }
         if after < now - slack {
-            return Err(format!(
+            return Err(tr!(
                 "The tool needs {} mm behind the end of the thread. The hole has to be bored that \
                  much deeper.",
                 tenth(behind)
@@ -1340,7 +1337,7 @@ fn crest(
     }
     if now > want + slack {
         return Err(Stop(
-            format!(
+            tr!(
                 "The outside for {name} has to be Ø{} mm, it is Ø{} mm.",
                 mm(want),
                 mm(now)
@@ -1349,7 +1346,7 @@ fn crest(
         ));
     }
     if now < want - tol - slack {
-        return Err(format!(
+        return Err(tr!(
             "The outside is too thin for {name}: Ø{} mm, at least Ø{} mm.",
             mm(now),
             mm(want - tol)
@@ -1360,7 +1357,7 @@ fn crest(
         return start_groove(t, length, behind, i, after < t.cut_diameters().1);
     }
     if after > now + slack {
-        return Err(format!(
+        return Err(tr!(
             "The tool needs {} mm behind the end of the thread to keep off the shoulder. Make the \
              thread shorter or the thinner part longer.",
             tenth(behind)
@@ -1391,7 +1388,7 @@ fn start_groove(
     let diameter = (10.0 * (root + deeper)).round() / 10.0;
     let width = (10.0 * behind).ceil() / 10.0;
     Err(Stop(
-        format!(
+        tr!(
             "A left-hand thread is cut from the back to the front. It needs a groove behind it to \
              start in, Ø{} mm and {} mm wide.",
             mm(diameter),
@@ -1482,13 +1479,13 @@ fn best<'a>(setup: &'a Setup, shape: &Shape, standing: &Region) -> Option<&'a To
 /// Whether the numbers typed can be used at all.
 fn usable(n: &Numbers) -> Result<(), String> {
     for (what, v, (lo, hi), unit) in [
-        ("The cutting speed", n.speed, VC_RANGE, "m/min"),
-        ("The feed", n.feed, FEED_RANGE, "mm"),
-        ("The depth", n.depth, AP_RANGE, "mm"),
-        ("The finishing feed", n.finish, FEED_RANGE, "mm"),
+        (tr!("The cutting speed"), n.speed, VC_RANGE, "m/min"),
+        (tr!("The feed"), n.feed, FEED_RANGE, "mm"),
+        (tr!("The depth"), n.depth, AP_RANGE, "mm"),
+        (tr!("The finishing feed"), n.finish, FEED_RANGE, "mm"),
     ] {
         if v.is_some_and(|v| !(lo..=hi).contains(&v)) {
-            return Err(format!("{what} has to be between {lo} and {hi} {unit}."));
+            return Err(tr!("{what} has to be between {lo} and {hi} {unit}."));
         }
     }
     Ok(())
@@ -1503,7 +1500,7 @@ fn sound(shape: &Shape, setup: &Setup) -> Result<(), String> {
         Shape::Bore { diameter, depth } => (depth, vec![diameter]),
         Shape::Chamfer { size, at, .. } => {
             if at < 0.0 {
-                return Err("The edge cannot stand in front of the zero.".into());
+                return Err(tr!("The edge cannot stand in front of the zero.").into());
             }
             (at + size, vec![size])
         }
@@ -1514,7 +1511,7 @@ fn sound(shape: &Shape, setup: &Setup) -> Result<(), String> {
             ..
         } => {
             if from < 0.0 {
-                return Err("The groove cannot start in front of the zero.".into());
+                return Err(tr!("The groove cannot start in front of the zero.").into());
             }
             (from + width, vec![diameter, width])
         }
@@ -1522,11 +1519,11 @@ fn sound(shape: &Shape, setup: &Setup) -> Result<(), String> {
         Shape::Thread { length, .. } | Shape::PartOff { length } => (length, vec![]),
     };
     if length <= 0.0 || others.iter().any(|v| *v <= 0.0) {
-        return Err("Every size has to be more than 0.".into());
+        return Err(tr!("Every size has to be more than 0.").into());
     }
     // a drill may go on inside the jaws' length, but not beyond their face
     if length > deepest + SAME {
-        return Err(format!(
+        return Err(tr!(
             "This goes {} mm deep. With the bar standing out {} mm, {} mm is the most that \
              keeps clear of the jaws.",
             mm(length),
@@ -1542,28 +1539,29 @@ fn holds(setup: &Setup) -> Result<(), String> {
     let m = &setup.machine;
     let c = &m.chuck;
     if setup.bar < c.min_grip_diameter || setup.bar > c.max_grip_diameter {
-        return Err(format!(
+        return Err(tr!(
             "The chuck of this lathe holds bars from Ø{} to Ø{} mm.",
             mm(c.min_grip_diameter),
             mm(c.max_grip_diameter)
         ));
     }
     if setup.bar > m.max_turning_diameter {
-        return Err(format!(
+        return Err(tr!(
             "This lathe turns bars up to Ø{} mm.",
             mm(m.max_turning_diameter)
         ));
     }
     if setup.out <= setup.front {
-        return Err(
-            "The bar has to stand out further than its end stands in front of the zero.".into(),
-        );
+        return Err(tr!(
+            "The bar has to stand out further than its end stands in front of the zero."
+        )
+        .into());
     }
     if setup.front < 0.0 {
-        return Err("The zero cannot stand in front of the bar.".into());
+        return Err(tr!("The zero cannot stand in front of the bar.").into());
     }
     if setup.out > m.max_turning_length {
-        return Err(format!(
+        return Err(tr!(
             "The bar may stand out {} mm at most on this lathe.",
             mm(m.max_turning_length)
         ));
@@ -1627,7 +1625,7 @@ pub fn make(setup: &Setup, steps: &[Result<Step, String>]) -> Made {
             .map_err(|e| Stop(e.clone(), None))
             .and_then(|s| {
                 if wp.parting_width > 0.0 {
-                    return Err("The part is off already. Move parting off to the end.".into());
+                    return Err(tr!("The part is off already. Move parting off to the end.").into());
                 }
                 one_step(setup, steps, i, s, &wp, &standing, home)
             });
@@ -1666,7 +1664,7 @@ pub fn make(setup: &Setup, steps: &[Result<Step, String>]) -> Made {
         if made.problem.is_none() {
             made.problem = Some(Problem {
                 step: None,
-                text: "Add a step.".into(),
+                text: tr!("Add a step.").into(),
                 fix: None,
             });
         }
@@ -1709,21 +1707,22 @@ fn one_step(
     };
     let tool = tool.ok_or_else(|| match &s.shape {
         _ if let Some(id) = &s.tool => match setup.tools.get(id) {
-            Some(_) => "The tool chosen for this step cannot do it. Choose another.".to_string(),
-            None => {
-                "The tool chosen for this step is not in the machine. Choose another.".to_string()
+            Some(_) => {
+                tr!("The tool chosen for this step cannot do it. Choose another.").to_string()
             }
+            None => tr!("The tool chosen for this step is not in the machine. Choose another.")
+                .to_string(),
         },
-        Shape::Thread { thread, .. } => format!(
+        Shape::Thread { thread, .. } => tr!(
             "No tool of this set cuts {}, pitch {} mm.",
             thread.designation(),
             mm(thread.pitch)
         ),
         Shape::Groove { inside: true, .. } => {
-            "None of these tools cuts grooves in a hole.".to_string()
+            tr!("None of these tools cuts grooves in a hole.").to_string()
         }
-        Shape::Centre => "There is no centre drill among these tools.".to_string(),
-        _ => "No tool of this set can do this.".to_string(),
+        Shape::Centre => tr!("There is no centre drill among these tools.").to_string(),
+        _ => tr!("No tool of this set can do this.").to_string(),
     })?;
     let work = Work {
         setup,
@@ -1742,7 +1741,7 @@ fn one_step(
         Shape::Bore { diameter, depth } => {
             let outside = extent(standing, -depth, front_of(standing)).map_or(0.0, |e| e.1);
             if diameter / 2.0 > outside - 0.2 {
-                return Err("The bore leaves no wall.".into());
+                return Err(tr!("The bore leaves no wall.").into());
             }
             work.longitudinal(diameter, depth)?
         }
@@ -1750,7 +1749,7 @@ fn one_step(
             if inside
                 && 2.0 * work.edge(true, size, at)? < smallest_hole(tool) + 2.0 * RETRACT - SAME
             {
-                return Err(format!(
+                return Err(tr!(
                     "This boring bar needs a hole of Ø{} mm to go in.",
                     mm(smallest_hole(tool) + 2.0 * RETRACT)
                 )
@@ -1772,7 +1771,7 @@ fn one_step(
             };
             let thin = extent(standing, -depth, front_of(standing)).map_or(0.0, |e| e.1);
             if diameter / 2.0 > thin - 0.2 {
-                return Err("The drill is as wide as the part.".into());
+                return Err(tr!("The drill is as wide as the part.").into());
             }
             work.drill(depth)?
         }

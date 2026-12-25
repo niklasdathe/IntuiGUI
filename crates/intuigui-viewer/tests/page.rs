@@ -9,7 +9,7 @@ use intuigui_bridge::feed::{Message, MessageKind, ProgramFile, Snapshot, Update}
 use intuigui_protocol::{
     Axis, MachineState, MachineStatus, OperatingMode, ProgramState, SpindleDirection, SpindleStatus,
 };
-use intuigui_viewer::page::{News, ONLY_WATCHING, ViewerPage};
+use intuigui_viewer::page::{News, ViewerPage, only_watching};
 use intuigui_viewer::{design, progress::Plan};
 
 const SHAFT: &str = include_str!("../../intuigui-app/demo/shaft.ngc");
@@ -137,7 +137,7 @@ fn a_phone_shows_state_position_and_progress() {
     h.get_by_label("-17.000");
     h.get_by_label("900 rpm");
     h.get_by_label("T2");
-    h.get_by_label(ONLY_WATCHING);
+    h.get_by_label(only_watching());
     let p = Plan::new(SHAFT, Some("ModuLathe v2"))
         .unwrap_or_else(|| panic!("no plan"))
         .at(19);

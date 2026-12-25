@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use egui::{Button, Color32, Rect, RichText, ScrollArea, Ui, pos2, vec2};
+use intuigui_words::tr;
 
 use crate::design::{self, space, text};
 use crate::program::list_programs;
@@ -117,7 +118,7 @@ impl Files {
             Err(e) => {
                 self.folders.clear();
                 self.files.clear();
-                self.error = Some(format!("This folder cannot be read: {e}"));
+                self.error = Some(tr!("This folder cannot be read: {e}"));
             }
         }
         self.latest.clone_from(&self.files);
@@ -164,10 +165,10 @@ impl Files {
         self.look();
         let muted = design::palette(ui.ctx()).ink_muted;
         let Some(root) = self.root.clone() else {
-            ui.label("No program folder set (start with --programs DIR).");
+            ui.label(tr!("No program folder set (start with --programs DIR)."));
             return None;
         };
-        let trail = RichText::new(format!("Folder: {}", self.trail()))
+        let trail = RichText::new(tr!("Folder: {}", self.trail()))
             .font(text::small())
             .color(muted);
         ui.add(egui::Label::new(trail).truncate());
@@ -175,14 +176,14 @@ impl Files {
         let mut go = None;
         if self.here != root {
             let up = self.here.parent().unwrap_or(&root).to_path_buf();
-            if row(ui, &format!("Back to {}", name(&up)), false, Some(Sign::Up)) {
+            if row(ui, &tr!("Back to {}", name(&up)), false, Some(Sign::Up)) {
                 go = Some(up);
             }
         }
         if !self.fixed && self.files.len() > 1 {
             ui.horizontal(|ui| {
                 let half = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
-                for (newest, label) in [(false, "By name"), (true, "Newest first")] {
+                for (newest, label) in [(false, tr!("By name")), (true, tr!("Newest first"))] {
                     let look = if self.newest_first == newest {
                         design::selected(ui.ctx())
                     } else {
@@ -221,7 +222,7 @@ impl Files {
                 if let Some(e) = &self.error {
                     ui.label(e);
                 } else if self.files.is_empty() && self.folders.is_empty() {
-                    ui.label("No programs in this folder.");
+                    ui.label(tr!("No programs in this folder."));
                 }
             });
         if let Some(to) = go {

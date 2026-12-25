@@ -22,6 +22,7 @@ pub mod rsh;
 pub mod setup;
 pub mod wear;
 
+use intuigui_words::tr;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -257,7 +258,7 @@ fn read_table(path: &std::path::Path) -> Result<String, CommandError> {
 /// A tool's name without spaces around it.
 fn one_line(name: &str) -> Result<&str, CommandError> {
     if name.chars().any(char::is_control) {
-        return Err(CommandError::NotAllowed("a name is one line".into()));
+        return Err(CommandError::NotAllowed(tr!("a name is one line").into()));
     }
     Ok(name.trim())
 }
@@ -266,7 +267,7 @@ fn one_line(name: &str) -> Result<&str, CommandError> {
 fn known(table: &[ToolEntry], number: u32) -> Result<(), String> {
     match table.iter().any(|t| t.number == number) {
         true => Ok(()),
-        false => Err(format!("T{number} is not in the table")),
+        false => Err(tr!("T{number} is not in the table")),
     }
 }
 
@@ -504,7 +505,7 @@ impl LinuxCnc {
         while parse::program_state(&self.word("program_status")?) != Some(ProgramState::Idle) {
             if asked.elapsed() > LONGEST_CLEAR_UP {
                 return Err(CommandError::NotAllowed(
-                    "the machine is still busy with the last command".into(),
+                    tr!("the machine is still busy with the last command").into(),
                 ));
             }
             std::thread::sleep(IDLE_POLL);
@@ -544,7 +545,7 @@ impl LinuxCnc {
         let status = self.status()?;
         if status.state != MachineState::On || status.program_state != ProgramState::Idle {
             return Err(CommandError::NotAllowed(
-                "the machine has to be on and idle".into(),
+                tr!("the machine has to be on and idle").into(),
             ));
         }
         let (path, name) = self.table_file()?;
@@ -930,7 +931,7 @@ impl Controller for LinuxCnc {
                 let axis = self.configured(*axis)?;
                 let tool = self.tool_in_use()?;
                 if tool == 0 {
-                    return Err(CommandError::NotAllowed("no tool is in place".into()));
+                    return Err(CommandError::NotAllowed(tr!("no tool is in place").into()));
                 }
                 let word = self.words()?.word(axis, *position);
                 let block = format!("G10 L10 P{tool} {word}");
@@ -953,17 +954,17 @@ impl Controller for LinuxCnc {
                 let name = one_line(name)?;
                 self.change_table(|text, table| {
                     if !(1..=HIGHEST_TOOL).contains(number) {
-                        return Err(format!("tool numbers go from 1 to {HIGHEST_TOOL}"));
+                        return Err(tr!("tool numbers go from 1 to {HIGHEST_TOOL}"));
                     }
                     if table.iter().any(|t| t.number == *number) {
-                        return Err(format!("T{number} is already in the table"));
+                        return Err(tr!("T{number} is already in the table"));
                     }
                     Ok(parse::with_tool(text, *number, name))
                 })
             }
             Command::RemoveTool(number) => {
                 if self.tool_in_use()? == *number {
-                    return Err(CommandError::NotAllowed(format!("T{number} is in use")));
+                    return Err(CommandError::NotAllowed(tr!("T{number} is in use")));
                 }
                 self.change_table(|text, table| {
                     known(table, *number)?;
@@ -1025,7 +1026,9 @@ impl Controller for LinuxCnc {
             return Err(CommandError::Unsupported);
         }
         if !self.status()?.at_rest() {
-            return Err(CommandError::NotAllowed("the machine is working".into()));
+            return Err(CommandError::NotAllowed(
+                tr!("the machine is working").into(),
+            ));
         }
         self.rsh.shutdown().map_err(rsh_err)
     }

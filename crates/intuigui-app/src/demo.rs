@@ -6,9 +6,13 @@ use std::path::PathBuf;
 
 use crate::IntuiGui;
 use intuigui_backend_mock::{MockConfig, MockLathe};
+use intuigui_words::tr;
 
 /// Shown above every page of the demo.
-pub const NOTICE: &str = "Demo: a stand-in lathe, no real machine.";
+#[must_use]
+pub fn notice() -> &'static str {
+    tr!("Demo: a stand-in lathe, no real machine.")
+}
 
 /// The demo's program folder, as the program page shows it.
 const DEMO_DIR: &str = "/demo";
@@ -46,6 +50,6 @@ pub fn demo_app() -> IntuiGui {
     );
     gui.machine
         .set_scanner(crate::scan_cycle::Scanner::simulated());
-    gui.machine.notice = Some(NOTICE.into());
+    gui.machine.notice = Some(notice);
     gui
 }

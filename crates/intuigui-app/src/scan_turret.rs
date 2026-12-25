@@ -11,6 +11,7 @@
 
 use intuicam_tooling::{MachineProfile, Tool, ToolKind, ToolLibrary};
 use intuigui_protocol::ToolEntry;
+use intuigui_words::tr;
 
 /// How much nearer to the tools the beam is with the scanner in front (mm): `SCAN_SHIFT`.
 pub const SHIFT: f64 = 49.5;
@@ -116,7 +117,7 @@ pub fn turn(
     let geometry = lathe
         .turret_geometry
         .as_ref()
-        .ok_or("The shape of this lathe's turret is not known.")?;
+        .ok_or(tr!("The shape of this lathe's turret is not known."))?;
     let stations = lathe.tool_changer.stations();
     let libraries = ToolLibrary::builtin();
     let library = |e: &ToolEntry| {
@@ -156,7 +157,7 @@ pub fn turn(
             .flatten()
             .reduce(f64::max);
         let Some(ahead) = ahead else {
-            look.push(format!("{} in station {station}", name.trim_end()));
+            look.push(tr!("{} in station {station}", name.trim_end()));
             continue;
         };
         if ahead <= LONG_TIP {
@@ -185,13 +186,13 @@ pub fn turn(
     let (station, out) = match now {
         Some((s, _)) if long.is_empty() => (*s, Vec::new()),
         _ => best(&long, &at_work, stations)
-            .ok_or("The machine's tool table has no tool in the turret.")?,
+            .ok_or(tr!("The machine's tool table has no tool in the turret."))?,
     };
     let tool = now
         .filter(|p| p.0 == station)
         .or(in_place.iter().find(|p| p.0 == station))
         .map(|p| p.1)
-        .ok_or("The machine's tool table has no tool in the turret.")?;
+        .ok_or(tr!("The machine's tool table has no tool in the turret."))?;
     let (take_out, stay) = long.into_iter().partition(|l| out.contains(&l.station));
     Ok(Turn {
         tool,

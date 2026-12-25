@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use egui::{Align2, Button, Color32, Rect, RichText, Ui, vec2};
 use intuigui_bridge::feed::{MESSAGES, Message, MessageKind, Snapshot};
 use intuigui_bridge::server::{DEFAULT_PORT, Page, Server, local_address};
+use intuigui_words::tr;
 use qrcodegen::{QrCode, QrCodeEcc};
 
 use crate::design::{self, Role, space, text};
@@ -20,7 +21,10 @@ use crate::log::Kind;
 use crate::machine::MachinePage;
 
 /// The button at the foot of the screen.
-pub const LABEL: &str = "Watch on a phone";
+#[must_use]
+pub fn label() -> &'static str {
+    tr!("Watch on a phone")
+}
 
 /// Where the package puts the viewer's page.
 pub const PAGE_DIR: &str = "/usr/share/intuigui/viewer";
@@ -57,11 +61,12 @@ impl Default for Phone {
 /// What the viewers see of `page`.
 pub fn snapshot(page: &MachinePage) -> Snapshot {
     let status = page.status().cloned();
-    let mut s = Snapshot::new(
-        status.ok_or_else(|| "The lathe's screen gets no status from its controller.".to_string()),
-    );
+    let mut s =
+        Snapshot::new(status.ok_or_else(|| {
+            tr!("The lathe's screen gets no status from its controller.").to_string()
+        }));
     s.machine = page.machine_name().map(Into::into);
-    s.notice.clone_from(&page.notice);
+    s.notice = page.notice.map(|n| n().into());
     s.messages = page
         .log()
         .entries()
@@ -98,10 +103,10 @@ impl Phone {
     /// Starts showing the lathe on the network.
     pub fn switch_on(&mut self) {
         let started = Page::load(&self.page_dir)
-            .map_err(|e| format!("The page for phones is not installed ({e})."))
+            .map_err(|e| tr!("The page for phones is not installed ({e})."))
             .and_then(|page| {
                 Server::start(SocketAddr::from((Ipv4Addr::UNSPECIFIED, self.port)), page)
-                    .map_err(|e| format!("Phones cannot watch: {e}."))
+                    .map_err(|e| tr!("Phones cannot watch: {e}."))
             });
         self.published = None;
         match started {
@@ -142,9 +147,9 @@ impl Phone {
     /// The button that opens the panel; it says when the lathe is being shown.
     pub fn button(&mut self, ui: &mut Ui) {
         let label = if self.server.is_some() {
-            "Watch on a phone: on"
+            tr!("Watch on a phone: on")
         } else {
-            LABEL
+            label()
         };
         if ui.selectable_label(self.open, label).clicked() {
             self.open = !self.open;
@@ -170,7 +175,7 @@ impl Phone {
     fn contents(&mut self, ui: &mut Ui) {
         ui.set_width(320.0);
         ui.spacing_mut().item_spacing.y = space::S;
-        ui.label(RichText::new(LABEL).heading());
+        ui.label(RichText::new(label()).heading());
         let on = self
             .server
             .as_ref()
@@ -181,7 +186,7 @@ impl Phone {
                 ui.vertical_centered(|ui| code(ui, &link));
                 ui.label(RichText::new(&link).font(text::body()));
                 ui.label(
-                    RichText::new(format!(
+                    RichText::new(tr!(
                         "Point the phone's camera at the code. The phone has to be in the \
                          same network. Watching now: {viewers}."
                     ))
@@ -189,15 +194,17 @@ impl Phone {
                 );
             }
             (Some(_), None) => {
-                ui.label("This computer is in no network, so no phone can reach it.");
+                ui.label(tr!(
+                    "This computer is in no network, so no phone can reach it."
+                ));
             }
             (None, _) => {
                 ui.label(
-                    RichText::new(
+                    RichText::new(tr!(
                         "Shows the machine's state, the program and the tool position on \
                          phones and computers in this network. Nobody can control the machine \
-                         with it.",
-                    )
+                         with it."
+                    ))
                     .font(text::small()),
                 );
             }
@@ -209,9 +216,9 @@ impl Phone {
             });
         }
         let label = if on.is_some() {
-            "Stop showing"
+            tr!("Stop showing")
         } else {
-            "Show on phones"
+            tr!("Show on phones")
         };
         if wide(ui, label) {
             if on.is_some() {
@@ -220,7 +227,7 @@ impl Phone {
                 self.switch_on();
             }
         }
-        if wide(ui, "Close") {
+        if wide(ui, tr!("Close")) {
             self.open = false;
         }
     }

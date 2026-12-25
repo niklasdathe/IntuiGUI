@@ -28,6 +28,7 @@ use intuicam_project::scan_stops::{self, StopOptions};
 use intuicam_project::{FitRequest, Job};
 use intuicam_tooling::{MachineProfile, Quality};
 use intuigui_protocol::{Axis, MachineState, MachineStatus, ProgramState, ToolEntry, WORK_OFFSETS};
+use intuigui_words::tr;
 use web_time::{Duration, Instant};
 
 use crate::design::{self, Role, space, text};
@@ -137,9 +138,9 @@ impl Made {
     pub fn of(job: &Job, plan: &Plan, turned: bool) -> Result<Made, &'static str> {
         let parts = |o: &intuicam_cam::Operation| o.kind == OperationKind::PartingOff;
         if plan.operations.iter().any(parts) {
-            return Err(
-                "No scan: the program cuts the part off, so nothing holds it true any more.",
-            );
+            return Err(tr!(
+                "No scan: the program cuts the part off, so nothing holds it true any more."
+            ));
         }
         Ok(Made {
             job: Box::new(job.clone()),
@@ -338,7 +339,7 @@ pub fn simulate(contour: &[Zr], path: &ScanPath) -> MeasuredProfile {
         format: PROFILE_FORMAT.into(),
         units: "mm".into(),
         axes: "ISO 841: z along spindle, r = radius".into(),
-        calibration: "none".into(),
+        calibration: tr!("none").into(),
         dz: Some(SPACING),
         samples,
         warnings: vec!["simulated by IntuiGUI from the planned part: not a measurement".into()],
@@ -560,26 +561,25 @@ impl ScanCycle {
 
     /// The way of the beam on the machine as it is, or what is missing for it.
     pub fn path(&self, status: &MachineStatus) -> Result<ScanPath, String> {
-        let lathe = self
-            .lathe
-            .as_ref()
-            .ok_or("IntuiCAM does not know this lathe, so its slides are not known.")?;
+        let lathe = self.lathe.as_ref().ok_or(tr!(
+            "IntuiCAM does not know this lathe, so its slides are not known."
+        ))?;
         let limits = lathe
             .travel
             .and_then(|t| t.x_limits.zip(t.z_limits))
-            .ok_or("The travel of this lathe's slides is not known.")?;
+            .ok_or(tr!("The travel of this lathe's slides is not known."))?;
         let on = status.state == MachineState::On;
         let homed = !status.homed.is_empty() && status.homed.iter().all(|(_, h)| *h);
         if !on || !homed {
-            return Err("Switch the machine on and home it first.".into());
+            return Err(tr!("Switch the machine on and home it first.").into());
         }
         if !status.lid_shut() {
-            return Err("Shut the lid first.".into());
+            return Err(tr!("Shut the lid first.").into());
         }
         if status.work_offset_number() != Some(self.offset) {
-            return Err("The work offset is not the part's.".into());
+            return Err(tr!("The work offset is not the part's.").into());
         }
-        let jaws = self.jaws().ok_or("Say how far the part stands out.")?;
+        let jaws = self.jaws().ok_or(tr!("Say how far the part stands out."))?;
         // where the slide is with the beam on the part's zero
         let machine = tools::value(&status.work_offset, Axis::Z);
         let reach = |ahead: f64| limits.1.max - machine - ahead;
@@ -593,7 +593,7 @@ impl ScanCycle {
             self.scanner.ahead
         };
         if front_place && reach(ahead) < CLEAR - 1e-6 {
-            return Err(format!(
+            return Err(tr!(
                 "The scanner does not reach the front of the part, not even from its front \
                  place. Put the part {} mm deeper into the chuck.",
                 mm((CLEAR - reach(ahead)).ceil())
@@ -604,7 +604,9 @@ impl ScanCycle {
         let back = (jaws + CLEAR).max(part).max(limits.1.min - zero);
         let front = (2.0 * CLEAR).min(limits.1.max - zero);
         if front <= back {
-            return Err("The scanner does not reach the part. Is the zero on its front?".into());
+            return Err(
+                tr!("The scanner does not reach the part. Is the zero on its front?").into(),
+            );
         }
         let on_way = |z: &f64| *z > back && *z < front;
         Ok(ScanPath {
@@ -668,10 +670,10 @@ impl ScanCycle {
                             seen: HashMap::new(),
                         };
                     } else {
-                        self.failed("The scan was stopped before its end.".into());
+                        self.failed(tr!("The scan was stopped before its end.").into());
                     }
                 } else if since.elapsed() > START {
-                    self.failed("The scan did not start. See the messages.".into());
+                    self.failed(tr!("The scan did not start. See the messages.").into());
                 }
             }
             Stage::Waiting {
@@ -728,10 +730,10 @@ impl ScanCycle {
                     if here && s.program_line as usize >= *last {
                         self.stage = Stage::Push(turn.clone());
                     } else {
-                        self.failed("The turret was stopped before its end.".into());
+                        self.failed(tr!("The turret was stopped before its end.").into());
                     }
                 } else if since.elapsed() > START {
-                    self.failed("The turret did not turn. See the messages.".into());
+                    self.failed(tr!("The turret did not turn. See the messages.").into());
                 }
             }
             Stage::SetUp | Stage::Push(_) | Stage::Done(_) => {}
@@ -764,7 +766,7 @@ impl ScanCycle {
                 // the same speed would show the same angles again
                 self.rpm *= 1.01;
                 let at: Vec<String> = few.iter().map(|z| mm(-z)).collect();
-                r.notes.push(format!(
+                r.notes.push(tr!(
                     "{} mm behind the front the part was seen from too few angles to judge its \
                      form. Scan again: the spindle then turns a little faster.",
                     at.join(", ")
@@ -772,13 +774,15 @@ impl ScanCycle {
             }
             if path.ahead < self.scanner.ahead - 1e-9 {
                 r.notes.push(
-                    "Scanned with the scanner in front: it does not see the spindle's own ring \
+                    tr!(
+                        "Scanned with the scanner in front: it does not see the spindle's own ring \
                      there, so how true the part runs to the spindle is not known."
-                        .into(),
+                    )
+                    .into(),
                 );
             }
             if path.front < 0.0 {
-                r.notes.push(format!(
+                r.notes.push(tr!(
                     "The scanner does not reach the first {} mm of the part.",
                     mm(-path.front)
                 ));
@@ -851,20 +855,20 @@ impl ScanCycle {
             Stage::Running { path, .. } => {
                 let z = beam.unwrap_or(path.back);
                 let left = path.seconds_from(z);
-                ui.label("The scanner runs along the part.");
+                ui.label(tr!("The scanner runs along the part."));
                 #[allow(clippy::cast_possible_truncation)]
                 let done = (1.0 - left / path.seconds_from(path.back)) as f32;
                 ui.add(egui::ProgressBar::new(done.clamp(0.0, 1.0)).desired_height(16.0));
-                muted(ui, &format!("About {left:.0} s left. Stop ends the scan."));
+                muted(ui, &tr!("About {left:.0} s left. Stop ends the scan."));
                 return Ask::None;
             }
             Stage::Waiting { .. } => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label("The scanner works out the profile.");
+                    ui.label(tr!("The scanner works out the profile."));
                 });
                 let mut ask = Ask::None;
-                if button(ui, "Do not wait", Role::Neutral, 200.0, true) {
+                if button(ui, tr!("Do not wait"), Role::Neutral, 200.0, true) {
                     ask = Ask::Close;
                 }
                 return ask;
@@ -872,7 +876,7 @@ impl ScanCycle {
             Stage::Turning { turn, .. } => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(format!("The turret turns to station {}.", turn.station));
+                    ui.label(tr!("The turret turns to station {}.", turn.station));
                 });
                 return Ask::None;
             }
@@ -893,11 +897,23 @@ impl ScanCycle {
         let unknown = matches!(self.subject, Subject::Unknown);
         ui.horizontal(|ui| {
             if unknown {
-                field(ui, "Front face to jaws", &mut self.jaws, "mm", Keys::Number);
+                field(
+                    ui,
+                    tr!("Front face to jaws"),
+                    &mut self.jaws,
+                    "mm",
+                    Keys::Number,
+                );
                 ui.add_space(space::S);
-                field(ui, "Name of the part", &mut self.serial, "", Keys::Words);
+                field(
+                    ui,
+                    tr!("Name of the part"),
+                    &mut self.serial,
+                    "",
+                    Keys::Words,
+                );
             } else {
-                field(ui, "Serial number", &mut self.serial, "", Keys::Words);
+                field(ui, tr!("Serial number"), &mut self.serial, "", Keys::Words);
             }
         });
     }
@@ -905,13 +921,13 @@ impl ScanCycle {
     /// A part too long for the scanner's usual place: how the turret will stand, and what has
     /// to come out of it. Said each time, before anything moves.
     fn turn(&mut self, ui: &mut Ui, status: &MachineStatus, table: Option<&[ToolEntry]>) -> Ask {
-        ui.label(
+        ui.label(tr!(
             "This part stands out further than the scanner sees from its usual place. The \
-             scanner goes nearer to the turret for it.",
-        );
+             scanner goes nearer to the turret for it."
+        ));
         let turn = match (&self.lathe, table) {
             (Some(l), Some(t)) => scan_turret::turn(l, t, status.tool),
-            _ => Err("The machine's tool table is not read yet.".into()),
+            _ => Err(tr!("The machine's tool table is not read yet.").into()),
         };
         if let Ok(t) = &turn {
             tools_in_the_way(ui, t);
@@ -921,7 +937,7 @@ impl ScanCycle {
             self.error
                 .as_deref()
                 .or(turn.as_ref().err().map(String::as_str)),
-            "The tools go out, the spindle stops, then the turret turns. Is the way free?",
+            tr!("The tools go out, the spindle stops, then the turret turns. Is the way free?"),
         );
         self.names(ui);
         let idle = status.program_state == ProgramState::Idle;
@@ -931,8 +947,8 @@ impl ScanCycle {
                 let w = (ui.available_width() - 2.0 * space::S) / 2.0;
                 let ok = turn.is_ok() && idle && named;
                 (
-                    button(ui, "Turn the turret", Role::Mandatory, w, ok),
-                    button(ui, "Back", Role::Neutral, w, true),
+                    button(ui, tr!("Turn the turret"), Role::Mandatory, w, ok),
+                    button(ui, tr!("Back"), Role::Neutral, w, true),
                 )
             })
             .inner;
@@ -964,21 +980,21 @@ impl ScanCycle {
     /// The operator's part of it, with the spindle and the turret at rest.
     fn push(&mut self, ui: &mut Ui, turn: &Turn) -> Ask {
         tools_in_the_way(ui, turn);
-        ui.label(
+        ui.label(tr!(
             "Loosen the hand lever at the scanner's foot, push the scanner towards the turret \
-             to the stop, and tighten the lever.",
-        );
+             to the stop, and tighten the lever."
+        ));
         let label = if turn.take_out.is_empty() {
-            "The scanner is in front"
+            tr!("The scanner is in front")
         } else {
-            "The tools are out, the scanner is in front"
+            tr!("The tools are out, the scanner is in front")
         };
         let (go, back) = ui
             .horizontal(|ui| {
                 let w = ui.available_width() - 2.0 * space::S;
                 (
                     button(ui, label, Role::Mandatory, w * 0.7, true),
-                    button(ui, "Back", Role::Neutral, w * 0.3, true),
+                    button(ui, tr!("Back"), Role::Neutral, w * 0.3, true),
                 )
             })
             .inner;
@@ -1002,7 +1018,7 @@ impl ScanCycle {
     ) -> Ask {
         let simulated = matches!(self.scanner.source, Source::Simulated { .. });
         let hint = match &path {
-            Ok(p) => format!(
+            Ok(p) => tr!(
                 "The tools go out to machine X {}. The spindle turns at {:.0} rpm. The carriage \
                  goes to Z {}, then to Z {}, in about {:.0} s.",
                 mm(p.tools_x),
@@ -1013,16 +1029,16 @@ impl ScanCycle {
             ),
             Err(e) => e.clone(),
         };
-        ui.label("Is the way free, the lid closed and the coolant off?");
+        ui.label(tr!("Is the way free, the lid closed and the coolant off?"));
         error_note(ui, self.error.as_deref(), &hint);
         if simulated {
             muted(
                 ui,
-                "The scanner is simulated: the result says nothing about a real part.",
+                tr!("The scanner is simulated: the result says nothing about a real part."),
             );
         }
         for n in &self.not_served {
-            muted(ui, &format!("Will not be judged: {n}."));
+            muted(ui, &tr!("Will not be judged: {n}."));
         }
         self.names(ui);
         let idle = status.program_state == ProgramState::Idle;
@@ -1031,8 +1047,8 @@ impl ScanCycle {
             .horizontal(|ui| {
                 let w = (ui.available_width() - 2.0 * space::S) / 2.0;
                 (
-                    button(ui, "Start the scan", Role::Mandatory, w, ok),
-                    button(ui, "Back", Role::Neutral, w, true),
+                    button(ui, tr!("Start the scan"), Role::Mandatory, w, ok),
+                    button(ui, tr!("Back"), Role::Neutral, w, true),
                 )
             })
             .inner;
@@ -1091,18 +1107,18 @@ impl ScanCycle {
             if has_pdf {
                 if button(
                     ui,
-                    "Open the report",
+                    tr!("Open the report"),
                     Role::Mandatory,
                     w,
                     self.saved.is_some(),
                 ) {
                     ask = Ask::ShowReport;
                 }
-            } else if button(ui, "Change it further", Role::Mandatory, w, true) {
+            } else if button(ui, tr!("Change it further"), Role::Mandatory, w, true) {
                 ask = self.keep(r, true);
             }
-            again = button(ui, "Scan again", Role::Neutral, w, true);
-            if button(ui, "Done", Role::Neutral, w, true) {
+            again = button(ui, tr!("Scan again"), Role::Neutral, w, true);
+            if button(ui, tr!("Done"), Role::Neutral, w, true) {
                 ask = Ask::Close;
             }
         });
@@ -1235,7 +1251,7 @@ impl ScanCycle {
             p.text(
                 Pos2::new(rect.left() + 8.0, rect.bottom() - 4.0),
                 Align2::LEFT_BOTTOM,
-                "Simulated scan, not a real part",
+                tr!("Simulated scan, not a real part"),
                 text::small(),
                 ink,
             );
@@ -1260,13 +1276,13 @@ fn tools_in_the_way(ui: &mut Ui, t: &Turn) {
     if t.take_out.is_empty() && t.look.is_empty() {
         let stay: Vec<String> = t.stay.iter().map(|l| l.station.to_string()).collect();
         ui.label(if stay.is_empty() {
-            "No tool is in its way.".to_string()
+            tr!("No tool is in its way.").to_string()
         } else {
-            format!(
+            tr!(
                 "No tool has to come out: with station {} at the work, the long tool in station \
                  {} passes beside it.",
                 t.station,
-                stay.join(" and ")
+                stay.join(tr!(" and "))
             )
         });
         return;
@@ -1275,18 +1291,18 @@ fn tools_in_the_way(ui: &mut Ui, t: &Turn) {
         ui.set_width(ui.available_width());
         for l in &t.take_out {
             let or = if l.tools.len() > 1 {
-                ", or the one that stands there instead"
+                tr!(", or the one that stands there instead")
             } else {
                 ""
             };
             let tool = l.tools.first().map_or("", String::as_str);
             ui.label(
-                RichText::new(format!("Take out of station {}: {tool}{or}.", l.station)).color(ink),
+                RichText::new(tr!("Take out of station {}: {tool}{or}.", l.station)).color(ink),
             );
         }
         for l in &t.look {
             ui.label(
-                RichText::new(format!(
+                RichText::new(tr!(
                     "Nobody knows how long this is: {l}. Take it out if it stands more than \
                      41 mm out of the disc."
                 ))
@@ -1301,14 +1317,14 @@ pub fn push_back(ui: &mut Ui) -> bool {
     design::marked(ui, Role::Abnormal, space::S, |ui, ink| {
         ui.set_width(ui.available_width());
         ui.label(
-            RichText::new(
+            RichText::new(tr!(
                 "The scanner stands in front. Push it back to its stop and tighten the lever. \
-                 Until then no program runs and the turret does not turn.",
-            )
+                 Until then no program runs and the turret does not turn."
+            ))
             .color(ink),
         );
     });
-    action(ui, "The scanner is back", true)
+    action(ui, tr!("The scanner is back"), true)
 }
 
 /// The offer after a program has ended: the button, or why there is none.

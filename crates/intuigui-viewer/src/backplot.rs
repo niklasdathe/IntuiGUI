@@ -11,6 +11,7 @@
 use egui::{Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 use intuicam_nc::{Motion, MotionKind, NcProgram};
 use intuigui_protocol::{Axis, AxisValues, MachineStatus, ProgramState};
+use intuigui_words::tr;
 
 use crate::design::{self, Role};
 
@@ -251,7 +252,7 @@ impl Backplot {
                 painter.text(
                     rect.left_top() + Vec2::new(12.0, 12.0),
                     egui::Align2::LEFT_TOP,
-                    format!("Cannot draw this program: {e}"),
+                    tr!("Cannot draw this program: {e}"),
                     crate::design::text::body(),
                     design::palette(ui.ctx()).ink,
                 );

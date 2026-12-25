@@ -18,6 +18,7 @@ path = "src/main.rs"
 # No `intuigui-controller`, no backend and not the operator's screen
 # (scripts/viewer_is_read_only.sh, CI): nothing here can ask a machine for anything.
 [dependencies]
+intuigui-words.workspace = true
 intuigui-protocol.workspace = true
 intuigui-bridge.workspace = true
 egui.workspace = true
@@ -30,7 +31,7 @@ eframe.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
 web-time.workspace = true
-web-sys = { workspace = true, features = ["Window", "Document", "HtmlCanvasElement", "Element", "EventSource", "MessageEvent", "Response"] }
+web-sys = { workspace = true, features = ["Window", "Navigator", "Document", "HtmlCanvasElement", "Element", "EventSource", "MessageEvent", "Response"] }
 
 [dev-dependencies]
 egui_kittest.workspace = true

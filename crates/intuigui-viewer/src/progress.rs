@@ -4,6 +4,7 @@
 use intuicam_nc::timing::estimate_cycle_time;
 use intuicam_nc::{Dialect, NcProgram};
 use intuicam_tooling::MachineProfile;
+use intuigui_words::tr;
 
 use crate::backplot::strip_semicolon_comments;
 
@@ -71,9 +72,9 @@ impl Plan {
 pub fn about(seconds: f64) -> String {
     let minutes = (seconds / 60.0).round() as u64;
     match minutes {
-        0 => "under a minute".into(),
-        1..60 => format!("about {minutes} min"),
-        _ => format!("about {} h {} min", minutes / 60, minutes % 60),
+        0 => tr!("under a minute").into(),
+        1..60 => tr!("about {minutes} min"),
+        _ => tr!("about {} h {} min", minutes / 60, minutes % 60),
     }
 }
 

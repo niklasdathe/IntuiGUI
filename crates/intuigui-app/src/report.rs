@@ -13,6 +13,7 @@ use intuicam_geom::lathe::Zr;
 use intuicam_project::Decision;
 use intuicam_project::scan::{self, MeasuredProfile, ScanReport};
 use intuicam_report::Header;
+use intuigui_words::tr;
 
 use crate::design::{self, Role, space, text};
 use crate::scan::muted;
@@ -67,11 +68,11 @@ pub fn role(d: Decision) -> Role {
 fn words(r: &Row) -> &'static str {
     let above = |(v, _): (f64, f64)| r.limits[1].is_some_and(|l| v > l);
     match r.decision {
-        Decision::Conform => "OK",
-        Decision::NonConform if r.measured.is_some_and(above) => "Too large",
-        Decision::NonConform => "Too small",
-        Decision::Indeterminate => "Not sure",
-        Decision::Unmeasured => "Not measured",
+        Decision::Conform => tr!("OK"),
+        Decision::NonConform if r.measured.is_some_and(above) => tr!("Too large"),
+        Decision::NonConform => tr!("Too small"),
+        Decision::Indeterminate => tr!("Not sure"),
+        Decision::Unmeasured => tr!("Not measured"),
     }
 }
 
@@ -81,7 +82,7 @@ fn notes_of(s: &ScanReport) -> Vec<String> {
     if open.is_empty() {
         return Vec::new();
     }
-    vec![format!("The uncertainty leaves out: {open}.")]
+    vec![tr!("The uncertainty leaves out: {open}.")]
 }
 
 impl Report {
@@ -216,7 +217,7 @@ impl Report {
         let mut notes = notes_of(&r.scan);
         let missing = r.missing();
         if !missing.is_empty() {
-            notes.push(format!(
+            notes.push(tr!(
                 "The report has no {}. They can stand in report.toml beside the programs.",
                 missing.join(", ")
             ));
@@ -256,19 +257,19 @@ impl Report {
     pub fn headline(&self) -> String {
         let n = |d| self.rows.iter().filter(|r| r.decision == d).count();
         let sizes = |n: usize| match n {
-            1 => "1 size is".to_string(),
-            n => format!("{n} sizes are"),
+            1 => tr!("1 size is").to_string(),
+            n => tr!("{n} sizes are"),
         };
         match self.decision() {
             Decision::NonConform => {
-                format!("{} outside the limits.", sizes(n(Decision::NonConform)))
+                tr!("{} outside the limits.", sizes(n(Decision::NonConform)))
             }
-            Decision::Indeterminate => format!(
+            Decision::Indeterminate => tr!(
                 "{} too close to a limit to tell.",
                 sizes(n(Decision::Indeterminate))
             ),
-            Decision::Conform => "Every size the scan measured is within its limits.".into(),
-            Decision::Unmeasured => "The scan measured none of the sizes.".into(),
+            Decision::Conform => tr!("Every size the scan measured is within its limits.").into(),
+            Decision::Unmeasured => tr!("The scan measured none of the sizes.").into(),
         }
     }
 
@@ -284,7 +285,7 @@ impl Report {
             .spacing([space::M, space::S])
             .min_row_height(0.0)
             .show(ui, |ui| {
-                for h in ["Size", "Limits", "Measured", ""] {
+                for h in [tr!("Size"), tr!("Limits"), tr!("Measured"), ""] {
                     muted(ui, h);
                 }
                 ui.end_row();
@@ -292,8 +293,8 @@ impl Report {
                     ui.label(&r.label);
                     let [lo, hi] = r.limits;
                     ui.label(match lo {
-                        Some(_) => format!("{} to {}", limit(lo), limit(hi)),
-                        None => format!("up to {}", limit(hi)),
+                        Some(_) => tr!("{} to {}", limit(lo), limit(hi)),
+                        None => tr!("up to {}", limit(hi)),
                     });
                     ui.label(
                         r.measured
@@ -306,7 +307,7 @@ impl Report {
         if self.not_seen > 0 {
             muted(
                 ui,
-                &format!(
+                &tr!(
                     "{} more sizes of the drawing were not measured: the scanner sees outside \
                      diameters only.",
                     self.not_seen
