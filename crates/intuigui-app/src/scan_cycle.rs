@@ -573,6 +573,9 @@ impl ScanCycle {
         if !on || !homed {
             return Err("Switch the machine on and home it first.".into());
         }
+        if !status.lid_shut() {
+            return Err("Shut the lid first.".into());
+        }
         if status.work_offset_number() != Some(self.offset) {
             return Err("The work offset is not the part's.".into());
         }
