@@ -538,7 +538,20 @@ fn a_left_hand_thread_inside_starts_in_an_inside_groove() {
     );
 }
 
-/// The Intui lathe with its own tools and a bar for a bush.
+/// A bush on the Intui lathe with its own tools: drilled Ø10.2, bored to `bore` 30 deep, a groove
+/// Ø`floor` x 1.1 that starts at `from`.
+fn bush(bore: f64, floor: f64, from: f64) -> Made {
+    let s = bush_setup();
+    let [drilled, bored] = bush_hole(&s, bore);
+    let groove = step(Shape::Groove {
+        inside: true,
+        diameter: floor,
+        from,
+        width: 1.1,
+    });
+    make(&s, &[drilled, bored, groove])
+}
+
 fn bush_setup() -> Setup {
     let mut s = setup();
     s.machine = by(MachineProfile::builtin(), |m| m.id == "intui-lathe");
@@ -552,6 +565,30 @@ fn bush_hole(s: &Setup, diameter: f64) -> [Result<Step, String>; 2] {
     d.tool = drill(s, 10.2);
     let depth = 30.0;
     [Ok(d), step(Shape::Bore { diameter, depth })]
+}
+
+// References: DIN 472 (retaining rings for bores), size 16: groove Ø16.8 x 1.1, as IntuiCAM's
+// `inside_groove` has it from makers' tables (the standard's text is **unverified**); Pappus for
+// the volume, less the round corners of the blade, 0.1 mm in its maker's data.
+#[test]
+fn the_intui_set_cuts_a_retaining_ring_groove() {
+    let made = bush(16.0, 16.8, 10.0);
+    let plan = ok(&made);
+    let op = plan.operations.last().unwrap();
+    assert_eq!(op.tool_id, "is-groove-in");
+    let v = &plan.verification;
+    assert!(
+        v.gouge_depth < 1e-3 && v.rapid_collision_depth < 1e-3 && v.holder_collision_depth < 1e-3,
+        "{v:?}"
+    );
+    let left = volume(&in_front(plan)) - Plan::part_volume(plan);
+    let ring = PI / 4.0 * (16.8 * 16.8 - 256.0) * 1.1;
+    // what the drill and the bore leave stays the same without the groove
+    let s = bush_setup();
+    let hole = make(&s, &bush_hole(&s, 16.0));
+    let bare = volume(&in_front(ok(&hole))) - Plan::part_volume(ok(&hole));
+    let corners = 2.0 * (1.0 - PI / 4.0) * 0.1 * 0.1 * PI * 16.8;
+    assert!((left - bare - corners).abs() < 0.01 * ring, "{left} {bare}");
 }
 
 // Reference: IntuiLATHE's tool set (`mechanics/params/tools.yaml`): the 10.2 mm drill makes the hole
@@ -571,6 +608,19 @@ fn the_intui_bar_bores_the_hole_of_the_intui_drill() {
         }
     }
     assert!(n > 0);
+}
+
+// Reference: the grooving bar in its maker's data (IntuiLATHE `mechanics/params/tools.yaml`): 22 mm of
+// reach, grooves up to 1.7 mm deep.
+#[test]
+fn an_inside_groove_beyond_the_reach_of_its_bar_is_said() {
+    ok(&bush(16.0, 16.8, 20.8));
+    let says = |made: Made| made.problem.unwrap().text;
+    assert_eq!(
+        says(bush(16.0, 16.8, 21.0)),
+        "This tool reaches 22 mm into the hole, the groove ends at 22.1 mm."
+    );
+    assert!(says(bush(16.0, 19.6, 10.0)).contains("this blade reaches 1.7 mm"));
 }
 
 // Reference: IS 2473:1975 clause 2.1 (the sizes ISO 6411 gives form A) for A2.5: Ø2.5, cone of

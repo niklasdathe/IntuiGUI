@@ -196,10 +196,10 @@ fn the_page_makes_the_left_hand_threads_that_run_on_linuxcnc() {
     same_as_expected(&h, "left");
 }
 
-// Regression test: that a hole of the Intui set's largest drill can be bored on the page. The room
-// of the bar in it is checked in `make/tests.rs`.
+// Regression test: that the page takes the Intui lathe's own tools, whose sizes it knows, for a
+// retaining ring groove in a bored hole. The hole and the groove are checked in `make/tests.rs`.
 #[test]
-fn a_hole_is_bored_with_the_intui_tools() {
+fn a_retaining_ring_groove_is_made_with_the_intui_tools() {
     let mut h = page(MockConfig::intui_lathe(), PANEL);
     choose(&mut h, "Tool set", "Intui");
     bar(&mut h, "Aluminium EN AW-6082", "30", "45");
@@ -211,8 +211,17 @@ fn a_hole_is_bored_with_the_intui_tools() {
     enter(&mut h, "Depth", "20");
     wait_for(&mut h, TAKE);
     picture(&mut h, "bore-intui");
+    add(&mut h, "Groove");
+    press(&mut h, "Inside");
+    enter(&mut h, "Floor Ø", "16.8");
+    enter(&mut h, "Starts at", "10");
+    enter(&mut h, "Width", "1.1");
+    wait_for(&mut h, TAKE);
+    assert!(h.query_by_label_contains("Try whether it goes").is_none());
+    picture(&mut h, "ring-groove");
     press(&mut h, TAKE);
-    assert!(program(&h).contains("T7"));
+    let text = program(&h);
+    assert!(text.contains("T7 ") && text.contains("T25 "), "{text}");
 }
 
 /// Compares the program on the program page with `tests/programs/cycles/NAME.ngc.expected`.

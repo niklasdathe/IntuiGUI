@@ -287,8 +287,9 @@ pub fn suits(tool: &Tool, shape: &Shape) -> bool {
         }
         (ToolKind::Grooving { internal, .. }, Shape::Groove { inside, .. }) => internal == inside,
         (ToolKind::Parting { .. }, Shape::Groove { inside: false, .. } | Shape::PartOff { .. })
-        | (ToolKind::Drill { .. }, Shape::Drill { .. })
         | (ToolKind::CentreDrill { .. }, Shape::Centre) => true,
+        // a spotting drill makes no hole
+        (kind @ ToolKind::Drill { .. }, Shape::Drill { .. }) => kind.hole_diameter().is_some(),
         (
             ToolKind::Threading {
                 internal,
@@ -307,6 +308,25 @@ pub fn suits(tool: &Tool, shape: &Shape) -> bool {
     }
 }
 
+/// Whether the set says which hole an inside grooving tool goes into. Others always say it.
+pub fn hole_known(tool: &Tool) -> bool {
+    !matches!(tool.kind, ToolKind::Grooving { internal: true, min_bore_diameter, .. }
+        if min_bore_diameter <= 0.0)
+}
+
+/// How far an inside grooving tool goes into a hole that is narrower than its groove, mm: the
+/// length of its neck, where the set says it.
+fn neck(tool: &Tool) -> Option<f64> {
+    match &tool.kind {
+        ToolKind::Grooving {
+            internal: true,
+            body: Some(body),
+            ..
+        } => Some(body.l2),
+        _ => None,
+    }
+}
+
 /// Smallest hole the bar of an inside tool goes into, mm.
 fn smallest_hole(tool: &Tool) -> f64 {
     match tool.kind {
@@ -316,7 +336,12 @@ fn smallest_hole(tool: &Tool) -> f64 {
         | ToolKind::Threading {
             min_bore_diameter, ..
         } => min_bore_diameter,
-        // the library does not say how thick the bar is: at least the head as IntuiCAM draws it
+        ToolKind::Grooving {
+            internal: true,
+            min_bore_diameter,
+            ..
+        } if hole_known(tool) => min_bore_diameter,
+        // at least the head as IntuiCAM draws it
         ToolKind::Grooving {
             internal: true,
             max_depth,
@@ -763,6 +788,21 @@ impl Work<'_> {
             }
             if floor > outside - 0.2 {
                 return Err("The groove would cut through to the outside.".into());
+            }
+            // the thicker bar behind the neck stays in front of what is narrower than the groove
+            if let Some(neck) = neck(self.tool) {
+                let behind = neck - from - width;
+                let there = (behind < front - SAME)
+                    .then(|| extent(self.standing, behind, front))
+                    .flatten();
+                if there.is_some_and(|e| e.0 < floor) {
+                    return Err(format!(
+                        "This tool reaches {} mm into the hole, the groove ends at {} mm.",
+                        mm(neck),
+                        mm(front + from + width)
+                    )
+                    .into());
+                }
             }
             floor - way
         } else {
