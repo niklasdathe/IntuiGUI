@@ -211,7 +211,7 @@ mod tests {
     }
 
     // Reference: `[EMC]MACHINE` of `linuxcnc-lathe-sim`'s `configs/intui_lathe/machine.inc`
-    // and `configs/modulathe_v2/machine.inc` (a8b4360), and where their headers put the jaw
+    // and `configs/modulathe_v2/machine.inc` (bb27071), and where their headers put the jaw
     // face: Z -100 on the Intui lathe, Z -40 on the ModuLathe.
     #[test]
     fn the_model_follows_the_machine_the_controller_names() {

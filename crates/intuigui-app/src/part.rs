@@ -25,7 +25,9 @@ use intuicam_tooling::fits::{
     FIRST_CHOICE_HOLES, FIRST_CHOICE_SHAFTS, GENERAL_HOLES, GENERAL_SHAFTS, ToleranceClass,
 };
 use intuicam_tooling::thread::MetricThread;
-use intuicam_tooling::{JawType, MachineProfile, ToolKind, ToolLibrary, builtin_materials};
+use intuicam_tooling::{
+    JawType, MachineProfile, TailstockUse, ToolKind, ToolLibrary, builtin_materials,
+};
 use intuicam_view::lathe::{MaterialCache, Scene, View2};
 use intuigui_protocol::{
     Axis, Command, MachineState, MachineStatus, ProgramState, ToolEntry, WORK_OFFSETS,
@@ -55,6 +57,9 @@ const DRAWING: f32 = 110.0;
 /// Width of the labels in front of the menus, px.
 const LABEL: f32 = 64.0;
 
+/// Width of the button that goes back to the set-up, px.
+const CHANGE: f32 = 180.0;
+
 const SAVED_FORMAT: &str = "intuigui-part-setup";
 const SAVED_VERSION: u32 = 1;
 
@@ -81,6 +86,9 @@ struct Saved {
     turned_round: bool,
     threads: Vec<MetricThread>,
     fits: Vec<FitRequest>,
+    /// Files from before there was a choice (issue #132) leave it parked.
+    #[serde(default)]
+    tailstock: TailstockUse,
     first_side: PlanOverrides,
     second_side: PlanOverrides,
 }
@@ -123,6 +131,26 @@ struct Side {
     plan: Plan,
     /// How the part is held for it.
     hold: String,
+    /// Where the tailstock stands, if the operator has to know.
+    tailstock: Option<String>,
+    /// The part is too slender for the chuck alone.
+    slender: Option<String>,
+}
+
+impl Side {
+    fn new(plan: Plan, hold: String, s: &Settings) -> Side {
+        let slender = if s.tailstock.wanted() {
+            chuck_only(&plan)
+        } else {
+            slender(&plan)
+        };
+        Side {
+            tailstock: tailstock(&plan, s),
+            slender,
+            plan,
+            hold,
+        }
+    }
 }
 
 /// A planned part.
@@ -245,6 +273,7 @@ fn cuts(tools: &ToolLibrary, thread: &MetricThread) -> bool {
 
 /// Plans the part in as many set-ups as it needs and posts its programs.
 fn plan(mut job: Job, stem: &str) -> Result<Box<Planned>, String> {
+    let settings = job.settings.clone();
     let sides = if job.has_second_setup() {
         let m = job.setups().map_err(|e| e.to_string())?;
         let grip = m.datum_transfer.as_ref().map_or_else(
@@ -262,21 +291,14 @@ fn plan(mut job: Job, stem: &str) -> Result<Box<Planned>, String> {
                 )
             },
         );
-        let first = Side {
-            hold: bar(&m.op1.plan),
-            plan: m.op1.plan.clone(),
-        };
-        let second = m.op2.as_ref().map(|s| Side {
-            hold: grip,
-            plan: s.plan.clone(),
-        });
+        let first = Side::new(m.op1.plan.clone(), bar(&m.op1.plan), &settings);
+        let second = m.op2.as_ref();
+        let second = second.map(|s| Side::new(s.plan.clone(), grip, &settings));
         std::iter::once(first).chain(second).collect()
     } else {
         let plan = job.plan().map_err(|e| e.to_string())?.clone();
-        vec![Side {
-            hold: bar(&plan),
-            plan,
-        }]
+        let hold = bar(&plan);
+        vec![Side::new(plan, hold, &settings)]
     };
     let files = job.machine_files(stem).map_err(|e| e.to_string());
     Ok(Box::new(Planned { sides, files }))
@@ -287,11 +309,64 @@ fn bar(p: &Plan) -> String {
     let w = &p.workpiece;
     let out = w.stock_front - w.chuck_face;
     format!(
-        "Bar Ø{} mm: let it stand out {} mm from the jaws. It needs {} mm in all.",
+        "Bar Ø{} × {} mm: let it stand out {} mm from the jaws.",
         mm(2.0 * w.stock_radius),
-        mm(out),
-        mm(out + w.grip_length)
+        mm(out + w.grip_length),
+        mm(out)
     )
+}
+
+/// Where the tailstock has to stand, on the scale of its rail. IntuiCAM's program stops for
+/// each move of it, but one has to know before the bar is in the chuck.
+fn tailstock(p: &Plan, s: &Settings) -> Option<String> {
+    let known = s.machine.tailstock.as_ref();
+    match p.tailstock {
+        // the stops themselves say in full what to do, with these numbers
+        Some(at) if at.supports => Some(format!(
+            "Tailstock: park it at {} on its scale. After a stop, it holds the part at {}, \
+             quill {} mm out.",
+            tenth(known.map_or(at.reading, |t| t.parked)),
+            tenth(at.reading),
+            tenth(at.quill_out)
+        )),
+        Some(at) if known.is_some_and(|t| (t.parked - at.reading).abs() < 0.05) => Some(format!(
+            "Tailstock: leave it parked at {}, quill back.",
+            tenth(at.reading)
+        )),
+        Some(at) => Some(format!(
+            "Tailstock: put it at {} on its scale, quill back.",
+            tenth(at.reading)
+        )),
+        // where it stands is not known on this lathe, only that it holds the part
+        None => p.workpiece.centre_hole.is_some().then(|| {
+            "Tailstock: keep it clear. The program stops when its centre has to hold the part, \
+             and when it has to go back."
+                .to_string()
+        }),
+    }
+}
+
+fn tenth(v: f64) -> String {
+    mm((v * 10.0).round() / 10.0)
+}
+
+/// What the page says of a part that needs more than the chuck. IntuiCAM's findings have no
+/// kind of their own, so they are told by how they begin (`slenderness_findings`).
+fn slender(p: &Plan) -> Option<String> {
+    let mut all = p.warnings.iter();
+    all.any(|f| f.message.starts_with("slender part: "))
+        .then(|| {
+            "The part is long and thin, so it may bend away from the tool. The tailstock can \
+             hold it: change the set-up."
+                .to_string()
+        })
+}
+
+/// Why IntuiCAM planned without the tailstock although it was asked for.
+fn chuck_only(p: &Plan) -> Option<String> {
+    let mut all = p.warnings.iter().map(|f| f.message.as_str());
+    let why = all.find_map(|m| m.strip_prefix("tailstock centre: "))?;
+    Some(format!("The tailstock does not hold the part: {why}."))
 }
 
 /// What the page shows of a planned part.
@@ -327,6 +402,14 @@ impl Cylinder {
     }
 }
 
+/// A choice of the set-up that has a page of its own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Detail {
+    /// The fits: for the cylinder tapped, or none yet.
+    Fits(Option<Cylinder>),
+    Tailstock,
+}
+
 /// The numbers of an operation as typed; empty is IntuiCAM's choice.
 struct OpForm {
     /// The operation as edited so far.
@@ -359,8 +442,11 @@ pub struct OpenPart {
     /// Roughness Ra, as typed.
     finish: String,
     threads: Vec<MetricThread>,
-    /// Fits are being chosen: for the cylinder tapped, or none yet.
-    fitting: Option<Option<Cylinder>>,
+    tailstock: TailstockUse,
+    /// Where the tailstock stands on its scale, as typed.
+    reading: String,
+    /// The choice whose own page is open.
+    detail: Option<Detail>,
     /// What became of the saved choices.
     note: String,
     /// The choices to be saved.
@@ -424,6 +510,11 @@ impl OpenPart {
         let finish = of_last.map_or(usual.quality.roughness_ra_um, |s| s.finish_ra_um);
         let bar = of_last.and_then(|s| s.bar_mm).map_or_else(String::new, mm);
         let threads = of_last.map_or_else(Vec::new, |s| s.threads.clone());
+        let tailstock = of_last.map_or(TailstockUse::Off, |s| s.tailstock);
+        let reading = match tailstock {
+            TailstockUse::At(at) => mm(at),
+            _ => String::new(),
+        };
         OpenPart {
             sha256,
             stem,
@@ -441,7 +532,9 @@ impl OpenPart {
             bar,
             finish: mm(finish),
             threads,
-            fitting: None,
+            tailstock,
+            reading,
+            detail: None,
             note,
             save: None,
             of_tools: None,
@@ -685,13 +778,27 @@ impl OpenPart {
         }
     }
 
+    /// What to do with the tailstock, or `None` while its place is no reading of the scale.
+    /// A place can only be said for a lathe whose tailstock IntuiCAM knows.
+    fn tailstock_use(&self) -> Option<TailstockUse> {
+        let known = self.machines[self.machine].tailstock.as_ref();
+        match (self.tailstock, known) {
+            (TailstockUse::At(_), Some(t)) => number(&self.reading)
+                .filter(|v| (t.travel[0]..=t.travel[1]).contains(v))
+                .map(TailstockUse::At),
+            (TailstockUse::At(_), None) => Some(TailstockUse::Auto),
+            (other, _) => Some(other),
+        }
+    }
+
     /// Starts to plan the part with what was chosen.
     fn start_plan(&mut self) {
         let material = self
             .material
             .and_then(|i| builtin_materials().get(i).cloned());
         let finish = number(&self.finish).filter(|v| *v > 0.0);
-        let (Some(material), Some(finish), Some(bar)) = (material, finish, self.bar_diameter())
+        let (Some(material), Some(finish), Some(bar), Some(tailstock)) =
+            (material, finish, self.bar_diameter(), self.tailstock_use())
         else {
             return;
         };
@@ -707,6 +814,7 @@ impl OpenPart {
         s.quality.roughness_ra_um = finish;
         s.analysis.stock.diameter = bar;
         s.threads = threads;
+        s.tailstock = tailstock;
         let saved = Saved {
             format: SAVED_FORMAT.into(),
             version: SAVED_VERSION,
@@ -719,6 +827,7 @@ impl OpenPart {
             turned_round: s.analysis.flip,
             threads: self.threads.clone(),
             fits: s.fits.clone(),
+            tailstock,
             first_side: s.overrides.clone(),
             second_side: s.op2_overrides.clone(),
         };
@@ -777,7 +886,7 @@ impl OpenPart {
         // the button that goes on stays in sight below what scrolls
         let main = if self.read.is_none() || !idle {
             None
-        } else if self.fitting.is_some() {
+        } else if self.detail.is_some() {
             Some("Back to the set-up")
         } else if self.planned.is_none() {
             Some("Plan the part")
@@ -786,7 +895,16 @@ impl OpenPart {
         } else {
             None
         };
-        let below = main.map_or(0.0, |_| design::TOUCH_MIN + space::S);
+        // a plan that is refused is changed from wherever it is looked at
+        let change = idle
+            && self.form.is_none()
+            && self.planned.is_some()
+            && (self.show == Show::Part || self.files().is_none());
+        let below = if main.is_some() || change {
+            design::TOUCH_MIN + space::S
+        } else {
+            0.0
+        };
         let step = self.step_height.max(DRAWING);
         let h = (ui.available_height() - step - below - 3.0 * space::S).max(DRAWING);
         let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::hover());
@@ -802,9 +920,14 @@ impl OpenPart {
                     error_note(ui, self.error.as_deref(), "");
                 } else if !idle {
                     ui.label("The plan can be changed again when the program has ended.");
-                } else if let Some(at) = self.fitting {
-                    self.fits(ui, at);
-                    ready = true;
+                } else if let Some(detail) = self.detail {
+                    ready = match detail {
+                        Detail::Fits(at) => {
+                            self.fits(ui, at);
+                            true
+                        }
+                        Detail::Tailstock => self.tailstock_choice(ui),
+                    };
                 } else if self.planned.is_none() {
                     ready = self.set_up(ui);
                 } else if self.show == Show::Operations {
@@ -814,10 +937,16 @@ impl OpenPart {
                 }
                 ready
             });
-        if let Some(label) = main
-            && action(ui, label, shown.inner)
-        {
-            if self.fitting.take().is_some() {
+        let (go, change) = ui
+            .horizontal(|ui| {
+                let change = change && button(ui, "Change the set-up", Role::Neutral, CHANGE, true);
+                (main.is_some_and(|l| action(ui, l, shown.inner)), change)
+            })
+            .inner;
+        if change {
+            self.forget_plan();
+        } else if go {
+            if self.detail.take().is_some() {
                 // back to the set-up
             } else if self.planned.is_none() {
                 self.start_plan();
@@ -906,7 +1035,19 @@ impl OpenPart {
         let chosen = self.material.and_then(|i| materials.get(i));
         let chosen = chosen.map_or("Choose it", |m| m.name.as_str());
         let names = materials.iter().map(|m| m.name.as_str());
-        if let Some(i) = menu(ui, "Material", chosen, self.material, names) {
+        let centre = match self.tailstock_use() {
+            Some(TailstockUse::Off) => "Not used".to_string(),
+            Some(TailstockUse::Auto) => "Where it fits".to_string(),
+            Some(TailstockUse::At(at)) => format!("At {}", tenth(at)),
+            None => "Say where".to_string(),
+        };
+        let material = ui.columns(2, |two| {
+            if labelled(&mut two[1], "Tailstock", &centre) {
+                self.detail = Some(Detail::Tailstock);
+            }
+            menu(&mut two[0], "Material", chosen, self.material, names)
+        });
+        if let Some(i) = material {
             self.material = Some(i);
         }
         let on = self.tool_set();
@@ -930,7 +1071,7 @@ impl OpenPart {
             self.thread_menu(&mut two[0]);
             let now = if fits.is_empty() { "None" } else { &fits };
             if labelled(&mut two[1], "Fits", now) {
-                self.fitting = Some(None);
+                self.detail = Some(Detail::Fits(None));
             }
         });
         ui.horizontal(|ui| {
@@ -954,7 +1095,62 @@ impl OpenPart {
             },
         );
         let finish = number(&self.finish).is_some_and(|v| v > 0.0);
-        self.material.is_some() && bar.is_some() && !thin && finish
+        let placed = self.tailstock_use().is_some();
+        self.material.is_some() && bar.is_some() && !thin && finish && placed
+    }
+
+    /// What to do with the tailstock. Returns whether that can be planned.
+    fn tailstock_choice(&mut self, ui: &mut Ui) -> bool {
+        let known = self.machines[self.machine].tailstock.as_ref();
+        let known = known.map(|t| (t.travel, t.parked));
+        ui.label(RichText::new("Tailstock").strong());
+        let on = self.tailstock;
+        let at = matches!(on, TailstockUse::At(_));
+        ui.horizontal(|ui| {
+            if choice(ui, "Not used", on == TailstockUse::Off) {
+                self.tailstock = TailstockUse::Off;
+            }
+            // a place chosen for another lathe does not count on one without a scale
+            let fits = on == TailstockUse::Auto || (at && known.is_none());
+            if choice(ui, "Where it fits", fits) {
+                self.tailstock = TailstockUse::Auto;
+            }
+            if let Some((_, parked)) = known
+                && choice(ui, "It stands at", at)
+                && !at
+            {
+                self.tailstock = TailstockUse::At(parked);
+                self.reading = mm(parked);
+            }
+        });
+        match (self.tailstock, known) {
+            (TailstockUse::Off, _) => {
+                muted(ui, "It stands parked. The chuck alone holds the part.");
+            }
+            (TailstockUse::At(_), Some(([near, far], _))) => {
+                ui.horizontal(|ui| {
+                    field(ui, "On its scale", &mut self.reading, "mm", Keys::Number);
+                });
+                muted(
+                    ui,
+                    &format!(
+                        "Its scale goes from {} to {}. A long, thin part is held there. For any \
+                         other part, the tools keep clear of it.",
+                        mm(near),
+                        mm(far)
+                    ),
+                );
+            }
+            _ => {
+                muted(
+                    ui,
+                    "Holds a long, thin part at its front end. IntuiCAM drills a centre hole \
+                     there, which stays in the part, and the program stops for you to move the \
+                     tailstock.",
+                );
+            }
+        }
+        self.tailstock_use().is_some()
     }
 
     fn thread_menu(&mut self, ui: &mut Ui) {
@@ -1024,7 +1220,7 @@ impl OpenPart {
                     },
                 );
                 if row(ui, &c.name(), &data) {
-                    self.fitting = Some(Some(c));
+                    self.detail = Some(Detail::Fits(Some(c)));
                 }
             }
             return;
@@ -1063,7 +1259,7 @@ impl OpenPart {
             // a class given here takes the place of the file's, as on IntuiCAM's command line
             fits.retain(|f| !c.has(f));
             fits.extend(fit);
-            self.fitting = Some(None);
+            self.detail = Some(Detail::Fits(None));
         }
     }
 
@@ -1074,7 +1270,11 @@ impl OpenPart {
         };
         error_note(ui, self.error.as_deref(), &self.note);
         error_note(ui, self.of_tools.as_deref(), "");
+        error_note(ui, side.slender.as_deref(), "");
         ui.label(&side.hold);
+        if let Some(t) = &side.tailstock {
+            ui.label(t);
+        }
         let two = self.planned.as_ref().is_some_and(|p| p.sides.len() > 1);
         // a part made in two set-ups names its offsets, G54 and G55
         let offset = if two {
@@ -1088,15 +1288,15 @@ impl OpenPart {
             .unwrap_or("The zero");
         let front = side.plan.workpiece.stock_front;
         let place = if front.abs() < 5e-4 {
-            format!("{word} has its zero on the front end.")
+            format!("{word} is zero on the front end")
         } else {
-            format!("{word} has its zero {} mm behind the front end.", mm(front))
+            format!("{word} is zero {} mm behind the front end", mm(front))
         };
         let now = (status.work_offset_number() == Some(offset)).then(|| {
             let z = tools::value(&status.work_offset, Axis::Z);
-            format!(" It is at machine Z {} now.", tools::show(z))
+            format!(", now at machine Z {}", tools::show(z))
         });
-        ui.label(place + now.as_deref().unwrap_or(""));
+        ui.label(place + now.as_deref().unwrap_or("") + ".");
         let homed = !status.homed.is_empty() && status.homed.iter().all(|(_, h)| *h);
         let can = status.state == MachineState::On && homed && status.tool.is_some_and(|t| t > 0);
         muted(
@@ -1108,23 +1308,18 @@ impl OpenPart {
             },
         );
         let held = self.held[self.side];
-        ui.horizontal(|ui| {
-            let w = (ui.available_width() - 2.0 * space::S) / 2.0;
-            if button(ui, "The tool touches it: set zero", Role::Neutral, w, can) {
-                let mut commands = Vec::new();
-                if status.work_offset_number() != Some(offset) {
-                    commands.push(Command::SelectWorkOffset(offset));
-                }
-                commands.push(Command::TouchOffWork {
-                    axis: Axis::Z,
-                    position: front,
-                });
-                out.push(commands);
+        let w = ui.available_width() - space::S;
+        if button(ui, "The tool touches it: set zero", Role::Neutral, w, can) {
+            let mut commands = Vec::new();
+            if status.work_offset_number() != Some(offset) {
+                commands.push(Command::SelectWorkOffset(offset));
             }
-            if button(ui, "Change the set-up", Role::Neutral, w, true) {
-                self.forget_plan();
-            }
-        });
+            commands.push(Command::TouchOffWork {
+                axis: Axis::Z,
+                position: front,
+            });
+            out.push(commands);
+        }
         if held {
             muted(ui, "Held and zero set. The program can run.");
         }

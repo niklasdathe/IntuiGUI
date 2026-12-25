@@ -12,8 +12,8 @@
       "work_offset": null,
       "program": {
         "file": "collar.ngc",
-        "sha256": "e3f2608f29fdebbf354c5f17e8043957f0dad07ab6c9c60690545e7d94b0636a",
-        "bytes": 4324,
+        "sha256": "937693793a6a4e6b7eab9950f5329ee7f20585f4cd18dc19a53c7feae2a24883",
+        "bytes": 4720,
         "dialect": "linuxcnc"
       },
       "blank": "Ø32.0 mm bar, part 60.0 mm long",
@@ -37,7 +37,7 @@
           "orientation": 2
         }
       ],
-      "cycle_time_s": 308.29035036689794,
+      "cycle_time_s": 318.41469355580165,
       "released_unverified": false,
       "findings": [
         {

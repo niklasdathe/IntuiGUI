@@ -17,7 +17,7 @@ use intuicam_cam::ops::{self, CLEARANCE, CONTACT_CLEARANCE, RETRACT};
 use intuicam_cam::overrides::{AP_RANGE, FEED_RANGE, VC_RANGE};
 use intuicam_cam::plan::{clamping_check, simulation_findings, tool_changer_findings};
 use intuicam_cam::shape::{cutting_outline, front_reach, tool_outline};
-use intuicam_cam::stations::{tool_change_seconds, turret_findings};
+use intuicam_cam::stations::{shared_stations, tool_change_seconds, turret_findings};
 use intuicam_cam::thread::{COMPOUND_DEG, RUN_IN_PITCHES, bar_clearance, cycle_for};
 use intuicam_cam::workpiece::{Workpiece, mirror, mirror_path};
 use intuicam_cam::{
@@ -636,8 +636,9 @@ impl Work<'_> {
             machine: &self.setup.machine,
             spindle: Self::speed(c),
             held: &held,
+            lips: 1.0,
         };
-        let p = load.limit(&p, 0, &left);
+        let p = load.limit(&p, &left);
         made.push(self.operation(
             finish_kind,
             c,
@@ -1782,6 +1783,8 @@ fn plan_of(
         } else {
             tool_change_seconds(&operations, &s.tools, &s.machine, tool_change.r)
         };
+    // tools of one station: the program stops to change them by hand
+    let by_hand = shared_stations(&operations, &s.tools, &s.machine);
     let mut plan = Plan {
         workpiece,
         operations,
@@ -1807,6 +1810,11 @@ fn plan_of(
         bore_unmade: false,
         uncut_grooves: Vec::new(),
         groove_allowances: Vec::new(),
+        drill_allowances: Vec::new(),
+        shared_stations: by_hand,
+        left_by_setup_before: Vec::new(),
+        tailstock: None,
+        missing_tool: None,
     };
     if plan.operations.is_empty() {
         return plan;
@@ -1815,7 +1823,11 @@ fn plan_of(
     let ops = &plan.operations;
     let mut w = simulation_findings(&plan.verification, "the toolpaths");
     w.extend(axis_findings(ops));
-    w.extend(tool_changer_findings(ops, &s.machine.tool_changer));
+    w.extend(tool_changer_findings(
+        ops,
+        &s.machine.tool_changer,
+        &plan.shared_stations,
+    ));
     if s.machine.tool_changer.is_turret() {
         w.extend(turret_findings(ops, &s.tools, &s.machine, &plan.workpiece));
     }

@@ -12,8 +12,8 @@
       "work_offset": "G54",
       "program": {
         "file": "showcase_shaft.ngc",
-        "sha256": "5fc68618a48616353ca502eb8f9209560965856e5826bbef74b631b291786a50",
-        "bytes": 7890,
+        "sha256": "6a25a9c06fe1ca59d65ac4180b2d2b0a34f6521126eeb68f59974c8aef08a745",
+        "bytes": 9467,
         "dialect": "linuxcnc"
       },
       "blank": "Ø36.0 mm bar, part 74.0 mm long",
@@ -37,7 +37,7 @@
           "orientation": 2
         }
       ],
-      "cycle_time_s": 327.3494210659096,
+      "cycle_time_s": 330.23310363741257,
       "released_unverified": false,
       "findings": [
         {
@@ -102,8 +102,8 @@
       "work_offset": "G55",
       "program": {
         "file": "showcase_shaft_op2.ngc",
-        "sha256": "ef65b1fcd3ff4560a26d076f8a63fc7a8b687329143ff25b7b46b041a844b34c",
-        "bytes": 6406,
+        "sha256": "ab67d7ed7d11460afcd4855d4bcbd85cbf4b379bb4a0fca3719970ea9a4bb805",
+        "bytes": 6734,
         "dialect": "linuxcnc"
       },
       "blank": "Blank: setup 1 part flipped, gripped D30.00 x 10.9 in bored soft jaws",
@@ -127,7 +127,7 @@
           "orientation": 2
         }
       ],
-      "cycle_time_s": 210.20216412190018,
+      "cycle_time_s": 206.18376659474487,
       "released_unverified": false,
       "findings": [
         {

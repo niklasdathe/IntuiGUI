@@ -71,6 +71,9 @@ fn axis(s: &MachineStatus, a: Axis) -> f64 {
         .unwrap_or(f64::NAN)
 }
 
+/// The centre drill of IntuiCAM's set of tools for this lathe.
+const CENTRE_DRILL: &str = "Centre drill DIN 333 A2.5 <MK2 chuck>";
+
 /// One LinuxCNC at a time.
 static ONE: Mutex<()> = Mutex::new(());
 
@@ -221,33 +224,34 @@ fn a_scan_covers_what_the_runner_covers() {
     assert!(kept || env_dirs().is_none(), "the profile is kept");
 }
 
-/// A folder with the part, since the page saves the choices for it beside it.
+/// A folder with the parts, since the page saves the choices for a part beside it.
 fn step_folder(name: &str) -> PathBuf {
     let steps = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/steps");
     let dir = std::env::temp_dir().join(format!("intuigui-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir)
         .and_then(|()| {
-            std::fs::copy(
-                steps.join("collar_shaft.step"),
-                dir.join("collar_shaft.step"),
-            )
+            for f in ["collar_shaft.step", "slender_shaft.step"] {
+                std::fs::copy(steps.join(f), dir.join(f))?;
+            }
+            Ok(())
         })
         .unwrap_or_else(|e| panic!("{e}"));
     dir
 }
 
-/// Plans the part of [`step_folder`] on the page.
+fn wait_for(h: &mut H, label: &str) {
+    let t0 = Instant::now();
+    while h.query_by_label_contains(label).is_none() {
+        assert!(t0.elapsed() < Duration::from_secs(120), "no \"{label}\"");
+        sleep(Duration::from_millis(50));
+        h.step();
+    }
+    h.step();
+    h.step();
+}
+
+/// Plans the collar shaft of [`step_folder`] on the page.
 fn plan_step(h: &mut H) {
-    let wait_for = |h: &mut H, label: &str| {
-        let t0 = Instant::now();
-        while h.query_by_label_contains(label).is_none() {
-            assert!(t0.elapsed() < Duration::from_secs(120), "no \"{label}\"");
-            sleep(Duration::from_millis(50));
-            h.step();
-        }
-        h.step();
-        h.step();
-    };
     press(h, "collar_shaft.step");
     wait_for(h, "Plan the part");
     press(h, "Material");
@@ -267,7 +271,45 @@ fn a_step_part_covers_what_the_runner_covers() {
     let expected = steps.join("collar_shaft_modulathe.ngc.expected");
     differential(&step_folder("run-step"), &expected, g54_z, |h| {
         plan_step(h);
-        h.get_by_label_contains("its zero 1 mm behind the front end");
+        h.get_by_label_contains("is zero 1 mm behind the front end");
+        let page = h.state().machine.program_page();
+        let program = page
+            .selected_program()
+            .unwrap_or_else(|| panic!("no program"));
+        let text = |p: &Path| std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(text(program), text(&expected));
+        press(h, "It is held like this and the zero is set");
+    });
+}
+
+// Reference: the same runner, on the program IntuiCAM's command line posted with
+// `--tailstock` (tests/programs/steps/SOURCE.md). The program stops for the centre to be run
+// in and to be backed off, besides its tool changes by hand (issue #132). This simulated
+// lathe has no tailstock in its picture: what is compared is the tool's way.
+#[test]
+fn a_slender_part_in_the_tailstock_covers_what_the_runner_covers() {
+    let steps = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/steps");
+    // the page says: 129 mm out of the jaws, the zero 1 mm behind the front end
+    let g54_z = intuicam_nc::MachineKinematics::MODULATHE_V2_SIM.jaw_face_z_mm + 128.0;
+    let expected = steps.join("slender_shaft_modulathe.ngc.expected");
+    differential(&step_folder("run-slender"), &expected, g54_z, |h| {
+        let c = h.state_mut().machine.controller_mut();
+        let add = Command::AddTool {
+            number: 17,
+            name: CENTRE_DRILL.into(),
+        };
+        c.command(&add).unwrap_or_else(|e| panic!("{e}"));
+        sleep(Duration::from_millis(500));
+        press(h, "slender_shaft.step");
+        wait_for(h, "Plan the part");
+        press(h, "Material");
+        tap(h, "Carbon steel C45");
+        press(h, "Tailstock: Not used");
+        press(h, "Where it fits");
+        press(h, "Back to the set-up");
+        press(h, "Plan the part");
+        wait_for(h, "let it stand out 129 mm");
+        h.get_by_label_contains("Tailstock: keep it clear");
         let page = h.state().machine.program_page();
         let program = page
             .selected_program()
@@ -447,6 +489,15 @@ fn differential_from(
         eprintln!("skipped: set LINUXCNC_DIR and LINUXCNC_LATHE_SIM_DIR");
         return;
     };
+    // the simulator's table has no centre drill, which work held in the tailstock needs
+    let tools = std::env::temp_dir().join(format!("intuigui-run-{}.tbl", std::process::id()));
+    let table = std::fs::read_to_string(sim.join("configs/modulathe_v2/tool.tbl"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let table = format!(
+        "{}\nT17 P17 X0 Z0 D0 Q0 ;{CENTRE_DRILL}\n",
+        table.trim_end()
+    );
+    std::fs::write(&tools, table).unwrap_or_else(|e| panic!("{e}"));
     let out = Proc::new("python3")
         .arg(sim.join("runner/run_sim.py"))
         .arg("--linuxcnc-dir")
@@ -456,7 +507,7 @@ fn differential_from(
         .arg("--ngc")
         .arg(ngc)
         .arg("--tool-table")
-        .arg(sim.join("configs/modulathe_v2/tool.tbl"))
+        .arg(&tools)
         .args(["--g54-x", "0", "--g54-z", &format!("{g54_z:.6}")])
         .args(["--feed-override", "100", "--timeout", "300"])
         .output()
