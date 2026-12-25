@@ -12,6 +12,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+intuigui-words.workspace = true
 intuigui-protocol.workspace = true
 intuicam-job.workspace = true
 intuicam-nc.workspace = true

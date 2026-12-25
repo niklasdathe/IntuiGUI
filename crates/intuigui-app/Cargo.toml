@@ -16,6 +16,7 @@ name = "intuigui"
 path = "src/main.rs"
 
 [dependencies]
+intuigui-words.workspace = true
 intuigui-controller.workspace = true
 intuigui-protocol.workspace = true
 intuigui-backend-mock.workspace = true
@@ -52,7 +53,7 @@ intuicam-io.workspace = true
 # The browser demo (index.html, built with trunk; .github/workflows/pages.yml).
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = ["Window", "Document", "HtmlCanvasElement", "Element"] }
+web-sys = { workspace = true, features = ["Window", "Navigator", "Document", "HtmlCanvasElement", "Element"] }
 wasm-bindgen.workspace = true
 
 [dev-dependencies]

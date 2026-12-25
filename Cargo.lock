@@ -1851,6 +1851,7 @@ dependencies = [
  "intuigui-core",
  "intuigui-protocol",
  "intuigui-viewer",
+ "intuigui-words",
  "qrcodegen",
  "rqrr",
  "serde",
@@ -1868,6 +1869,7 @@ version = "0.0.0"
 dependencies = [
  "intuigui-controller",
  "intuigui-protocol",
+ "intuigui-words",
  "serde_json",
 ]
 
@@ -1886,6 +1888,7 @@ name = "intuigui-bridge"
 version = "0.0.0"
 dependencies = [
  "intuigui-protocol",
+ "intuigui-words",
  "serde",
  "serde_json",
 ]
@@ -1906,12 +1909,14 @@ dependencies = [
  "intuicam-job",
  "intuicam-nc",
  "intuigui-protocol",
+ "intuigui-words",
 ]
 
 [[package]]
 name = "intuigui-protocol"
 version = "0.0.0"
 dependencies = [
+ "intuigui-words",
  "serde",
  "serde_json",
 ]
@@ -1929,12 +1934,24 @@ dependencies = [
  "intuicam-tooling",
  "intuigui-bridge",
  "intuigui-protocol",
+ "intuigui-words",
  "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
  "web-time",
 ]
+
+[[package]]
+name = "intuigui-words"
+version = "0.0.0"
+dependencies = [
+ "intuigui-words-macros",
+]
+
+[[package]]
+name = "intuigui-words-macros"
+version = "0.0.0"
 
 [[package]]
 name = "itertools"

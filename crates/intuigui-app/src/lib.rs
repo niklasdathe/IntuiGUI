@@ -21,13 +21,17 @@ pub mod scan;
 pub mod scan_cycle;
 pub mod scan_turret;
 mod set_tools;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod settings;
 pub mod stop;
 pub mod tools;
 mod twin;
+mod words;
 
 use intuigui_controller::Controller;
 /// Drawn alike on the lathe's screen and on the viewer's page.
 pub use intuigui_viewer::{backplot, design};
+use intuigui_words::{Language, language, set_language, tr};
 
 /// The user's theme file (IntuiCAM's `docs/theme.md`).
 #[cfg(not(target_arch = "wasm32"))]
@@ -56,6 +60,9 @@ pub struct IntuiGui {
     /// The user's theme file, shared with IntuiCAM, when the app reads one.
     theme: Option<ThemeFile>,
     closing: closing::Closing,
+    /// Where the choices of this screen are kept, and what is there now.
+    #[cfg(not(target_arch = "wasm32"))]
+    kept: Option<(std::path::PathBuf, settings::Settings)>,
     /// Lets phones and browsers in the network watch.
     #[cfg(not(target_arch = "wasm32"))]
     pub phone: phone::Phone,
@@ -67,14 +74,16 @@ pub fn no_controller(ui: &mut egui::Ui, reason: &str) {
     design::alarm(ui, 16.0, |ui, ink| {
         ui.set_width(ui.available_width());
         ui.label(
-            egui::RichText::new("IntuiGUI cannot control this machine")
+            egui::RichText::new(tr!("IntuiGUI cannot control this machine"))
                 .heading()
                 .color(ink),
         );
     });
     ui.add_space(16.0);
     ui.label(reason);
-    ui.label("The machine itself may still be on. Close this window when you have read this.");
+    ui.label(tr!(
+        "The machine itself may still be on. Close this window when you have read this."
+    ));
 }
 
 impl IntuiGui {
@@ -85,6 +94,8 @@ impl IntuiGui {
             machine: machine::MachinePage::new(controller),
             theme: None,
             closing: closing::Closing::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            kept: None,
             #[cfg(not(target_arch = "wasm32"))]
             phone: phone::Phone::default(),
         }
@@ -105,7 +116,40 @@ impl IntuiGui {
             theme: Some(watcher),
             closing: closing::Closing::default(),
             #[cfg(not(target_arch = "wasm32"))]
+            kept: None,
+            #[cfg(not(target_arch = "wasm32"))]
             phone: phone::Phone::default(),
+        }
+    }
+
+    /// Keeps the language chosen and the commands typed in the file at `path`, and offers
+    /// the commands it has.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn keep_settings(&mut self, path: std::path::PathBuf) {
+        let settings = settings::Settings::load(&path);
+        self.machine.set_history(settings.commands.clone());
+        self.kept = Some((path, settings));
+    }
+
+    /// Writes the settings when `language` was chosen or a command was typed.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn save_settings(&mut self, language: Option<Language>) {
+        let Some((path, now)) = &mut self.kept else {
+            return;
+        };
+        let new = settings::Settings {
+            language: language
+                .map(|l| l.code().into())
+                .or_else(|| now.language.clone()),
+            commands: self.machine.history().to_vec(),
+        };
+        if new != *now {
+            // Tried once: a full disk must not be written to in every frame.
+            if let Err(e) = new.save(path) {
+                self.machine
+                    .note(&tr!("The choices of this screen are not saved: {e}."));
+            }
+            *now = new;
         }
     }
 
@@ -125,6 +169,8 @@ impl IntuiGui {
                     .show(ui, |ui| self.screen_choice(ui));
                 self.machine.ui(ui);
                 #[cfg(not(target_arch = "wasm32"))]
+                self.save_settings(None);
+                #[cfg(not(target_arch = "wasm32"))]
                 {
                     self.phone.publish(&self.machine);
                     self.phone.panel(ui.ctx());
@@ -133,14 +179,20 @@ impl IntuiGui {
             });
     }
 
-    /// Light, dark or like the system, at the foot of the page. Saved to the theme
+    /// The language, and light, dark or like the system, at the foot of the page. Saved to the theme
     /// file, so IntuiCAM follows.
     fn screen_choice(&mut self, ui: &mut egui::Ui) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // everything in one row on the upright screen
+            ui.spacing_mut().button_padding.x = 10.0;
             // right to left: the choices in reverse, then their label
             let now = intuicam_theme::themes(ui.ctx()).preference;
             for p in intuicam_theme::Preference::ALL.iter().rev() {
-                if ui.selectable_label(now == *p, p.label()).clicked() && now != *p {
+                if ui
+                    .selectable_label(now == *p, words::preference(*p))
+                    .clicked()
+                    && now != *p
+                {
                     intuicam_theme::set_preference(ui.ctx(), *p);
                     if let Some(w) = &mut self.theme {
                         w.save_preference(*p);
@@ -148,10 +200,19 @@ impl IntuiGui {
                 }
             }
             ui.label(
-                egui::RichText::new("Screen")
+                egui::RichText::new(tr!("Screen"))
                     .font(design::text::small())
                     .color(design::palette(ui.ctx()).ink_muted),
             );
+            ui.add_space(design::space::M);
+            // named in itself, so that whoever cannot read the screen finds it
+            for l in Language::ALL.into_iter().filter(|l| *l != language()) {
+                if ui.selectable_label(false, l.name()).clicked() {
+                    set_language(l);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    self.save_settings(Some(l));
+                }
+            }
             #[cfg(not(target_arch = "wasm32"))]
             {
                 ui.add_space(design::space::M);
@@ -159,7 +220,7 @@ impl IntuiGui {
             }
             if let Some(e) = self.theme.as_ref().and_then(|w| w.error.as_ref()) {
                 ui.label(
-                    egui::RichText::new(format!("Theme file: {e}"))
+                    egui::RichText::new(tr!("Theme file: {e}"))
                         .font(design::text::small())
                         .color(design::Role::Emergency.swatch(ui.ctx()).fill),
                 );

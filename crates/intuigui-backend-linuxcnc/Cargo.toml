@@ -12,6 +12,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+intuigui-words.workspace = true
 intuigui-controller.workspace = true
 intuigui-protocol.workspace = true
 

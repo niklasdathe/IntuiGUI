@@ -31,14 +31,20 @@ use intuigui_protocol::{
     Axis, AxisLimit, AxisValues, MachineStatus, ProgramState, SpindleDirection, ToolEntry,
     TopSpeed, WORK_OFFSETS,
 };
+use intuigui_words::tr;
 
 /// How far past a limit a move must go to count, mm: positions in the status and words in
 /// programs are rounded to about this.
 pub const LIMIT_TOLERANCE_MM: f64 = 0.001;
 
 /// What was not checked, said with every program read back.
-pub const NOT_CHECKED: &str = "Collisions with the bar, the chuck and the tools are not checked. \
-                               IntuiCAM checks them for the programs it makes.";
+#[must_use]
+pub fn not_checked() -> &'static str {
+    tr!(
+        "Collisions with the bar, the chuck and the tools are not checked. \
+                               IntuiCAM checks them for the programs it makes."
+    )
+}
 
 /// The machine as it is set up now, as far as a program depends on it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -304,7 +310,7 @@ impl Plain {
         Plain {
             program: intuicam_nc::read(&text, Dialect::LinuxCnc).map_err(|e| {
                 let what = e.message.trim_end_matches('.');
-                format!("Line {}: {what}.", e.line)
+                tr!("Line {}: {what}.", e.line)
             }),
             words: text.lines().map(Words::of).collect(),
         }
@@ -322,7 +328,7 @@ impl Plain {
             }
             Err(e) => Some(e.clone()),
         };
-        found.say("collisions", Severity::Info, NOT_CHECKED.into());
+        found.say("collisions", Severity::Info, not_checked().into());
         Checked {
             unread,
             findings: found.worst_first(),
@@ -331,8 +337,10 @@ impl Plain {
 
     fn motions(&self, p: &NcProgram, setup: &Setup, found: &mut Found) {
         if setup.limits.is_empty() {
-            let text = "The machine does not say how far its axes may go, so the program was \
-                        not checked for that.";
+            let text = tr!(
+                "The machine does not say how far its axes may go, so the program was \
+                        not checked for that."
+            );
             found.say("no limits", Severity::Info, text.into());
         }
         // what is in force at the motion's line; `None`: not known
@@ -357,7 +365,7 @@ impl Plain {
                     zero = (setup.work_offset == Some(n)).then_some(setup.zero);
                     if zero.is_none() && !setup.limits.is_empty() {
                         let name = WORK_OFFSETS[usize::from(n) - 1];
-                        let text = format!(
+                        let text = tr!(
                             "Line {} changes to {name}, which is not in use now. The moves \
                              after it were not checked against the machine's limits.",
                             i + 1
@@ -389,8 +397,10 @@ fn missing_tools(p: &NcProgram, setup: &Setup, found: &mut Found) {
         return;
     }
     let Some(tools) = &setup.tools else {
-        let text = "The machine's tool table was not read, so the program's tools were not \
-                    checked.";
+        let text = tr!(
+            "The machine's tool table was not read, so the program's tools were not \
+                    checked."
+        );
         found.say("no table", Severity::Info, text.into());
         return;
     };
@@ -399,7 +409,7 @@ fn missing_tools(p: &NcProgram, setup: &Setup, found: &mut Found) {
             found.say(
                 format!("T{t}"),
                 Severity::Critical,
-                format!("Line {line} calls T{t}, which is not in the machine's tool table."),
+                tr!("Line {line} calls T{t}, which is not in the machine's tool table."),
             );
         }
     }
@@ -423,13 +433,16 @@ fn limits(
             (Axis::Z, Some(s)) => (lo.z + s.z, hi.z + s.z),
             _ => continue,
         };
-        for (side, past) in [("lower", l.min - span.0), ("upper", span.1 - l.max)] {
+        for (side, past) in [
+            (tr!("lower"), l.min - span.0),
+            (tr!("upper"), span.1 - l.max),
+        ] {
             if past > LIMIT_TOLERANCE_MM {
                 let axis = l.axis.letter();
                 found.say(
                     format!("{axis} {side}"),
                     Severity::Critical,
-                    format!(
+                    tr!(
                         "Line {} goes {} mm past the {side} {axis} limit. That is with the zero \
                          point and tool offsets as they are now.",
                         m.line,
@@ -446,7 +459,7 @@ fn spindle(m: &Motion, turns: bool, top: Option<TopSpeed>, found: &mut Found) {
     let line = m.line;
     if !m.spindle.running {
         if !matches!(m.kind, MotionKind::Rapid) && m.from != m.to && !turns {
-            let text = format!("Line {line} moves at a feed while the spindle stands still.");
+            let text = tr!("Line {line} moves at a feed while the spindle stands still.");
             found.say("still", Severity::Quality, text);
         }
         return;
@@ -457,7 +470,7 @@ fn spindle(m: &Motion, turns: bool, top: Option<TopSpeed>, found: &mut Found) {
             max_rpm: Some(d), ..
         }) => d,
         Some(SpindleSpeed::Css { max_rpm: None, .. }) => {
-            let text = format!(
+            let text = tr!(
                 "Line {line} runs at constant surface speed (G96) without a highest speed (D): \
                  near the centre the spindle goes as fast as it can."
             );
@@ -474,7 +487,7 @@ fn spindle(m: &Motion, turns: bool, top: Option<TopSpeed>, found: &mut Found) {
         }
     });
     if let Some(most) = most.filter(|most| speed > *most) {
-        let text = format!(
+        let text = tr!(
             "Line {line} asks for {speed:.0} rpm. This spindle turns at {most:.0} rpm at most."
         );
         found.say("too fast", Severity::Quality, text);

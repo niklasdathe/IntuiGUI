@@ -32,6 +32,7 @@ use intuicam_view::lathe::{MaterialCache, Scene, View2};
 use intuigui_protocol::{
     Axis, Command, MachineState, MachineStatus, ProgramState, ToolEntry, WORK_OFFSETS,
 };
+use intuigui_words::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::design::{self, Role, space, text};
@@ -97,12 +98,12 @@ impl Saved {
     /// Reads the choices, if they were made for the part with this content.
     fn read(text: &str, sha256: &str) -> Result<Saved, String> {
         let s: Saved = serde_json::from_str(text)
-            .map_err(|_| "The saved set-up cannot be read and is not used.")?;
+            .map_err(|_| tr!("The saved set-up cannot be read and is not used."))?;
         if s.format != SAVED_FORMAT || s.version != SAVED_VERSION {
-            return Err("A set-up saved by another version of IntuiGUI is not used.".into());
+            return Err(tr!("A set-up saved by another version of IntuiGUI is not used.").into());
         }
         if s.part_sha256 != sha256 {
-            return Err("The part's file has changed. Its earlier set-up is not used.".into());
+            return Err(tr!("The part's file has changed. Its earlier set-up is not used.").into());
         }
         Ok(s)
     }
@@ -206,7 +207,7 @@ fn read(stem: &str, file: &str, bytes: &[u8], saved: Option<Saved>) -> Result<Bo
     notes.extend(
         left_out
             .iter()
-            .map(|w| format!("Tolerance in the file not used: {w}")),
+            .map(|w| tr!("Tolerance in the file not used: {w}")),
     );
     notes.extend(hints);
     Ok(Box::new(Read {
@@ -218,7 +219,7 @@ fn read(stem: &str, file: &str, bytes: &[u8], saved: Option<Saved>) -> Result<Bo
 
 #[cfg(target_arch = "wasm32")]
 fn read(_: &str, _: &str, _: &[u8], _: Option<Saved>) -> Result<Box<Read>, String> {
-    Err("parts are not read in the browser".into())
+    Err(tr!("parts are not read in the browser").into())
 }
 
 /// The threads of ISO 261 for which the part has a cylinder, as IntuiCAM finds it: a file
@@ -277,15 +278,15 @@ fn plan(mut job: Job, stem: &str) -> Result<Box<Planned>, String> {
     let sides = if job.has_second_setup() {
         let m = job.setups().map_err(|e| e.to_string())?;
         let grip = m.datum_transfer.as_ref().map_or_else(
-            || "Turn the part round.".to_string(),
+            || tr!("Turn the part round.").to_string(),
             |d| {
-                format!(
+                tr!(
                     "Turn the part round and grip Ø{} over {} mm{}.",
                     mm(d.radial_datum_diameter_mm),
                     mm(d.op2_grip_length_mm),
                     match d.jaw_type {
-                        JawType::SoftBored { .. } => " in soft jaws bored to that size",
-                        JawType::Collet => " in a collet",
+                        JawType::SoftBored { .. } => tr!(" in soft jaws bored to that size"),
+                        JawType::Collet => tr!(" in a collet"),
                         _ => "",
                     }
                 )
@@ -308,7 +309,7 @@ fn plan(mut job: Job, stem: &str) -> Result<Box<Planned>, String> {
 fn bar(p: &Plan) -> String {
     let w = &p.workpiece;
     let out = w.stock_front - w.chuck_face;
-    format!(
+    tr!(
         "Bar Ø{} × {} mm: let it stand out {} mm from the jaws.",
         mm(2.0 * w.stock_radius),
         mm(out + w.grip_length),
@@ -322,26 +323,28 @@ fn tailstock(p: &Plan, s: &Settings) -> Option<String> {
     let known = s.machine.tailstock.as_ref();
     match p.tailstock {
         // the stops themselves say in full what to do, with these numbers
-        Some(at) if at.supports => Some(format!(
+        Some(at) if at.supports => Some(tr!(
             "Tailstock: park it at {} on its scale. After a stop, it holds the part at {}, \
              quill {} mm out.",
             tenth(known.map_or(at.reading, |t| t.parked)),
             tenth(at.reading),
             tenth(at.quill_out)
         )),
-        Some(at) if known.is_some_and(|t| (t.parked - at.reading).abs() < 0.05) => Some(format!(
+        Some(at) if known.is_some_and(|t| (t.parked - at.reading).abs() < 0.05) => Some(tr!(
             "Tailstock: leave it parked at {}, quill back.",
             tenth(at.reading)
         )),
-        Some(at) => Some(format!(
+        Some(at) => Some(tr!(
             "Tailstock: put it at {} on its scale, quill back.",
             tenth(at.reading)
         )),
         // where it stands is not known on this lathe, only that it holds the part
         None => p.workpiece.centre_hole.is_some().then(|| {
-            "Tailstock: keep it clear. The program stops when its centre has to hold the part, \
+            tr!(
+                "Tailstock: keep it clear. The program stops when its centre has to hold the part, \
              and when it has to go back."
-                .to_string()
+            )
+            .to_string()
         }),
     }
 }
@@ -356,9 +359,11 @@ fn slender(p: &Plan) -> Option<String> {
     let mut all = p.warnings.iter();
     all.any(|f| f.message.starts_with("slender part: "))
         .then(|| {
-            "The part is long and thin, so it may bend away from the tool. The tailstock can \
+            tr!(
+                "The part is long and thin, so it may bend away from the tool. The tailstock can \
              hold it: change the set-up."
-                .to_string()
+            )
+            .to_string()
         })
 }
 
@@ -366,7 +371,7 @@ fn slender(p: &Plan) -> Option<String> {
 fn chuck_only(p: &Plan) -> Option<String> {
     let mut all = p.warnings.iter().map(|f| f.message.as_str());
     let why = all.find_map(|m| m.strip_prefix("tailstock centre: "))?;
-    Some(format!("The tailstock does not hold the part: {why}."))
+    Some(tr!("The tailstock does not hold the part: {why}."))
 }
 
 /// What the page shows of a planned part.
@@ -386,7 +391,7 @@ struct Cylinder {
 
 impl Cylinder {
     fn name(self) -> String {
-        let what = if self.hole { " hole" } else { "" };
+        let what = if self.hole { tr!(" hole") } else { "" };
         format!("Ø{}{what}", mm(self.diameter))
     }
 
@@ -479,7 +484,7 @@ impl OpenPart {
         let stem = Path::new(file)
             .file_stem()
             .and_then(|s| s.to_str())
-            .unwrap_or("part")
+            .unwrap_or(tr!("part"))
             .to_string();
         let machines: Vec<MachineProfile> = MachineProfile::builtin()
             .into_iter()
@@ -489,7 +494,7 @@ impl OpenPart {
         let here = machines.iter().position(|m| Some(m.name.as_str()) == lathe);
         let sha256 = intuicam_job::sha256_hex(&bytes);
         let (saved, note) = match saved.map(|t| Saved::read(t, &sha256)) {
-            Some(Ok(s)) => (Some(s), "Set up as the last time.".to_string()),
+            Some(Ok(s)) => (Some(s), tr!("Set up as the last time.").to_string()),
             Some(Err(why)) => (None, why),
             None => (None, String::new()),
         };
@@ -566,7 +571,7 @@ impl OpenPart {
             // it ended without an answer
             Err(TryRecvError::Disconnected) => {
                 self.working = None;
-                self.error = Some("IntuiCAM stopped while it worked on this part.".into());
+                self.error = Some(tr!("IntuiCAM stopped while it worked on this part.").into());
                 return;
             }
         };
@@ -622,21 +627,21 @@ impl OpenPart {
     /// What has to be done next before the program can run.
     pub fn next_step(&self) -> &'static str {
         if self.working.is_some() {
-            "Wait for IntuiCAM."
+            tr!("Wait for IntuiCAM.")
         } else if self.read.is_none() {
-            "Pick another part."
+            tr!("Pick another part.")
         } else if self.planned.is_none() {
             if self.material.is_none() {
-                "Choose the material."
+                tr!("Choose the material.")
             } else {
-                "Plan the part."
+                tr!("Plan the part.")
             }
         } else if self.files().is_none() {
-            "Change the plan."
+            tr!("Change the plan.")
         } else if self.side == 0 {
-            "Put the bar in the chuck."
+            tr!("Put the bar in the chuck.")
         } else {
-            "Turn the part round."
+            tr!("Turn the part round.")
         }
     }
 
@@ -647,9 +652,12 @@ impl OpenPart {
     /// Why it cannot be scanned there.
     pub fn as_made(&self) -> Result<crate::scan_cycle::Made, &'static str> {
         let (Some(r), Some(p)) = (&self.read, &self.planned) else {
-            return Err("The part is not planned.");
+            return Err(tr!("The part is not planned."));
         };
-        let side = p.sides.get(self.side).ok_or("The part is not planned.")?;
+        let side = p
+            .sides
+            .get(self.side)
+            .ok_or(tr!("The part is not planned."))?;
         crate::scan_cycle::Made::of(&r.job, &side.plan, self.side > 0)
     }
 
@@ -698,7 +706,7 @@ impl OpenPart {
 
     /// Says that the choices could not be saved.
     pub fn not_saved(&mut self, why: &str) {
-        self.note = format!("The set-up is not saved: {why}.");
+        self.note = tr!("The set-up is not saved: {why}.");
     }
 
     /// Takes what IntuiCAM's check finds wrong with the program's tools in the machine's tool
@@ -706,7 +714,7 @@ impl OpenPart {
     pub fn sees_problems(&mut self, problems: Vec<String>, table: &[ToolEntry]) {
         let mut say = problems;
         if !say.is_empty() {
-            say.push("Set them right on the Tools page.".into());
+            say.push(tr!("Set them right on the Tools page.").into());
         }
         say.extend(self.other_names(table));
         self.of_tools = (!say.is_empty()).then(|| say.join(" "));
@@ -729,10 +737,11 @@ impl OpenPart {
                 let there = table.iter().find(|e| e.number == t.number)?;
                 let name = there.comment.trim();
                 (!name.is_empty() && !same_name(name, &t.name)).then(|| {
-                    format!(
+                    tr!(
                         "T{} is \"{name}\" in the machine's tool table, IntuiCAM planned with \
                          {}.",
-                        t.number, t.name
+                        t.number,
+                        t.name
                     )
                 })
             })
@@ -870,9 +879,9 @@ impl OpenPart {
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label(if self.read.is_some() {
-                    "IntuiCAM plans the part and checks its program."
+                    tr!("IntuiCAM plans the part and checks its program.")
                 } else {
-                    "IntuiCAM reads the part."
+                    tr!("IntuiCAM reads the part.")
                 });
             });
             return false;
@@ -887,11 +896,11 @@ impl OpenPart {
         let main = if self.read.is_none() || !idle {
             None
         } else if self.detail.is_some() {
-            Some("Back to the set-up")
+            Some(tr!("Back to the set-up"))
         } else if self.planned.is_none() {
-            Some("Plan the part")
+            Some(tr!("Plan the part"))
         } else if self.show == Show::Part && !self.held[self.side] {
-            Some("It is held like this and the zero is set")
+            Some(tr!("It is held like this and the zero is set"))
         } else {
             None
         };
@@ -919,7 +928,9 @@ impl OpenPart {
                 if self.read.is_none() {
                     error_note(ui, self.error.as_deref(), "");
                 } else if !idle {
-                    ui.label("The plan can be changed again when the program has ended.");
+                    ui.label(tr!(
+                        "The plan can be changed again when the program has ended."
+                    ));
                 } else if let Some(detail) = self.detail {
                     ready = match detail {
                         Detail::Fits(at) => {
@@ -942,7 +953,8 @@ impl OpenPart {
             (false, false)
         } else {
             ui.horizontal(|ui| {
-                let change = change && button(ui, "Change the set-up", Role::Neutral, CHANGE, true);
+                let change =
+                    change && button(ui, tr!("Change the set-up"), Role::Neutral, CHANGE, true);
                 (main.is_some_and(|l| action(ui, l, shown.inner)), change)
             })
             .inner
@@ -970,9 +982,9 @@ impl OpenPart {
         let sides = self.planned.as_ref().map_or(1, |p| p.sides.len());
         ui.horizontal(|ui| {
             for (show, label) in [
-                (Show::Part, "Set-up"),
-                (Show::Operations, "Operations"),
-                (Show::Toolpath, "Toolpath"),
+                (Show::Part, tr!("Set-up")),
+                (Show::Operations, tr!("Operations")),
+                (Show::Toolpath, tr!("Toolpath")),
             ] {
                 if show == Show::Toolpath && self.files().is_none() {
                     continue;
@@ -986,7 +998,7 @@ impl OpenPart {
             if sides > 1 {
                 ui.add_space(space::M);
                 ui.add_enabled_ui(idle, |ui| {
-                    for (i, label) in ["Side 1", "Side 2"].into_iter().enumerate() {
+                    for (i, label) in [tr!("Side 1"), tr!("Side 2")].into_iter().enumerate() {
                         if choice_of(ui, label, self.side == i, SHORT) && self.side != i {
                             self.look_at(i);
                             self.changed = true;
@@ -1037,19 +1049,19 @@ impl OpenPart {
 
         let materials = builtin_materials();
         let chosen = self.material.and_then(|i| materials.get(i));
-        let chosen = chosen.map_or("Choose it", |m| m.name.as_str());
+        let chosen = chosen.map_or(tr!("Choose it"), |m| m.name.as_str());
         let names = materials.iter().map(|m| m.name.as_str());
         let centre = match self.tailstock_use() {
-            Some(TailstockUse::Off) => "Not used".to_string(),
-            Some(TailstockUse::Auto) => "Where it fits".to_string(),
-            Some(TailstockUse::At(at)) => format!("At {}", tenth(at)),
-            None => "Say where".to_string(),
+            Some(TailstockUse::Off) => tr!("Not used").to_string(),
+            Some(TailstockUse::Auto) => tr!("Where it fits").to_string(),
+            Some(TailstockUse::At(at)) => tr!("At {}", tenth(at)),
+            None => tr!("Say where").to_string(),
         };
         let material = ui.columns(2, |two| {
-            if labelled(&mut two[1], "Tailstock", &centre) {
+            if labelled(&mut two[1], tr!("Tailstock"), &centre) {
                 self.detail = Some(Detail::Tailstock);
             }
-            menu(&mut two[0], "Material", chosen, self.material, names)
+            menu(&mut two[0], tr!("Material"), chosen, self.material, names)
         });
         if let Some(i) = material {
             self.material = Some(i);
@@ -1058,10 +1070,13 @@ impl OpenPart {
         let (machine, tools) = ui.columns(2, |two| {
             let names = self.machines.iter().map(|m| m.name.as_str());
             let now = self.machines[self.machine].name.as_str();
-            let machine = menu(&mut two[0], "Lathe", now, Some(self.machine), names);
+            let machine = menu(&mut two[0], tr!("Lathe"), now, Some(self.machine), names);
             let names = self.libraries.iter().map(|l| l.name.as_str());
             let now = self.libraries[on].name.as_str();
-            (machine, menu(&mut two[1], "Tool set", now, Some(on), names))
+            (
+                machine,
+                menu(&mut two[1], tr!("Tool set"), now, Some(on), names),
+            )
         });
         if let Some(i) = machine {
             self.machine = i;
@@ -1073,17 +1088,17 @@ impl OpenPart {
         }
         ui.columns(2, |two| {
             self.thread_menu(&mut two[0]);
-            let now = if fits.is_empty() { "None" } else { &fits };
-            if labelled(&mut two[1], "Fits", now) {
+            let now = if fits.is_empty() { tr!("None") } else { &fits };
+            if labelled(&mut two[1], tr!("Fits"), now) {
                 self.detail = Some(Detail::Fits(None));
             }
         });
         ui.horizontal(|ui| {
-            field(ui, "Bar Ø", &mut self.bar, "mm", Keys::Number);
+            field(ui, tr!("Bar Ø"), &mut self.bar, "mm", Keys::Number);
             ui.add_space(space::S);
-            field(ui, "Finish Ra", &mut self.finish, "µm", Keys::Number);
+            field(ui, tr!("Finish Ra"), &mut self.finish, "µm", Keys::Number);
             ui.add_space(space::S);
-            if choice(ui, "Turn round", flip) {
+            if choice(ui, tr!("Turn round"), flip) {
                 self.turn_round();
             }
         });
@@ -1093,9 +1108,9 @@ impl OpenPart {
         muted(
             ui,
             &if thin {
-                format!("The part is Ø{}, so the bar has to be thicker.", mm(size.0))
+                tr!("The part is Ø{}, so the bar has to be thicker.", mm(size.0))
             } else {
-                "Without a bar size, IntuiCAM takes the next one of EN 10060.".into()
+                tr!("Without a bar size, IntuiCAM takes the next one of EN 10060.").into()
             },
         );
         let finish = number(&self.finish).is_some_and(|v| v > 0.0);
@@ -1107,20 +1122,20 @@ impl OpenPart {
     fn tailstock_choice(&mut self, ui: &mut Ui) -> bool {
         let known = self.machines[self.machine].tailstock.as_ref();
         let known = known.map(|t| (t.travel, t.parked));
-        ui.label(RichText::new("Tailstock").strong());
+        ui.label(RichText::new(tr!("Tailstock")).strong());
         let on = self.tailstock;
         let at = matches!(on, TailstockUse::At(_));
         ui.horizontal(|ui| {
-            if choice(ui, "Not used", on == TailstockUse::Off) {
+            if choice(ui, tr!("Not used"), on == TailstockUse::Off) {
                 self.tailstock = TailstockUse::Off;
             }
             // a place chosen for another lathe does not count on one without a scale
             let fits = on == TailstockUse::Auto || (at && known.is_none());
-            if choice(ui, "Where it fits", fits) {
+            if choice(ui, tr!("Where it fits"), fits) {
                 self.tailstock = TailstockUse::Auto;
             }
             if let Some((_, parked)) = known
-                && choice(ui, "It stands at", at)
+                && choice(ui, tr!("It stands at"), at)
                 && !at
             {
                 self.tailstock = TailstockUse::At(parked);
@@ -1129,15 +1144,21 @@ impl OpenPart {
         });
         match (self.tailstock, known) {
             (TailstockUse::Off, _) => {
-                muted(ui, "It stands parked. The chuck alone holds the part.");
+                muted(ui, tr!("It stands parked. The chuck alone holds the part."));
             }
             (TailstockUse::At(_), Some(([near, far], _))) => {
                 ui.horizontal(|ui| {
-                    field(ui, "On its scale", &mut self.reading, "mm", Keys::Number);
+                    field(
+                        ui,
+                        tr!("On its scale"),
+                        &mut self.reading,
+                        "mm",
+                        Keys::Number,
+                    );
                 });
                 muted(
                     ui,
-                    &format!(
+                    &tr!(
                         "Its scale goes from {} to {}. A long, thin part is held there. For any \
                          other part, the tools keep clear of it.",
                         mm(near),
@@ -1148,9 +1169,11 @@ impl OpenPart {
             _ => {
                 muted(
                     ui,
-                    "Holds a long, thin part at its front end. IntuiCAM drills a centre hole \
+                    tr!(
+                        "Holds a long, thin part at its front end. IntuiCAM drills a centre hole \
                      there, which stays in the part, and the program stops for you to move the \
-                     tailstock.",
+                     tailstock."
+                    ),
                 );
             }
         }
@@ -1164,7 +1187,7 @@ impl OpenPart {
         });
         let now: Vec<String> = self.threads.iter().map(MetricThread::designation).collect();
         let now = if now.is_empty() {
-            "None".to_string()
+            tr!("None").to_string()
         } else {
             now.join(", ")
         };
@@ -1173,7 +1196,7 @@ impl OpenPart {
         // a part without a cylinder for one has no thread to choose
         let taken = ui
             .add_enabled_ui(!offered.is_empty(), |ui| {
-                menu(ui, "Threads", &now, None, names)
+                menu(ui, tr!("Threads"), &now, None, names)
             })
             .inner;
         if let Some(t) = taken.map(|i| offered[i]) {
@@ -1207,18 +1230,18 @@ impl OpenPart {
                     }
                 }
             }
-            muted(ui, "Tap a diameter to give it a fit (ISO 286).");
+            muted(ui, tr!("Tap a diameter to give it a fit (ISO 286)."));
             for c in all {
                 let fit = r.job.settings.fits.iter().find(|f| c.has(f));
                 let data = fit.map_or_else(
-                    || "none".to_string(),
+                    || tr!("none").to_string(),
                     |f| {
                         let zone = f.to_string();
                         let zone = zone.split_once(' ').map_or("", |(_, z)| z);
                         let from = if f.faces.is_empty() {
                             ""
                         } else {
-                            "  ·  from the file"
+                            tr!("  ·  from the file")
                         };
                         format!("{zone}{from}")
                     },
@@ -1242,10 +1265,13 @@ impl OpenPart {
         ui.label(RichText::new(c.name()).strong());
         let mut taken: Option<Option<FitRequest>> = None;
         let rest: Vec<&str> = all.iter().copied().filter(|n| !first.contains(n)).collect();
-        for (title, names) in [("First choice of ISO 286-1", first), ("Others", &rest)] {
+        for (first_choice, title, names) in [
+            (true, tr!("First choice of ISO 286-1"), first),
+            (false, tr!("Others"), &rest),
+        ] {
             muted(ui, title);
             ui.horizontal_wrapped(|ui| {
-                if title != "Others" && choice_of(ui, "None", now.is_none(), SHORT) {
+                if first_choice && choice_of(ui, tr!("None"), now.is_none(), SHORT) {
                     taken = Some(None);
                 }
                 for n in names {
@@ -1289,16 +1315,16 @@ impl OpenPart {
         let word = WORK_OFFSETS
             .get(usize::from(offset) - 1)
             .copied()
-            .unwrap_or("The zero");
+            .unwrap_or(tr!("The zero"));
         let front = side.plan.workpiece.stock_front;
         let place = if front.abs() < 5e-4 {
-            format!("{word} is zero on the front end")
+            tr!("{word} is zero on the front end")
         } else {
-            format!("{word} is zero {} mm behind the front end", mm(front))
+            tr!("{word} is zero {} mm behind the front end", mm(front))
         };
         let now = (status.work_offset_number() == Some(offset)).then(|| {
             let z = tools::value(&status.work_offset, Axis::Z);
-            format!(", now at machine Z {}", tools::show(z))
+            tr!(", now at machine Z {}", tools::show(z))
         });
         ui.label(place + now.as_deref().unwrap_or("") + ".");
         let homed = !status.homed.is_empty() && status.homed.iter().all(|(_, h)| *h);
@@ -1306,14 +1332,20 @@ impl OpenPart {
         muted(
             ui,
             if can {
-                "To set it, touch the front end with the tool in place, then press."
+                tr!("To set it, touch the front end with the tool in place, then press.")
             } else {
-                "To set it, the machine has to be on and homed with a tool in place."
+                tr!("To set it, the machine has to be on and homed with a tool in place.")
             },
         );
         let held = self.held[self.side];
         let w = ui.available_width() - space::S;
-        if button(ui, "The tool touches it: set zero", Role::Neutral, w, can) {
+        if button(
+            ui,
+            tr!("The tool touches it: set zero"),
+            Role::Neutral,
+            w,
+            can,
+        ) {
             let mut commands = Vec::new();
             if status.work_offset_number() != Some(offset) {
                 commands.push(Command::SelectWorkOffset(offset));
@@ -1325,7 +1357,7 @@ impl OpenPart {
             out.push(commands);
         }
         if held {
-            muted(ui, "Held and zero set. The program can run.");
+            muted(ui, tr!("Held and zero set. The program can run."));
         }
         self.files().is_some()
     }
@@ -1352,7 +1384,7 @@ impl OpenPart {
         };
         muted(
             ui,
-            &format!(
+            &tr!(
                 "{} operations, about {}. Tap one to change it.",
                 side.plan.operations.len(),
                 minutes(side.plan.cycle_time_s)
@@ -1361,14 +1393,18 @@ impl OpenPart {
         let mut taken = None;
         for (i, o) in side.plan.operations.iter().enumerate() {
             let c = &o.cutting;
-            let data = format!(
+            let data = tr!(
                 "T{}  ·  {:.0} m/min  ·  {} mm/rev{}",
                 o.tool_number,
                 c.cutting_speed,
                 mm(c.feed_per_rev),
-                if o.edited { "  ·  changed" } else { "" }
+                if o.edited { tr!("  ·  changed") } else { "" }
             );
-            if row(ui, &format!("{}  {}", i + 1, o.kind.label()), &data) {
+            if row(
+                ui,
+                &format!("{}  {}", i + 1, crate::words::operation(o.kind)),
+                &data,
+            ) {
                 taken = Some((
                     Some(i),
                     edits.for_kind(o.kind).cloned().unwrap_or(blank(o.kind)),
@@ -1376,7 +1412,7 @@ impl OpenPart {
             }
         }
         for e in edits.operations.iter().filter(|e| !e.enabled) {
-            if row(ui, e.kind.label(), "left out") {
+            if row(ui, crate::words::operation(e.kind), tr!("left out")) {
                 taken = Some((None, e.clone()));
             }
         }
@@ -1399,18 +1435,18 @@ impl OpenPart {
             let o = &p.sides.get(self.side)?.plan.operations;
             Some(o.get(self.picked_op?)?.cutting)
         });
-        ui.label(RichText::new(form.edit.kind.label()).strong());
+        ui.label(RichText::new(crate::words::operation(form.edit.kind)).strong());
         muted(
             ui,
             &planned.map_or_else(
-                || "This operation is left out.".to_string(),
+                || tr!("This operation is left out.").to_string(),
                 |c| {
-                    format!(
+                    tr!(
                         "Now {:.0} m/min, {} mm/rev{}. An empty field is IntuiCAM's choice.",
                         c.cutting_speed,
                         mm(c.feed_per_rev),
                         if c.depth_of_cut > 0.0 {
-                            format!(", {} mm deep", mm(c.depth_of_cut))
+                            tr!(", {} mm deep", mm(c.depth_of_cut))
                         } else {
                             String::new()
                         }
@@ -1426,11 +1462,11 @@ impl OpenPart {
                 muted(ui, unit);
             };
             ui.horizontal(|ui| {
-                field(ui, "Speed", &mut form.speed, "m/min");
-                field(ui, "Feed", &mut form.feed, "mm/rev");
+                field(ui, tr!("Speed"), &mut form.speed, "m/min");
+                field(ui, tr!("Feed"), &mut form.feed, tr!("mm/rev"));
                 // a drill has no depth of cut to choose
                 if c.depth_of_cut > 0.0 {
-                    field(ui, "Depth", &mut form.depth, "mm");
+                    field(ui, tr!("Depth"), &mut form.depth, "mm");
                 }
             });
         }
@@ -1463,20 +1499,20 @@ impl OpenPart {
                     && e.ap().is_some() == e.depth_of_cut.is_some()
             });
             let label = if planned.is_some() {
-                "Plan it like this"
+                tr!("Plan it like this")
             } else {
-                "Put it back"
+                tr!("Put it back")
             };
             if button(ui, label, Role::Mandatory, w, fits) {
                 new = edit;
             }
-            if planned.is_some() && button(ui, "Leave it out", Role::Neutral, w, true) {
+            if planned.is_some() && button(ui, tr!("Leave it out"), Role::Neutral, w, true) {
                 new = Some(OperationOverride {
                     enabled: false,
                     ..form.edit.clone()
                 });
             }
-            back = button(ui, "Back", Role::Neutral, w, true);
+            back = button(ui, tr!("Back"), Role::Neutral, w, true);
         });
         if let Some(e) = new {
             if let Some(edits) = self.edits() {
@@ -1559,7 +1595,7 @@ fn menu<'a>(
         let room = Vec2::new(ui.available_width() - space::S, design::TOUCH_MIN);
         let row = egui::Layout::left_to_right(egui::Align::Center);
         ui.allocate_ui_with_layout(room, row, |ui| {
-            egui::ComboBox::from_id_salt(("part", label))
+            egui::ComboBox::from_id_salt((tr!("part"), label))
                 .selected_text(chosen)
                 .width(room.x)
                 .height(MENU)
@@ -1650,7 +1686,7 @@ fn section(ui: &mut Ui, outer: &[Zr], bores: &[&[Zr]]) {
     p.text(
         Pos2::new(right, axis + 3.0),
         Align2::RIGHT_TOP,
-        "front",
+        tr!("front end"),
         text::small(),
         th.caption.c(),
     );

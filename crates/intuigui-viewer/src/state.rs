@@ -3,6 +3,7 @@
 
 use egui::{RichText, Ui};
 use intuigui_protocol::{Lid, MachineState, MachineStatus, OperatingMode, ProgramState};
+use intuigui_words::tr;
 
 use crate::design::{self, Role, space, text};
 
@@ -35,28 +36,30 @@ fn lid_headline(s: &MachineStatus) -> Option<Headline> {
     match s.lid? {
         Lid::Fault => h(
             Role::Emergency,
-            "Check the lid",
-            "A sensor says shut although it is open. Look for a magnet there, then unlock again.",
+            tr!("Check the lid"),
+            tr!(
+                "A sensor says shut although it is open. Look for a magnet there, then unlock again."
+            ),
         ),
         Lid::CameOpen => h(
             Role::Emergency,
-            "Lid came open",
-            "The lathe switched itself off. Shut the lid, then reset.",
+            tr!("Lid came open"),
+            tr!("The lathe switched itself off. Shut the lid, then reset."),
         ),
         Lid::TestNeeded => h(
             Role::Abnormal,
-            "Try the lid",
-            "Unlock it once and shut it again. This checks its sensors.",
+            tr!("Try the lid"),
+            tr!("Unlock it once and shut it again. This checks its sensors."),
         ),
         Lid::Open if on => h(
             Role::Abnormal,
-            "Lid open",
-            "Nothing turns or moves. Shut the lid to go on.",
+            tr!("Lid open"),
+            tr!("Nothing turns or moves. Shut the lid to go on."),
         ),
         Lid::Unlocked if on => h(
             Role::Abnormal,
-            "Lid not shut",
-            "Its latch is open. Press the lid shut to go on.",
+            tr!("Lid not shut"),
+            tr!("Its latch is open. Press the lid shut to go on."),
         ),
         Lid::Open | Lid::Unlocked => h(
             if s.state == MachineState::EmergencyStop {
@@ -65,11 +68,11 @@ fn lid_headline(s: &MachineStatus) -> Option<Headline> {
                 Role::Abnormal
             },
             if s.state == MachineState::EmergencyStop {
-                "Emergency stop"
+                tr!("Emergency stop")
             } else {
-                "Switched off"
+                tr!("Switched off")
             },
-            "Shut the lid first, then switch on again.",
+            tr!("Shut the lid first, then switch on again."),
         ),
         Lid::Locked | Lid::WaitsForStandstill => None,
     }
@@ -83,43 +86,43 @@ pub fn headline(s: &MachineStatus) -> Headline {
     match (s.state, s.program_state) {
         (MachineState::EmergencyStop, _) => Headline {
             role: Role::Emergency,
-            title: "Emergency stop",
-            detail: "Release the emergency stop button, then reset.",
+            title: tr!("Emergency stop"),
+            detail: tr!("Release the emergency stop button, then reset."),
         },
         (MachineState::Off, _) => Headline {
             role: Role::Neutral,
-            title: "Switched off",
-            detail: "The drives are off. Switch on to move the machine.",
+            title: tr!("Switched off"),
+            detail: tr!("The drives are off. Switch on to move the machine."),
         },
         (MachineState::On, ProgramState::Running) => Headline {
             role: Role::Normal,
             title: if s.mode == OperatingMode::Automatic {
-                "Running program"
+                tr!("Running program")
             } else {
-                "Moving"
+                tr!("Moving")
             },
-            detail: "The machine is working.",
+            detail: tr!("The machine is working."),
         },
         // Single block: held, but running the one line it was given (issue #39).
         (MachineState::On, ProgramState::Paused) if s.velocity.unwrap_or(0.0) > 0.0 => Headline {
             role: Role::Normal,
-            title: "Running one line",
-            detail: "Holds again at the end of the line.",
+            title: tr!("Running one line"),
+            detail: tr!("Holds again at the end of the line."),
         },
         (MachineState::On, ProgramState::Paused) => Headline {
             role: Role::Abnormal,
-            title: "Paused",
-            detail: "Motion is held. Continue, or stop the program.",
+            title: tr!("Paused"),
+            detail: tr!("Motion is held. Continue, or stop the program."),
         },
         (MachineState::On, ProgramState::Idle) if !all_homed(s) => Headline {
             role: Role::Abnormal,
-            title: "Not homed",
-            detail: "The machine does not know where it is yet. Home all axes.",
+            title: tr!("Not homed"),
+            detail: tr!("The machine does not know where it is yet. Home all axes."),
         },
         (MachineState::On, ProgramState::Idle) => Headline {
             role: Role::Normal,
-            title: "Ready",
-            detail: "Switched on and homed.",
+            title: tr!("Ready"),
+            detail: tr!("Switched on and homed."),
         },
     }
 }
@@ -131,9 +134,9 @@ pub fn spindle_load(ui: &mut Ui, percent: f64) {
     let over = percent > 100.0;
     let p = design::palette(ui.ctx());
     let words = if over {
-        format!("Spindle load {percent:.0} %: too much for long")
+        tr!("Spindle load {percent:.0} %: too much for long")
     } else {
-        format!("Spindle load {percent:.0} %")
+        tr!("Spindle load {percent:.0} %")
     };
     let text = RichText::new(words.as_str()).font(text::small());
     ui.label(if over { text } else { text.color(p.ink_muted) });

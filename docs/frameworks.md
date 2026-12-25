@@ -135,7 +135,7 @@ is not reached, that triggers phase 1b.
 | --- | --- | --- |
 | Camera | `nokhwa` (Apache-2.0, 0.10.11) or `v4l` (MIT, 0.14, 2023) | USB UVC cameras over V4L2. Pi CSI cameras need libcamera (C++): prefer a USB camera. |
 | 3D mouse | `solidcraft-space-mouse` (pure Rust, no I/O) + our own hidraw reader | HID Multi-axis Controller per the USB HID Usage Tables; IntuiCAM issue #5 shares it. |
-| Translations | `fluent` (Apache-2.0 OR MIT) | English and German. |
+| Translations | our own `tr!` on a gettext PO file (`intuigui-words`) instead of `fluent` | English and German; checked while compiling, nothing to load. |
 | UI tests | `egui_kittest` 0.38 | Headless, AccessKit queries, wgpu snapshots; drives the sim CI job (phase 3.5). |
 | Tool table, ini | IntuiCAM `intuicam-tooling::linuxcnc` | Already checked against LinuxCNC's `inivar`. |
 

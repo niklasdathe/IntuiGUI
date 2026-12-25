@@ -23,6 +23,7 @@ use intuicam_project::scan_part::{ScannedFeature, ScannedPart};
 use intuicam_project::{FitRequest, Settings};
 use intuicam_tooling::ToolKind;
 use intuicam_tooling::thread::{COARSE, FINE, MetricThread};
+use intuigui_words::tr;
 
 use serde::{Deserialize, Serialize};
 
@@ -446,22 +447,24 @@ impl OpenScan {
         }
         let why_not = match saved {
             Ok(s) if s.format != SAVED_FORMAT || s.version != SAVED_VERSION => {
-                "Changes saved by another version of IntuiGUI are not used."
+                tr!("Changes saved by another version of IntuiGUI are not used.")
             }
             Ok(s) if s.scan_sha256 != intuicam_job::sha256_hex(self.json.as_bytes()) => {
-                "The part was scanned again. The changes saved for the earlier scan are not used."
+                tr!(
+                    "The part was scanned again. The changes saved for the earlier scan are not used."
+                )
             }
             Ok(s)
                 if !same(&s.surfaces_mm, &self.surfaces())
                     || intuicam_tooling::builtin_material(&s.material).is_none() =>
             {
-                "The saved changes do not fit this version of IntuiCAM and are not used."
+                tr!("The saved changes do not fit this version of IntuiCAM and are not used.")
             }
             Ok(s) => {
                 self.offered = Some(s);
                 return;
             }
-            Err(_) => "The saved changes cannot be read and are not used.",
+            Err(_) => tr!("The saved changes cannot be read and are not used."),
         };
         self.error = Some(why_not.into());
     }
@@ -614,23 +617,23 @@ impl OpenScan {
     /// What has to be done next before there is a program to run.
     pub fn next_step(&self) -> &'static str {
         if self.offered.is_some() {
-            "Go on or start again."
+            tr!("Go on or start again.")
         } else if self.held.is_none() {
             if self.lengths().is_some() && self.hollow.is_none() {
-                "Say whether the part is hollow."
+                tr!("Say whether the part is hollow.")
             } else if self.lengths().is_some() && self.inside().is_none() {
-                "Say how wide the bore is."
+                tr!("Say how wide the bore is.")
             } else if self.lengths().is_some() && !self.material_chosen {
-                "Choose the material."
+                tr!("Choose the material.")
             } else {
-                "Say how the part is held."
+                tr!("Say how the part is held.")
             }
         } else if self.is_outdated() {
-            "Scan the part again."
+            tr!("Scan the part again.")
         } else if self.zero_is_off().is_some() {
-            "Put the zero on the front face."
+            tr!("Put the zero on the front face.")
         } else {
-            "Change a surface of the part."
+            tr!("Change a surface of the part.")
         }
     }
 
@@ -673,7 +676,7 @@ impl OpenScan {
         } else {
             rework::plan(&self.settings, &self.part, held, &inside, &edits)
                 .map_err(|e| match e {
-                    ReworkError::TooLarge { asked, largest, .. } => format!(
+                    ReworkError::TooLarge { asked, largest, .. } => tr!(
                         "Ø{} is too large: turning only removes material. Ø{} is the \
                          largest it can become",
                         mm(asked),
@@ -737,14 +740,14 @@ impl OpenScan {
         };
         match e {
             Edit::Diameter { feature, diameter } => {
-                format!("Ø{} to Ø{}", old(*feature), mm(*diameter))
+                tr!("Ø{} to Ø{}", old(*feature), mm(*diameter))
             }
-            Edit::Fit { feature, fit } => format!("Ø{} to {fit}", old(*feature)),
+            Edit::Fit { feature, fit } => tr!("Ø{} to {fit}", old(*feature)),
             Edit::Groove {
                 z_front,
                 z_back,
                 diameter,
-            } => format!(
+            } => tr!(
                 "Groove Ø{}, {} wide, {} from the front",
                 mm(*diameter),
                 mm(z_front - z_back),
@@ -754,31 +757,37 @@ impl OpenScan {
                 feature,
                 width,
                 end,
-            } => format!(
+            } => tr!(
                 "Chamfer {} × 45°, {end} edge of Ø{}",
                 mm(*width),
-                old(*feature)
+                old(*feature),
+                end = crate::words::end(*end)
             ),
             Edit::Round {
                 feature,
                 radius,
                 end,
-            } => format!("Radius {}, {end} edge of Ø{}", mm(*radius), old(*feature)),
+            } => tr!(
+                "Radius {}, {end} edge of Ø{}",
+                mm(*radius),
+                old(*feature),
+                end = crate::words::end(*end)
+            ),
             Edit::Shoulder { feature, depth } => {
-                format!("{} off the shoulder of Ø{}", mm(*depth), old(*feature))
+                tr!("{} off the shoulder of Ø{}", mm(*depth), old(*feature))
             }
             Edit::Thread {
                 feature,
                 thread,
                 length,
             } => {
-                let over = length.map_or_else(String::new, |l| format!(", {} long", mm(l)));
-                format!("{} on Ø{}{over}", thread.designation(), old(*feature))
+                let over = length.map_or_else(String::new, |l| tr!(", {} long", mm(l)));
+                tr!("{} on Ø{}{over}", thread.designation(), old(*feature))
             }
             Edit::Fillet { feature, radius } => {
-                format!("Fillet {} behind Ø{}", mm(*radius), old(*feature))
+                tr!("Fillet {} behind Ø{}", mm(*radius), old(*feature))
             }
-            Edit::Face { depth } => format!("{} off the front face", mm(*depth)),
+            Edit::Face { depth } => tr!("{} off the front face", mm(*depth)),
         }
     }
 
@@ -791,11 +800,11 @@ impl OpenScan {
             let row = egui::vec2(ui.available_width(), design::TOUCH_MIN);
             let right = egui::Layout::right_to_left(egui::Align::Center);
             ui.allocate_ui_with_layout(row, right, |ui| {
-                let b = Button::new(RichText::new("Undo").font(text::body()))
+                let b = Button::new(RichText::new(tr!("Undo")).font(text::body()))
                     .min_size(egui::vec2(0.0, design::TOUCH_MIN));
                 let r = ui.add_enabled(enabled, b);
                 r.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("Undo {what}"))
+                    egui::WidgetInfo::labeled(egui::Role::Button, enabled, tr!("Undo {what}"))
                 });
                 if r.clicked() {
                     undo = Some(i);
@@ -826,7 +835,9 @@ impl OpenScan {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if !enabled {
-                    ui.label("The part can be changed again when the program has ended.");
+                    ui.label(tr!(
+                        "The part can be changed again when the program has ended."
+                    ));
                     return;
                 }
                 out = if let Some(s) = self.offered.clone() {
@@ -859,13 +870,13 @@ impl OpenScan {
         let material = intuicam_tooling::builtin_material(&s.material)?;
         let n = s.edits.len();
         ui.label(match n {
-            0 => "This part was set up before.".to_string(),
-            1 => "This part has 1 saved change.".to_string(),
-            n => format!("This part has {n} saved changes."),
+            0 => tr!("This part was set up before.").to_string(),
+            1 => tr!("This part has 1 saved change.").to_string(),
+            n => tr!("This part has {n} saved changes."),
         });
         muted(
             ui,
-            &format!(
+            &tr!(
                 "{}, jaws {} mm behind the front face, {} mm in the jaws.",
                 material.name,
                 mm(-s.clamping.chuck_face_z),
@@ -875,11 +886,11 @@ impl OpenScan {
         self.error_or(
             ui,
             &self.last_cut().unwrap_or_else(|| {
-                "Is it still held like this, and not cut since the scan? If not, start again."
+                tr!("Is it still held like this, and not cut since the scan? If not, start again.")
                     .into()
             }),
         );
-        let (go_on, again) = two(ui, "Go on with these", true, "Start again");
+        let (go_on, again) = two(ui, tr!("Go on with these"), true, tr!("Start again"));
         // under the buttons: a long list scrolls without pushing them out of view
         for e in &s.edits {
             muted(ui, &self.describe(e));
@@ -896,7 +907,7 @@ impl OpenScan {
                 // saved before the page asked: everything else is kept
                 self.edits = s.edits.clone();
                 self.offered = None;
-                self.error = Some("Please also say whether the part is hollow.".into());
+                self.error = Some(tr!("Please also say whether the part is hollow.").into());
                 return None;
             };
             self.say_inside(inside);
@@ -912,13 +923,13 @@ impl OpenScan {
     /// When the part was cut last, in a sentence.
     fn last_cut(&self) -> Option<String> {
         self.cuts.last().map(|c| {
-            format!(
+            tr!(
                 "It was cut on {}{}",
                 date(c.began_unix),
                 match c.end {
-                    CutEnd::Finished => ", to the end of the program.",
-                    CutEnd::Stopped => ". The program stopped before its end.",
-                    CutEnd::NotSeen => ". How that ended is not known.",
+                    CutEnd::Finished => tr!(", to the end of the program."),
+                    CutEnd::Stopped => tr!(". The program stopped before its end."),
+                    CutEnd::NotSeen => tr!(". How that ended is not known."),
                 }
             )
         })
@@ -926,14 +937,22 @@ impl OpenScan {
 
     /// The part was cut since the scan: a new scan is due.
     fn already_cut(&mut self, ui: &mut Ui) {
-        ui.label("This part was cut since the scan. Scan it again.");
+        ui.label(tr!("This part was cut since the scan. Scan it again."));
         self.error_or(ui, &self.last_cut().unwrap_or_default());
         muted(
             ui,
-            "The old scan still shows the part before that. Its program can run again, for \
-             example after a tool's offset was corrected.",
+            tr!(
+                "The old scan still shows the part before that. Its program can run again, for \
+             example after a tool's offset was corrected."
+            ),
         );
-        if button(ui, "Go on with the old scan", Role::Neutral, 280.0, true) {
+        if button(
+            ui,
+            tr!("Go on with the old scan"),
+            Role::Neutral,
+            280.0,
+            true,
+        ) {
             self.old_scan = true;
         }
     }
@@ -950,33 +969,45 @@ impl OpenScan {
     /// Step 1: the jaws, the inside and the material.
     fn holding(&mut self, ui: &mut Ui) -> Option<Option<Made>> {
         ui.label(if self.hollow == Some(true) {
-            "A bore without a depth goes right through the part."
+            tr!("A bore without a depth goes right through the part.")
         } else {
-            "The scanner sees the outside only. How is the part held?"
+            tr!("The scanner sees the outside only. How is the part held?")
         });
         self.error_or(ui, "");
         ui.horizontal(|ui| {
-            field(ui, "Front face to jaws", &mut self.jaws, "mm", Keys::Number);
+            field(
+                ui,
+                tr!("Front face to jaws"),
+                &mut self.jaws,
+                "mm",
+                Keys::Number,
+            );
             ui.add_space(space::S);
-            field(ui, "In the jaws", &mut self.gripped, "mm", Keys::Number);
+            field(
+                ui,
+                tr!("In the jaws"),
+                &mut self.gripped,
+                "mm",
+                Keys::Number,
+            );
         });
         ui.horizontal(|ui| {
-            for (hollow, label) in [(false, "Solid"), (true, "Hollow")] {
+            for (hollow, label) in [(false, tr!("Solid")), (true, tr!("Hollow"))] {
                 if choice(ui, label, self.hollow == Some(hollow)) {
                     self.hollow = Some(hollow);
                 }
             }
             if self.hollow == Some(true) {
-                field(ui, "Bore Ø", &mut self.bore, "", Keys::Number);
-                field(ui, "Depth", &mut self.bore_depth, "mm", Keys::Number);
+                field(ui, tr!("Bore Ø"), &mut self.bore, "", Keys::Number);
+                field(ui, tr!("Depth"), &mut self.bore_depth, "mm", Keys::Number);
             }
         });
         let lengths = self.lengths();
         let ok = lengths.is_some() && self.inside().is_some() && self.material_chosen;
         let mut done = false;
         ui.horizontal(|ui| {
-            let l = muted(ui, "Material");
-            let chosen = self.material().unwrap_or("Choose it").to_string();
+            let l = muted(ui, tr!("Material"));
+            let chosen = self.material().unwrap_or(tr!("Choose it")).to_string();
             // a box of its own: a long name is cut off there instead of widening the page
             let room = egui::vec2(
                 ui.available_width() - DONE - space::M - space::S,
@@ -1001,7 +1032,7 @@ impl OpenScan {
                     .response
             });
             menu.inner.labelled_by(l.id);
-            done = button(ui, "Held like this", Role::Mandatory, DONE, ok);
+            done = button(ui, tr!("Held like this"), Role::Mandatory, DONE, ok);
         });
         if done && let Some((jaws, gripped_mm)) = lengths {
             let held = Clamping {
@@ -1028,12 +1059,12 @@ impl OpenScan {
                 self.other_steps(ui);
                 return None;
             }
-            ui.label("Tap a surface to change it.");
+            ui.label(tr!("Tap a surface to change it."));
             let hint = self.rework.as_ref().map_or_else(String::new, |r| {
                 let wall = r.wall.map_or_else(String::new, |w| {
-                    format!(" The thinnest wall is {:.2} mm.", w.thickness)
+                    tr!(" The thinnest wall is {:.2} mm.", w.thickness)
                 });
-                format!(
+                tr!(
                     "Red is cut away ({:.0} mm³). Every other surface stays as it is.{wall}",
                     r.removed_mm3
                 )
@@ -1047,15 +1078,17 @@ impl OpenScan {
             ui.label(RichText::new(name(&f)).font(text::body()).strong());
             muted(
                 ui,
-                "This edge was estimated, not measured, and changes only with the surfaces \
-                 beside it.",
+                tr!(
+                    "This edge was estimated, not measured, and changes only with the surfaces \
+                 beside it."
+                ),
             );
             return None;
         };
         // a refusal takes the title's room; the drawing still marks the surface
         if self.error.is_none() {
             ui.label(
-                RichText::new(format!(
+                RichText::new(tr!(
                     "{}, measured to ±{} mm",
                     name(&f),
                     mm(m.uncertainty_mm)
@@ -1067,7 +1100,7 @@ impl OpenScan {
         if let Some(form) = self.form.take() {
             return self.form(ui, i, form);
         }
-        let hint = format!(
+        let hint = tr!(
             "Largest possible: Ø{} (it runs out by {} mm). Or a fit: 19 h6.",
             largest_shown(m.cleans_up_at_mm),
             mm(m.runout_mm)
@@ -1079,27 +1112,27 @@ impl OpenScan {
                 let largest = m.cleans_up_at_mm;
                 field(
                     ui,
-                    "New diameter",
+                    tr!("New diameter"),
                     &mut self.size,
                     "mm",
                     Keys::Size { largest },
                 );
                 edit = size_edit(i, &self.size);
-                action(ui, "Change it", edit.is_some())
+                action(ui, tr!("Change it"), edit.is_some())
             })
             .inner;
         if f.depth <= 0.0 {
             let mut forms = vec![
-                ("Groove", Form::Groove(GrooveForm::default())),
-                ("Edge", Form::Edge(EdgeForm::default())),
-                ("Thread", Form::Thread(ThreadForm::default())),
+                (tr!("Groove"), Form::Groove(GrooveForm::default())),
+                (tr!("Edge"), Form::Edge(EdgeForm::default())),
+                (tr!("Thread"), Form::Thread(ThreadForm::default())),
             ];
             let (front, back) = self.rises(i);
             if back {
-                forms.push(("Fillet", Form::Fillet(String::new())));
+                forms.push((tr!("Fillet"), Form::Fillet(String::new())));
             }
             if front {
-                forms.push(("Shoulder", Form::Shoulder(String::new())));
+                forms.push((tr!("Shoulder"), Form::Shoulder(String::new())));
             }
             let more = ui
                 .horizontal(|ui| {
@@ -1130,11 +1163,17 @@ impl OpenScan {
     /// What can be done without picking a surface.
     fn other_steps(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            if button(ui, "Change holding or material", Role::Neutral, 280.0, true) {
+            if button(
+                ui,
+                tr!("Change holding or material"),
+                Role::Neutral,
+                280.0,
+                true,
+            ) {
                 self.held = None;
             }
             let w = ui.available_width() - space::S;
-            if button(ui, "Face the front end", Role::Neutral, w, true) {
+            if button(ui, tr!("Face the front end"), Role::Neutral, w, true) {
                 let now = self.edits.iter().find_map(|e| match e {
                     Edit::Face { depth } => Some(mm(*depth)),
                     _ => None,
@@ -1151,28 +1190,33 @@ impl OpenScan {
     fn zero_step(&mut self, ui: &mut Ui, off: f64) {
         let faced = self.faced();
         ui.label(if faced > 0.0 {
-            "The program's zero is the new front face."
+            tr!("The program's zero is the new front face.")
         } else {
-            "The front face stays now, so the zero has to go back to it."
+            tr!("The front face stays now, so the zero has to go back to it.")
         });
         let to = self.zero_now.map(|n| Zero { z: n.z - off, ..n });
         let hint = self.zero_now.zip(to).map_or_else(
-            || "The machine does not say where the zero is.".to_string(),
+            || tr!("The machine does not say where the zero is.").to_string(),
             |(n, to)| {
                 let word = WORK_OFFSETS
                     .get(usize::from(n.number).wrapping_sub(1))
-                    .unwrap_or(&"The offset");
-                format!(
+                    .copied()
+                    .unwrap_or(tr!("The offset"));
+                tr!(
                     "{word} Z goes from {:.3} to {:.3}, {} the chuck.",
                     n.z,
                     to.z,
-                    if off > 0.0 { "towards" } else { "away from" }
+                    if off > 0.0 {
+                        tr!("towards")
+                    } else {
+                        tr!("away from")
+                    }
                 )
             },
         );
         self.error_or(ui, &hint);
-        let label = format!("Move the zero {} mm", mm(off.abs()));
-        let (go, there) = two(ui, &label, to.is_some(), "It is there already");
+        let label = tr!("Move the zero {} mm", mm(off.abs()));
+        let (go, there) = two(ui, &label, to.is_some(), tr!("It is there already"));
         let at = if go { to } else { self.zero_now };
         if (go || there)
             && let Some(at) = at
@@ -1237,9 +1281,9 @@ impl OpenScan {
             Form::Groove(g) => {
                 self.error_or(ui, "");
                 ui.horizontal(|ui| {
-                    field(ui, "From the front", &mut g.from, "", Keys::Number);
-                    field(ui, "Width", &mut g.width, "", Keys::Number);
-                    field(ui, "Down to Ø", &mut g.floor, "mm", Keys::Number);
+                    field(ui, tr!("From the front"), &mut g.from, "", Keys::Number);
+                    field(ui, tr!("Width"), &mut g.width, "", Keys::Number);
+                    field(ui, tr!("Down to Ø"), &mut g.floor, "mm", Keys::Number);
                 });
                 let edit = number(&g.from)
                     .zip(positive(&g.width))
@@ -1249,26 +1293,29 @@ impl OpenScan {
                         z_back: -from - width,
                         diameter,
                     });
-                let pressed = two(ui, "Cut this groove", edit.is_some(), "Back");
+                let pressed = two(ui, tr!("Cut this groove"), edit.is_some(), tr!("Back"));
                 (edit, pressed)
             }
             Form::Edge(e) => {
-                self.error_or(ui, "The back edge is the one towards the chuck.");
+                self.error_or(ui, tr!("The back edge is the one towards the chuck."));
                 ui.horizontal(|ui| {
-                    for (end, label) in [(End::Front, "Front edge"), (End::Back, "Back edge")] {
+                    for (end, label) in [
+                        (End::Front, tr!("Front edge")),
+                        (End::Back, tr!("Back edge")),
+                    ] {
                         if choice(ui, label, e.end == end) {
                             e.end = end;
                         }
                     }
                     ui.add_space(space::S);
-                    for (round, label) in [(false, "Chamfer 45°"), (true, "Radius")] {
+                    for (round, label) in [(false, tr!("Chamfer 45°")), (true, tr!("Radius"))] {
                         if choice(ui, label, e.round == round) {
                             e.round = round;
                         }
                     }
                 });
                 ui.horizontal(|ui| {
-                    field(ui, "Size", &mut e.size, "mm", Keys::Number);
+                    field(ui, tr!("Size"), &mut e.size, "mm", Keys::Number);
                     let edit = positive(&e.size).map(|v| match e.round {
                         true => Edit::Round {
                             feature: i,
@@ -1281,7 +1328,7 @@ impl OpenScan {
                             end: e.end,
                         },
                     });
-                    let pressed = two(ui, "Cut this edge", edit.is_some(), "Back");
+                    let pressed = two(ui, tr!("Cut this edge"), edit.is_some(), tr!("Back"));
                     (edit, pressed)
                 })
                 .inner
@@ -1289,12 +1336,12 @@ impl OpenScan {
             Form::Shoulder(depth) => {
                 self.error_or(
                     ui,
-                    "The face in front of this diameter moves towards the chuck. 0.1 mm cleans it.",
+                    tr!("The face in front of this diameter moves towards the chuck. 0.1 mm cleans it."),
                 );
                 ui.horizontal(|ui| {
-                    field(ui, "Take off", depth, "mm", Keys::Number);
+                    field(ui, tr!("Take off"), depth, "mm", Keys::Number);
                     let edit = positive(depth).map(|depth| Edit::Shoulder { feature: i, depth });
-                    let pressed = two(ui, "Cut the shoulder", edit.is_some(), "Back");
+                    let pressed = two(ui, tr!("Cut the shoulder"), edit.is_some(), tr!("Back"));
                     (edit, pressed)
                 })
                 .inner
@@ -1302,23 +1349,28 @@ impl OpenScan {
             Form::Fillet(radius) => {
                 self.error_or(
                     ui,
-                    "Left standing in the corner behind this diameter when it is turned smaller.",
+                    tr!("Left standing in the corner behind this diameter when it is turned smaller."),
                 );
                 ui.horizontal(|ui| {
-                    field(ui, "Radius", radius, "mm", Keys::Number);
+                    field(ui, tr!("Radius"), radius, "mm", Keys::Number);
                     let edit = positive(radius).map(|radius| Edit::Fillet { feature: i, radius });
-                    let pressed = two(ui, "Leave this fillet", edit.is_some(), "Back");
+                    let pressed = two(ui, tr!("Leave this fillet"), edit.is_some(), tr!("Back"));
                     (edit, pressed)
                 })
                 .inner
             }
             Form::Face(depth) => {
-                ui.label("The part gets shorter: the new front face is the program's zero.");
-                self.error_or(ui, "Sizes and changes still count from the scanned face.");
+                ui.label(tr!(
+                    "The part gets shorter: the new front face is the program's zero."
+                ));
+                self.error_or(
+                    ui,
+                    tr!("Sizes and changes still count from the scanned face."),
+                );
                 ui.horizontal(|ui| {
-                    field(ui, "Take off", depth, "mm", Keys::Number);
+                    field(ui, tr!("Take off"), depth, "mm", Keys::Number);
                     let edit = positive(depth).map(|depth| Edit::Face { depth });
-                    let pressed = two(ui, "Face it", edit.is_some(), "Back");
+                    let pressed = two(ui, tr!("Face it"), edit.is_some(), tr!("Back"));
                     (edit, pressed)
                 })
                 .inner
@@ -1327,14 +1379,16 @@ impl OpenScan {
                 self.error_or(
                     ui,
                     if sizes.is_empty() {
-                        "No thread of ISO 261 fits this diameter and the threading tools."
+                        tr!("No thread of ISO 261 fits this diameter and the threading tools.")
                     } else {
-                        "Without a length, as far back as the tool gets."
+                        tr!("Without a length, as far back as the tool gets.")
                     },
                 );
                 ui.horizontal(|ui| {
-                    let l = muted(ui, "Size");
-                    let chosen = t.thread.map_or("Choose it".into(), |t| t.designation());
+                    let l = muted(ui, tr!("Size"));
+                    let chosen = t
+                        .thread
+                        .map_or(tr!("Choose it").into(), |t| t.designation());
                     egui::ComboBox::from_id_salt("scan-thread")
                         .selected_text(chosen)
                         .width(170.0)
@@ -1349,7 +1403,7 @@ impl OpenScan {
                         })
                         .response
                         .labelled_by(l.id);
-                    field(ui, "Length", &mut t.length, "mm", Keys::Number);
+                    field(ui, tr!("Length"), &mut t.length, "mm", Keys::Number);
                 });
                 let length = match t.length.trim() {
                     "" => Some(None),
@@ -1360,7 +1414,7 @@ impl OpenScan {
                     thread,
                     length,
                 });
-                let pressed = two(ui, "Cut this thread", edit.is_some(), "Back");
+                let pressed = two(ui, tr!("Cut this thread"), edit.is_some(), tr!("Back"));
                 (edit, pressed)
             }
         };
@@ -1462,8 +1516,8 @@ impl OpenScan {
             p.add(Shape::line(wall, Stroke::new(1.5, th.section.c())));
         }
         let not_round = self.part.not_round.iter().map(|n| [n.z_front, n.z_back]);
-        let marked = self.part.unknown.iter().map(|u| (*u, "not seen"));
-        for (u, why) in marked.chain(not_round.map(|n| (n, "not round"))) {
+        let marked = self.part.unknown.iter().map(|u| (*u, tr!("not seen")));
+        for (u, why) in marked.chain(not_round.map(|n| (n, tr!("not round")))) {
             let r = Rect::from_min_max(Pos2::new(x(u[1]), y(top)), Pos2::new(x(u[0]), y(0.0)));
             p.rect_filled(
                 r,
@@ -1499,7 +1553,7 @@ impl OpenScan {
         p.text(
             Pos2::new(x(0.0), y(0.0) + 3.0),
             Align2::RIGHT_TOP,
-            "front",
+            tr!("front end"),
             text::small(),
             th.caption.c(),
         );
@@ -1584,7 +1638,7 @@ impl OpenScan {
                 p.galley(at.min, galley, ink);
                 labels.push(at);
                 // the size written above a surface picks it too
-                let id = ui.scope_id().with(("size", i));
+                let id = ui.scope_id().with((tr!("size"), i));
                 if ui.interact(at.expand(4.0), id, sense).clicked() {
                     tapped = Some(i);
                 }
@@ -1597,7 +1651,7 @@ impl OpenScan {
             p.text(
                 Pos2::new(rect.left() + 8.0, y(0.0) + 3.0),
                 Align2::LEFT_TOP,
-                "Simulated scan, not a real part",
+                tr!("Simulated scan, not a real part"),
                 text::small(),
                 ink,
             );
@@ -1642,15 +1696,11 @@ fn editable(f: &ScannedFeature) -> bool {
 fn name(f: &ScannedFeature) -> String {
     let size = format!("Ø{:.3}", f.d_front);
     if editable(f) && f.depth > 0.0 {
-        format!("Groove {size}")
+        tr!("Groove {size}")
     } else if editable(f) {
-        format!("Diameter {size}")
+        tr!("Diameter {size}")
     } else {
-        let mut l = f.label();
-        if let Some(c) = l.get_mut(0..1) {
-            c.make_ascii_uppercase();
-        }
-        l
+        crate::words::surface(f)
     }
 }
 

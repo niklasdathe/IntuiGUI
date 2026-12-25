@@ -1,0 +1,15 @@
+[package]
+name = "intuigui-words"
+description = "The languages of IntuiGUI: which one is shown, and tr!, which puts a text in it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+intuigui-words-macros.workspace = true

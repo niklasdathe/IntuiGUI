@@ -21,6 +21,7 @@ use intuigui_protocol::{
     Axis, Capabilities, Command, Lid, MachineState, MachineStatus, OperatingMode, ProgramState,
     ToolEntry, WORK_OFFSETS,
 };
+use intuigui_words::tr;
 
 use crate::design::{self, Role, space, text};
 use crate::files::Files;
@@ -169,7 +170,9 @@ pub struct RunControls {
 }
 
 /// Why nothing can run before a program is picked.
-const PICK: &str = "Pick a program.";
+fn pick() -> &'static str {
+    tr!("Pick a program.")
+}
 
 /// The run controls for a state and IntuiCAM's check of the picked program. Reference
 /// for the order: LinuxCNC refuses to run a program before homing and while not in a
@@ -182,13 +185,13 @@ pub fn run_controls(s: &MachineStatus, has_program: bool, check: &JobCheck) -> R
     let idle = s.program_state == ProgramState::Idle;
     let shut = s.lid_shut();
     let machine_not = if !shut {
-        Some("Shut the lid first.")
+        Some(tr!("Shut the lid first."))
     } else if !on {
-        Some("Switch the machine on first.")
+        Some(tr!("Switch the machine on first."))
     } else if !homed {
-        Some("Home the machine first.")
+        Some(tr!("Home the machine first."))
     } else if !has_program {
-        Some(PICK)
+        Some(pick())
     } else {
         None
     };
@@ -404,7 +407,7 @@ impl ProgramPage {
                 match std::fs::read_to_string(&p) {
                     Ok(t) => v.push((name(&p), t)),
                     // unreadable: blocks the program if it names it (as job::check_program)
-                    Err(e) => v.push((name(&p), format!("unreadable: {e}"))),
+                    Err(e) => v.push((name(&p), tr!("unreadable: {e}"))),
                 }
             }
         }
@@ -414,7 +417,10 @@ impl ProgramPage {
     /// Opens the scan at `path`: there is no program until something is changed.
     fn select_scan(&mut self, path: &Path) -> bool {
         self.no_program();
-        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("scan");
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(tr!("scan"));
         let saved = self.read_text(&scan::saved_path(path));
         let read =
             self.read_text(path)
@@ -450,7 +456,10 @@ impl ProgramPage {
             Ok(bytes) => {
                 self.error = None;
                 let parked = self.parked_parts.iter().position(|p| p.is_of(&bytes));
-                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("part");
+                let name = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(tr!("part"));
                 self.part = Some(match parked {
                     Some(i) => self.parked_parts.remove(i),
                     None => OpenPart::open(name, bytes, self.machine.as_deref(), saved.as_deref()),
@@ -577,7 +586,7 @@ impl ProgramPage {
         };
         let to = scan::saved_path(path);
         if let Err(e) = self.write(&to, &text) {
-            self.error = Some(format!("The changes are not saved: {}: {e}", to.display()));
+            self.error = Some(tr!("The changes are not saved: {}: {e}", to.display()));
         }
     }
 
@@ -684,7 +693,7 @@ impl ProgramPage {
                 job: job.clone(),
                 reasons: vec![match problems.as_slice() {
                     [ToolProblem::NoTable(_)] | [_] => problems[0].to_string(),
-                    _ => format!(
+                    _ => tr!(
                         "{} tools differ from the machine's tool table.",
                         problems.len()
                     ),
@@ -736,7 +745,7 @@ impl ProgramPage {
                     ),
                     Err(e) => JobCheck::Blocked {
                         job: name.clone(),
-                        reasons: vec![format!("IntuiCAM did not release this program: {e}")],
+                        reasons: vec![tr!("IntuiCAM did not release this program: {e}")],
                         findings: Vec::new(),
                     },
                 };
@@ -871,13 +880,13 @@ impl ProgramPage {
     fn scannable(&mut self) -> Option<Result<(&'static str, Subject), &'static str>> {
         self.scanner.as_ref()?;
         let ended = self.ran == Ran::ToItsEnd;
-        let made = |m: Result<_, _>| m.map(|m| ("Scan the finished part", Subject::Made(m)));
+        let made = |m: Result<_, _>| m.map(|m| (tr!("Scan the finished part"), Subject::Made(m)));
         if let Some((s, _)) = &self.scan {
             if ended && let Some(w) = s.wanted() {
-                return Some(Ok(("Scan it again", Subject::Changed(Box::new(w)))));
+                return Some(Ok((tr!("Scan it again"), Subject::Changed(Box::new(w)))));
             }
             return (s.edits().is_empty() || s.is_outdated())
-                .then_some(Ok(("Scan a part", Subject::Unknown)));
+                .then_some(Ok((tr!("Scan a part"), Subject::Unknown)));
         }
         if let Some(p) = &self.part {
             return ended.then(|| made(p.as_made()));
@@ -891,7 +900,7 @@ impl ProgramPage {
         }
         self.selected
             .is_none()
-            .then_some(Ok(("Scan a part", Subject::Unknown)))
+            .then_some(Ok((tr!("Scan a part"), Subject::Unknown)))
     }
 
     /// Opens the set-up of a scan. Returns the work offset the part has, if it is not the
@@ -917,9 +926,9 @@ impl ProgramPage {
             (.., Some(p)) => p
                 .file_stem()
                 .and_then(|s| s.to_str())
-                .unwrap_or("part")
+                .unwrap_or(tr!("part"))
                 .to_string(),
-            _ => "part".into(),
+            _ => tr!("part").into(),
         };
         let scanner = self.scanner.clone()?;
         let header = match self.report_header() {
@@ -981,8 +990,9 @@ impl ProgramPage {
             Command::Run { .. } | Command::Step | Command::ManualDataInput(_)
         );
         let scans = self.cycle.as_ref().is_some_and(ScanCycle::is_running);
-        (self.in_front && turns && !scans)
-            .then_some("the scanner stands in front. Push it back and say so on the Program page")
+        (self.in_front && turns && !scans).then_some(tr!(
+            "the scanner stands in front. Push it back and say so on the Program page"
+        ))
     }
 
     /// Who, when and where for the measurement report: `report.toml` beside the programs, as
@@ -1046,7 +1056,7 @@ impl ProgramPage {
                 });
                 let c = self.cycle.as_mut()?;
                 if let Err(e) = saved {
-                    c.failed(format!("The scan is not saved: {}: {e}.", path.display()));
+                    c.failed(tr!("The scan is not saved: {}: {e}.", path.display()));
                     return None;
                 }
                 c.saved = Some(path.clone());
@@ -1063,10 +1073,7 @@ impl ProgramPage {
                 let c = self.cycle.as_mut()?;
                 let pdf = c.saved.as_ref()?.with_extension("pdf");
                 if let Err(e) = show_file(&pdf) {
-                    c.failed(format!(
-                        "{} is saved. It does not open: {e}.",
-                        pdf.display()
-                    ));
+                    c.failed(tr!("{} is saved. It does not open: {e}.", pdf.display()));
                 }
             }
         }
@@ -1126,7 +1133,7 @@ impl ProgramPage {
         let mut controls = run_controls(status, self.selected.is_some(), &check);
         if self.selected.is_none()
             && let Some((s, _)) = &self.scan
-            && controls.why_not.as_deref() == Some(PICK)
+            && controls.why_not.as_deref() == Some(pick())
         {
             controls.why_not = Some(s.next_step().to_string());
         }
@@ -1145,7 +1152,7 @@ impl ProgramPage {
             && (self.selected.is_none() || p.holds_back())
         {
             (controls.run, controls.step) = (false, false);
-            if controls.why_not.is_none() || controls.why_not.as_deref() == Some(PICK) {
+            if controls.why_not.is_none() || controls.why_not.as_deref() == Some(pick()) {
                 controls.why_not = Some(p.next_step().to_string());
             }
         }
@@ -1170,7 +1177,7 @@ impl ProgramPage {
             .is_some_and(|(s, _)| !s.edits().is_empty());
         let height = parts[0].height();
         let list_h = if changes { height * 0.45 } else { height } - 120.0;
-        card(&mut cols[0], "Programs", |ui| {
+        card(&mut cols[0], tr!("Programs"), |ui| {
             let pick = self.files.ui(ui, list_h.max(96.0), self.picked.as_deref());
             // the list waits while the scanner moves
             if let Some(f) = pick
@@ -1181,7 +1188,7 @@ impl ProgramPage {
         });
         if let Some((s, _)) = self.scan.as_mut().filter(|(s, _)| !s.edits().is_empty()) {
             cols[0].add_space(space::S);
-            card(&mut cols[0], "Changes", |ui| {
+            card(&mut cols[0], tr!("Changes"), |ui| {
                 ScrollArea::vertical()
                     .id_salt("scan-changes")
                     .max_height((ui.available_height() - space::M).max(96.0))
@@ -1194,13 +1201,13 @@ impl ProgramPage {
         let line = status.program_line as usize;
         let running_this = loaded.is_some() && loaded == selected_path.as_deref();
         let title = if self.scan.is_some() {
-            "Scanned part"
+            tr!("Scanned part")
         } else if self.part.is_some() {
-            "Part"
+            tr!("Part")
         } else if self.project.is_some() {
-            "Part and program"
+            tr!("Part and program")
         } else {
-            "Program"
+            tr!("Program")
         };
         self.show_notes &= self.selected.is_some();
         let problems = self.tool_problems();
@@ -1218,7 +1225,7 @@ impl ProgramPage {
         };
         let cycle = &mut self.cycle;
         let table = self.tool_table.as_ref().and_then(|t| t.as_deref().ok());
-        let title = if cycle.is_some() { "Scan" } else { title };
+        let title = if cycle.is_some() { tr!("Scan") } else { title };
         let mut ask = Ask::None;
         card(&mut cols[1], title, |ui| {
             if let Some(c) = cycle {
@@ -1233,7 +1240,7 @@ impl ProgramPage {
             }
             if let Some((s, _)) = scan {
                 if self.selected.is_some() {
-                    two_views(ui, &mut s.show_part, "Part", |_| {});
+                    two_views(ui, &mut s.show_part, tr!("Part"), |_| {});
                 } else {
                     s.show_part = true;
                 }
@@ -1248,17 +1255,17 @@ impl ProgramPage {
                 return;
             }
             let Some((path, lines)) = &self.selected else {
-                ui.label("Pick a program on the left.");
+                ui.label(tr!("Pick a program on the left."));
                 return;
             };
             let view_h = (ui.available_height() * 0.55).max(160.0);
             if let Some(p) = project {
                 let name = p.job.part_name().to_string();
                 let what = match p.job.plan() {
-                    Ok(plan) => format!("{name}  ·  {} operations", plan.operations.len()),
+                    Ok(plan) => tr!("{name}  ·  {} operations", plan.operations.len()),
                     Err(e) => e.to_string(),
                 };
-                two_views(ui, &mut p.show_plan, "Plan", |ui| {
+                two_views(ui, &mut p.show_plan, tr!("Plan"), |ui| {
                     ui.label(
                         RichText::new(what)
                             .font(text::small())
@@ -1297,12 +1304,12 @@ impl ProgramPage {
             );
             ui.add_space(space::S);
             ui.label(
-                RichText::new(format!(
+                RichText::new(tr!(
                     "{}  ·  {} lines{}",
                     path.file_name().and_then(|n| n.to_str()).unwrap_or("?"),
                     lines.len(),
                     if running_this && line > 0 {
-                        format!("  ·  line {line}")
+                        tr!("  ·  line {line}")
                     } else {
                         String::new()
                     }
@@ -1363,7 +1370,7 @@ impl ProgramPage {
         });
 
         if let Some(commands) = self.scan_asks(ask, &to_auto) {
-            out.push(("Scan".into(), commands));
+            out.push((tr!("Scan").into(), commands));
         }
 
         if let Some(m) = made {
@@ -1373,14 +1380,14 @@ impl ProgramPage {
         }
 
         if let Some(to) = self.scan.as_mut().and_then(|(s, _)| s.take_zero()) {
-            out.push(("Zero point".into(), self.set_zero(status, to)));
+            out.push((tr!("Zero point").into(), self.set_zero(status, to)));
         }
 
         for mut commands in orders {
             if status.mode != OperatingMode::ManualDataInput {
                 commands.insert(0, Command::SetMode(OperatingMode::ManualDataInput));
             }
-            out.push(("Zero point".into(), commands));
+            out.push((tr!("Zero point").into(), commands));
         }
 
         // Right: run controls.
@@ -1410,16 +1417,17 @@ impl ProgramPage {
             ui.add(egui::Label::new(m).truncate());
         }
         if status.program_state == ProgramState::Paused {
-            if big(ui, "Continue", Role::Mandatory, controls.resume).clicked() {
-                out.push(("Continue".into(), vec![Command::Resume]));
+            if big(ui, tr!("Continue"), Role::Mandatory, controls.resume).clicked() {
+                out.push((tr!("Continue").into(), vec![Command::Resume]));
             }
         } else if controls.pause {
-            let r = big(ui, "Pause", Role::Mandatory, true);
+            let r = big(ui, tr!("Pause"), Role::Mandatory, true);
             pad::keep_clear(ui.ctx(), r.rect, Clear::Stops);
             if r.clicked() {
-                out.push(("Pause".into(), vec![Command::Pause]));
+                out.push((tr!("Pause").into(), vec![Command::Pause]));
             }
-        } else if big(ui, "Run program", Role::Mandatory, controls.run).clicked() && self.recheck()
+        } else if big(ui, tr!("Run program"), Role::Mandatory, controls.run).clicked()
+            && self.recheck()
         {
             let mut v = open_first(&sel);
             v.push(Command::Run { from_line: None });
@@ -1430,32 +1438,36 @@ impl ProgramPage {
                 p.starts();
             }
             self.show_notes = false;
-            out.push(("Run program".into(), v));
+            out.push((tr!("Run program").into(), v));
         }
         ui.add_space(space::S);
         let (one, stop) = if upright {
             let w = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
             ui.horizontal(|ui| {
-                let one = sized(ui, "One line", Role::Neutral, controls.step, w);
+                ui.spacing_mut().button_padding.x = 4.0;
+                let one = sized(ui, tr!("One line"), Role::Neutral, controls.step, w);
                 (
                     one,
-                    sized(ui, "Stop program", Role::Neutral, controls.stop, w),
+                    sized(ui, tr!("Stop program"), Role::Neutral, controls.stop, w),
                 )
             })
             .inner
         } else {
-            let one = big(ui, "One line", Role::Neutral, controls.step);
+            let one = big(ui, tr!("One line"), Role::Neutral, controls.step);
             ui.add_space(space::S);
-            (one, big(ui, "Stop program", Role::Neutral, controls.stop))
+            (
+                one,
+                big(ui, tr!("Stop program"), Role::Neutral, controls.stop),
+            )
         };
         if one.clicked() && (!idle || self.recheck()) {
             let mut v = if idle { open_first(&sel) } else { Vec::new() };
             v.push(Command::Step);
-            out.push(("One line".into(), v));
+            out.push((tr!("One line").into(), v));
         }
         pad::keep_clear(ui.ctx(), stop.rect, Clear::Stops);
         if stop.clicked() {
-            out.push(("Stop program".into(), vec![Command::Abort]));
+            out.push((tr!("Stop program").into(), vec![Command::Abort]));
         }
         // At a stop of the program the operator changes a tool or turns the part around.
         if status.lid == Some(Lid::Locked) && !controls.pause {
@@ -1487,7 +1499,7 @@ impl ProgramPage {
                 if status.mode != OperatingMode::ManualDataInput {
                     v.insert(0, Command::SetMode(OperatingMode::ManualDataInput));
                 }
-                out.push(("Scan".into(), v));
+                out.push((tr!("Scan").into(), v));
             }
         }
         if let Some(load) = status.spindles.first().and_then(|s| s.load_percent)
@@ -1548,7 +1560,7 @@ fn check_made(file: &str, program: &[u8], manifest: &str) -> JobCheck {
 /// room for more beside them.
 fn two_views(ui: &mut Ui, first: &mut bool, label: &str, beside: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
-        for (value, label) in [(true, label), (false, "Toolpath")] {
+        for (value, label) in [(true, label), (false, tr!("Toolpath"))] {
             let s = if *first == value {
                 design::selected(ui.ctx())
             } else {
@@ -1578,8 +1590,8 @@ const NOTES: f32 = 200.0;
 /// Whose check the card shows.
 fn check_title(check: &JobCheck) -> &'static str {
     match check {
-        JobCheck::ReadBack(_) => "Program check",
-        _ => "IntuiCAM check",
+        JobCheck::ReadBack(_) => tr!("Program check"),
+        _ => tr!("IntuiCAM check"),
     }
 }
 
@@ -1588,23 +1600,26 @@ fn check_title(check: &JobCheck) -> &'static str {
 fn read_back_verdict(c: &readback::Checked) -> (Role, String) {
     use intuicam_job::Severity;
     if let Some(why) = c.why_not() {
-        return (Role::Emergency, format!("Blocked: {why}"));
+        return (Role::Emergency, tr!("Blocked: {why}"));
     }
     if let Some(why) = &c.unread {
         return (
             Role::Abnormal,
-            format!("This program could not be checked. {why}"),
+            tr!("This program could not be checked. {why}"),
         );
     }
     match c.count(Severity::Quality) {
         0 => (
             Role::Neutral,
-            "No problem found. Collisions are not checked.".into(),
+            tr!("No problem found. Collisions are not checked.").into(),
         ),
-        1 => (Role::Abnormal, "1 warning: read it before you start".into()),
+        1 => (
+            Role::Abnormal,
+            tr!("1 warning: read it before you start").into(),
+        ),
         n => (
             Role::Abnormal,
-            format!("{n} warnings: read them before you start"),
+            tr!("{n} warnings: read them before you start"),
         ),
     }
 }
@@ -1615,7 +1630,7 @@ fn read_back_verdict(c: &readback::Checked) -> (Role, String) {
 fn verdict(check: &JobCheck) -> (Role, String, &[intuicam_job::Finding]) {
     use intuicam_job::Severity;
     match check {
-        JobCheck::NotChecked => (Role::Neutral, "Not checked by IntuiCAM".into(), &[]),
+        JobCheck::NotChecked => (Role::Neutral, tr!("Not checked by IntuiCAM").into(), &[]),
         JobCheck::ReadBack(c) => {
             let (role, headline) = read_back_verdict(c);
             // the headline of a program with nothing found says what the one note says
@@ -1626,7 +1641,7 @@ fn verdict(check: &JobCheck) -> (Role, String, &[intuicam_job::Finding]) {
             reasons, findings, ..
         } => (
             Role::Emergency,
-            format!("Blocked: {}", reasons.join(" ")),
+            tr!("Blocked: {}", reasons.join(" ")),
             findings,
         ),
         JobCheck::Clear {
@@ -1643,12 +1658,12 @@ fn verdict(check: &JobCheck) -> (Role, String, &[intuicam_job::Finding]) {
             match worst {
                 Some(Severity::Quality | Severity::Incomplete) => (
                     Role::Abnormal,
-                    format!("Checked by IntuiCAM (setup {setup}{at}): read the notes"),
+                    tr!("Checked by IntuiCAM (setup {setup}{at}): read the notes"),
                     findings,
                 ),
                 _ => (
                     Role::Normal,
-                    format!("Checked by IntuiCAM (setup {setup}{at})"),
+                    tr!("Checked by IntuiCAM (setup {setup}{at})"),
                     findings,
                 ),
             }
@@ -1686,10 +1701,10 @@ fn check_card(
         ui.set_width(ui.available_width());
         marked_verdict(ui, role, &headline, Some(rows));
         let label = match (*show_notes, findings.len()) {
-            (true, _) => "Close the notes".to_string(),
-            (false, 0) => "Check the tools".to_string(),
-            (false, 1) => "Read 1 note".to_string(),
-            (false, n) => format!("Read {n} notes"),
+            (true, _) => tr!("Close the notes").to_string(),
+            (false, 0) => tr!("Check the tools").to_string(),
+            (false, 1) => tr!("Read 1 note").to_string(),
+            (false, n) => tr!("Read {n} notes"),
         };
         let look = design::unselected(ui.ctx());
         let b = Button::new(RichText::new(label).font(text::body()).color(look.text))
@@ -1717,7 +1732,7 @@ fn notes_page(
     });
     let look = design::unselected(ui.ctx());
     let b = Button::new(
-        RichText::new("Back to the program")
+        RichText::new(tr!("Back to the program"))
             .font(text::body())
             .color(look.text),
     )
@@ -1774,8 +1789,8 @@ fn notes(
                 };
                 // of a plain program nobody knows what the part should be: it has no quality
                 let label = match (check, f.severity) {
-                    (JobCheck::ReadBack(_), Severity::Quality) => "warning",
-                    (_, s) => s.label(),
+                    (JobCheck::ReadBack(_), Severity::Quality) => tr!("warning"),
+                    (_, s) => crate::words::severity(s),
                 };
                 ui.add_space(space::S);
                 ui.label(
@@ -1800,7 +1815,7 @@ fn notes(
 fn tools_list(ui: &mut Ui, tools: &[intuicam_job::Tool], problems: &[ToolProblem]) {
     ui.add_space(space::S);
     ui.label(
-        RichText::new("TOOLS IN THE MACHINE'S TABLE")
+        RichText::new(tr!("TOOLS IN THE MACHINE'S TABLE"))
             .font(text::small())
             .color(design::palette(ui.ctx()).ink_muted),
     );
@@ -1825,13 +1840,16 @@ fn tools_list(ui: &mut Ui, tools: &[intuicam_job::Tool], problems: &[ToolProblem
                 ToolProblem::NoTable(_) => false,
             })
             .collect();
-        let head = format!(
+        let head = tr!(
             "T{}  r {} mm, orientation {}  {}",
-            t.number, t.nose_radius_mm, t.orientation, t.name
+            t.number,
+            t.nose_radius_mm,
+            t.orientation,
+            t.name
         );
         if own.is_empty() {
             ui.label(
-                RichText::new(format!("{head}: as planned"))
+                RichText::new(tr!("{head}: as planned"))
                     .font(text::small())
                     .color(design::palette(ui.ctx()).ink),
             );

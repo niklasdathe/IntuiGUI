@@ -17,6 +17,7 @@ use intuicam_tooling::thread::{COARSE, FINE, MetricThread};
 use intuicam_tooling::{MachineProfile, Material, Tool, ToolLibrary, builtin_materials};
 use intuicam_view::lathe::{MaterialCache, Scene, View2};
 use intuigui_protocol::ToolEntry;
+use intuigui_words::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::design::{self, Role, space, text};
@@ -67,30 +68,30 @@ impl Kind {
 
     fn name(self) -> &'static str {
         match self {
-            Kind::Face => "Face",
-            Kind::Turn => "Turn",
-            Kind::Centre => "Centre drill",
-            Kind::Drill => "Drill",
-            Kind::Bore => "Bore",
-            Kind::Chamfer => "Chamfer",
-            Kind::Groove => "Groove",
-            Kind::Thread => "Thread",
-            Kind::PartOff => "Part off",
+            Kind::Face => tr!("Face"),
+            Kind::Turn => tr!("Turn"),
+            Kind::Centre => tr!("Centre drill"),
+            Kind::Drill => tr!("Drill"),
+            Kind::Bore => tr!("Bore"),
+            Kind::Chamfer => tr!("Chamfer"),
+            Kind::Groove => tr!("Groove"),
+            Kind::Thread => tr!("Thread"),
+            Kind::PartOff => tr!("Part off"),
         }
     }
 
     /// What it does, for the button that adds it.
     fn about(self) -> &'static str {
         match self {
-            Kind::Face => "the front, down to the zero",
-            Kind::Turn => "the outside to a diameter",
-            Kind::Centre => "before a drill or a centre",
-            Kind::Drill => "a hole on the axis",
-            Kind::Bore => "a hole to a diameter",
-            Kind::Chamfer => "an edge, outside or inside",
-            Kind::Groove => "square, outside or inside",
-            Kind::Thread => "outside or inside",
-            Kind::PartOff => "cut the part off the bar",
+            Kind::Face => tr!("the front, down to the zero"),
+            Kind::Turn => tr!("the outside to a diameter"),
+            Kind::Centre => tr!("before a drill or a centre"),
+            Kind::Drill => tr!("a hole on the axis"),
+            Kind::Bore => tr!("a hole to a diameter"),
+            Kind::Chamfer => tr!("an edge, outside or inside"),
+            Kind::Groove => tr!("square, outside or inside"),
+            Kind::Thread => tr!("outside or inside"),
+            Kind::PartOff => tr!("cut the part off the bar"),
         }
     }
 }
@@ -109,7 +110,7 @@ impl Own {
         }
         number(&self.text)
             .map(Some)
-            .ok_or_else(|| format!("Type the {what}."))
+            .ok_or_else(|| tr!("Type the {what}."))
     }
 }
 
@@ -196,40 +197,40 @@ impl Typed {
 
     fn shape(&self) -> Result<Shape, String> {
         let get = |s: &str, what: &str| {
-            number(s).ok_or_else(|| format!("{}: type the {what}.", self.kind.name()))
+            number(s).ok_or_else(|| tr!("{}: type the {what}.", self.kind.name()))
         };
-        let diameter = || get(&self.diameter, "diameter");
+        let diameter = || get(&self.diameter, tr!("diameter"));
         Ok(match self.kind {
             Kind::Face => Shape::Face,
             Kind::Centre => Shape::Centre,
             Kind::Turn => Shape::Turn {
                 diameter: diameter()?,
-                length: get(&self.length, "length")?,
+                length: get(&self.length, tr!("length"))?,
             },
             Kind::Drill => Shape::Drill {
-                depth: get(&self.length, "depth")?,
+                depth: get(&self.length, tr!("depth"))?,
             },
             Kind::Bore => Shape::Bore {
                 diameter: diameter()?,
-                depth: get(&self.length, "depth")?,
+                depth: get(&self.length, tr!("depth"))?,
             },
             Kind::Chamfer => Shape::Chamfer {
                 inside: self.inside,
-                size: get(&self.size, "size")?,
-                at: get(&self.length, "place of the edge")?,
+                size: get(&self.size, tr!("size"))?,
+                at: get(&self.length, tr!("place of the edge"))?,
             },
             Kind::Groove => Shape::Groove {
                 inside: self.inside,
                 diameter: diameter()?,
-                from: get(&self.length, "place where it starts")?,
-                width: get(&self.size, "width")?,
+                from: get(&self.length, tr!("place where it starts"))?,
+                width: get(&self.size, tr!("width"))?,
             },
             Kind::Thread => Shape::Thread {
-                thread: self.thread.ok_or("Thread: choose which one.")?,
-                length: get(&self.length, "length")?,
+                thread: self.thread.ok_or(tr!("Thread: choose which one."))?,
+                length: get(&self.length, tr!("length"))?,
             },
             Kind::PartOff => Shape::PartOff {
-                length: get(&self.length, "length of the part")?,
+                length: get(&self.length, tr!("length of the part"))?,
             },
         })
     }
@@ -239,10 +240,10 @@ impl Typed {
             shape: self.shape()?,
             tool: self.tool.clone(),
             numbers: Numbers {
-                speed: self.speed.value("cutting speed")?,
-                feed: self.feed.value("feed")?,
-                depth: self.depth.value("depth of cut")?,
-                finish: self.finish.value("finishing feed")?,
+                speed: self.speed.value(tr!("cutting speed"))?,
+                feed: self.feed.value(tr!("feed"))?,
+                depth: self.depth.value(tr!("depth of cut"))?,
+                finish: self.finish.value(tr!("finishing feed"))?,
             },
         })
     }
@@ -255,7 +256,11 @@ impl Typed {
             Ok(Shape::Turn { diameter, length }) => format!("Ø{} × {}", mm(diameter), mm(length)),
             Ok(Shape::Bore { diameter, depth }) => format!("Ø{} × {}", mm(diameter), mm(depth)),
             Ok(Shape::Chamfer { inside, size, .. }) => {
-                format!("{} × 45°{}", mm(size), if inside { " inside" } else { "" })
+                format!(
+                    "{} × 45°{}",
+                    mm(size),
+                    if inside { tr!(" inside") } else { "" }
+                )
             }
             Ok(Shape::Groove {
                 inside,
@@ -263,14 +268,14 @@ impl Typed {
                 width,
                 ..
             }) => {
-                let side = if inside { " inside" } else { "" };
+                let side = if inside { tr!(" inside") } else { "" };
                 format!("Ø{} × {}{side}", mm(diameter), mm(width))
             }
-            Ok(Shape::Drill { depth }) => format!("{} deep", mm(depth)),
+            Ok(Shape::Drill { depth }) => tr!("{} deep", mm(depth)),
             Ok(Shape::Thread { thread, length }) => {
                 format!("{} × {}", thread.designation(), mm(length))
             }
-            Ok(Shape::PartOff { length }) => format!("at {}", mm(length)),
+            Ok(Shape::PartOff { length }) => tr!("at {}", mm(length)),
         }
     }
 }
@@ -402,16 +407,17 @@ impl CyclesPage {
     }
 
     fn setup(&self) -> Result<Setup, &'static str> {
-        let material = self.material.ok_or("Choose the material.")?;
+        let material = self.material.ok_or(tr!("Choose the material."))?;
         let positive = |s: &str| number(s).filter(|v| *v > 0.0);
         Ok(Setup {
             material: self.materials[material].clone(),
             machine: self.machines[self.on()].clone(),
             tools: self.library(),
-            bar: positive(&self.bar).ok_or("Type the diameter of the bar.")?,
-            out: positive(&self.out).ok_or("Type how far the bar stands out of the jaws.")?,
-            front: number(&self.front)
-                .ok_or("Type how far the bar's end stands in front of the zero.")?,
+            bar: positive(&self.bar).ok_or(tr!("Type the diameter of the bar."))?,
+            out: positive(&self.out).ok_or(tr!("Type how far the bar stands out of the jaws."))?,
+            front: number(&self.front).ok_or(tr!(
+                "Type how far the bar's end stands in front of the zero."
+            ))?,
         })
     }
 
@@ -434,7 +440,7 @@ impl CyclesPage {
                     self.made = Made {
                         problem: Some(make::Problem {
                             step: None,
-                            text: "IntuiCAM stopped while it worked on this list.".into(),
+                            text: tr!("IntuiCAM stopped while it worked on this list.").into(),
                             fix: None,
                         }),
                         ..Made::default()
@@ -491,16 +497,17 @@ impl CyclesPage {
         let shares = [0.25, 0.44, 0.31];
         let parts = layout::three(area, upright, shares, Main::Above(0.45));
         let mut cols = [0, 1, 2].map(|i| layout::part(ui, ("cycles-column", i), parts[i]));
-        crate::tools::card(&mut cols[0], "Steps", |ui| self.list(ui));
+        crate::tools::card(&mut cols[0], tr!("Steps"), |ui| self.list(ui));
         self.drawing(&mut cols[1]);
         let taken = self.verdict(&mut cols[1], idle);
         let title = match self.shown {
-            Shown::Bar => "The bar".to_string(),
-            Shown::Add => "Add a step".to_string(),
-            Shown::Lists => "Saved lists".to_string(),
-            Shown::Step(i) => self.steps.get(i).map_or_else(String::new, |s| {
-                format!("Step {}: {}", i + 1, s.kind.name())
-            }),
+            Shown::Bar => tr!("The bar").to_string(),
+            Shown::Add => tr!("Add a step").to_string(),
+            Shown::Lists => tr!("Saved lists").to_string(),
+            Shown::Step(i) => self
+                .steps
+                .get(i)
+                .map_or_else(String::new, |s| tr!("Step {}: {}", i + 1, s.kind.name())),
         };
         crate::tools::card(&mut cols[2], &title, |ui| {
             let step = match self.shown {
@@ -537,7 +544,7 @@ impl CyclesPage {
         let bar = number(&self.bar).map_or_else(|| "…".into(), |d| format!("Ø{}", mm(d)));
         if entry(
             ui,
-            "The bar",
+            tr!("The bar"),
             &bar,
             self.shown == Shown::Bar,
             bad == Some(None) && !self.steps.is_empty(),
@@ -561,7 +568,13 @@ impl CyclesPage {
                 }
             });
         let w = ui.available_width() - space::S;
-        if button(ui, "Add a step", Role::Neutral, w, self.setup().is_ok()) {
+        if button(
+            ui,
+            tr!("Add a step"),
+            Role::Neutral,
+            w,
+            self.setup().is_ok(),
+        ) {
             self.shown = Shown::Add;
         }
         if self.can_keep() {
@@ -582,7 +595,7 @@ impl CyclesPage {
             p.text(
                 rect.center(),
                 Align2::CENTER_CENTER,
-                "The part shows here.",
+                tr!("The part shows here."),
                 text::body(),
                 design::palette(ui.ctx()).ink_muted,
             );
@@ -612,7 +625,7 @@ impl CyclesPage {
         if self.working.is_some() {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label("IntuiCAM works out the program and checks it.");
+                ui.label(tr!("IntuiCAM works out the program and checks it."));
             });
             return None;
         }
@@ -625,20 +638,18 @@ impl CyclesPage {
         }
         if let Some(p) = self.made.problem.clone() {
             if self.steps.is_empty() && p.step.is_none() && self.made.plan.is_some() {
-                ui.label("Add the first step.");
+                ui.label(tr!("Add the first step."));
                 return None;
             }
-            let at = p
-                .step
-                .map_or_else(String::new, |i| format!("Step {}. ", i + 1));
+            let at = p.step.map_or_else(String::new, |i| tr!("Step {}. ", i + 1));
             error_note(ui, Some(&format!("{at}{}", p.text)), "");
             let label = match p.fix {
                 Some(Fix::Diameter { step, diameter }) => {
-                    format!("Make step {} Ø{} mm", step + 1, mm(diameter))
+                    tr!("Make step {} Ø{} mm", step + 1, mm(diameter))
                 }
                 Some(Fix::Insert { shape, .. }) => {
                     let s = Typed::of(&shape);
-                    format!("Add: {} {} before it", s.kind.name(), s.sizes())
+                    tr!("Add: {} {} before it", s.kind.name(), s.sizes())
                 }
                 None => return None,
             };
@@ -650,25 +661,25 @@ impl CyclesPage {
         if let Some(first) = self.made.critical.first() {
             let more = match self.made.critical.len() - 1 {
                 0 => String::new(),
-                n => format!(" And {n} more."),
+                n => tr!(" And {n} more."),
             };
-            error_note(ui, Some(&format!("This must not run. {first}{more}")), "");
+            error_note(ui, Some(&tr!("This must not run. {first}{more}")), "");
             return None;
         }
         let minutes = self.made.plan.as_ref().map_or(0.0, |p| p.cycle_time_s) / 60.0;
-        ui.label(format!(
+        ui.label(tr!(
             "Simulated: no tool hits the bar or the jaws. It takes about {:.0} min.",
             minutes.max(1.0)
         ));
         let front = number(&self.front).unwrap_or(0.0);
         let zero = if front.abs() < 5e-4 {
-            "Set the zero on its end.".to_string()
+            tr!("Set the zero on its end.").to_string()
         } else {
-            format!("Set the zero {} mm behind its end.", mm(front))
+            tr!("Set the zero {} mm behind its end.", mm(front))
         };
         muted(
             ui,
-            &format!(
+            &tr!(
                 "Let the bar stand out {} mm from the jaws. {zero}",
                 mm(number(&self.out).unwrap_or(0.0))
             ),
@@ -676,10 +687,10 @@ impl CyclesPage {
         if !idle {
             muted(
                 ui,
-                "A program runs. This one can be taken when it has ended.",
+                tr!("A program runs. This one can be taken when it has ended."),
             );
         }
-        let go = action(ui, "Take it to the program page", idle);
+        let go = action(ui, tr!("Take it to the program page"), idle);
         (go && !self.made.files.is_empty()).then(|| self.made.files.clone())
     }
 
@@ -702,30 +713,32 @@ impl CyclesPage {
 
     fn bar_form(&mut self, ui: &mut Ui) {
         let chosen = self.material.and_then(|i| self.materials.get(i));
-        let chosen = chosen.map_or("Choose it", |m| m.name.as_str());
+        let chosen = chosen.map_or(tr!("Choose it"), |m| m.name.as_str());
         let names = self.materials.iter().map(|m| m.name.as_str());
-        if let Some(i) = menu(ui, "Material", chosen, self.material, names) {
+        if let Some(i) = menu(ui, tr!("Material"), chosen, self.material, names) {
             self.material = Some(i);
         }
-        size(ui, "Bar Ø", &mut self.bar, "mm");
-        size(ui, "Out of the jaws", &mut self.out, "mm");
-        size(ui, "Left to face", &mut self.front, "mm");
+        size(ui, tr!("Bar Ø"), &mut self.bar, "mm");
+        size(ui, tr!("Out of the jaws"), &mut self.out, "mm");
+        size(ui, tr!("Left to face"), &mut self.front, "mm");
         muted(
             ui,
-            "Left to face is how far the bar's end stands in front of the zero. All lengths and \
-             depths count from the zero.",
+            tr!(
+                "Left to face is how far the bar's end stands in front of the zero. All lengths and \
+             depths count from the zero."
+            ),
         );
         ui.add_space(space::S);
         let on = self.on();
         let names = self.machines.iter().map(|m| m.name.as_str());
         let now = self.machines[on].name.as_str();
-        if let Some(i) = menu(ui, "Lathe", now, Some(on), names) {
+        if let Some(i) = menu(ui, tr!("Lathe"), now, Some(on), names) {
             self.machine = Some(i);
         }
         let on = self.tool_set();
         let names = self.libraries.iter().map(|l| l.name.as_str());
         let now = self.libraries[on].name.as_str();
-        if let Some(i) = menu(ui, "Tool set", now, Some(on), names) {
+        if let Some(i) = menu(ui, tr!("Tool set"), now, Some(on), names) {
             self.tools = Some(i);
             for s in &mut self.steps {
                 s.tool = None;
@@ -736,7 +749,7 @@ impl CyclesPage {
         if there > 0 && there < l.tools.len() {
             muted(
                 ui,
-                &format!(
+                &tr!(
                     "{there} of its {} tools are in the machine's tool table. Only those are used.",
                     l.tools.len()
                 ),
@@ -768,7 +781,7 @@ impl CyclesPage {
         let used = s.last.clone();
         if matches!(s.kind, Kind::Chamfer | Kind::Groove | Kind::Thread) {
             ui.horizontal(|ui| {
-                for (inside, label) in [(false, "Outside"), (true, "Inside")] {
+                for (inside, label) in [(false, tr!("Outside")), (true, tr!("Inside"))] {
                     if choice_of(ui, label, s.inside == inside, 120.0) && s.inside != inside {
                         s.inside = inside;
                         s.tool = None;
@@ -780,7 +793,7 @@ impl CyclesPage {
         }
         if s.kind == Kind::Thread {
             ui.horizontal(|ui| {
-                for (left, label) in [(false, "Right-hand"), (true, "Left-hand")] {
+                for (left, label) in [(false, tr!("Right-hand")), (true, tr!("Left-hand"))] {
                     if choice_of(ui, label, s.left == left, 120.0) {
                         s.left = left;
                         if let Some(t) = &mut s.thread {
@@ -794,60 +807,72 @@ impl CyclesPage {
             Kind::Centre => {
                 muted(
                     ui,
-                    "A centre hole of ISO 6411. The tool decides its size and depth.",
+                    tr!("A centre hole of ISO 6411. The tool decides its size and depth."),
                 );
             }
             Kind::Face => {
-                muted(ui, "Cuts the bar's end down to the zero.");
+                muted(ui, tr!("Cuts the bar's end down to the zero."));
             }
             Kind::Turn => {
-                size(ui, "To Ø", &mut s.diameter, "mm");
-                size(ui, "Length", &mut s.length, "mm");
+                size(ui, tr!("To Ø"), &mut s.diameter, "mm");
+                size(ui, tr!("Length"), &mut s.length, "mm");
             }
             Kind::Bore => {
-                size(ui, "To Ø", &mut s.diameter, "mm");
-                size(ui, "Depth", &mut s.length, "mm");
+                size(ui, tr!("To Ø"), &mut s.diameter, "mm");
+                size(ui, tr!("Depth"), &mut s.length, "mm");
             }
             Kind::Drill => {
-                size(ui, "Depth to the tip", &mut s.length, "mm");
+                size(ui, tr!("Depth to the tip"), &mut s.length, "mm");
             }
             Kind::Chamfer => {
-                size(ui, "Size", &mut s.size, "mm × 45°");
-                size(ui, "Edge at", &mut s.length, "mm");
+                size(ui, tr!("Size"), &mut s.size, "mm × 45°");
+                size(ui, tr!("Edge at"), &mut s.length, "mm");
             }
             Kind::Groove => {
-                size(ui, "Floor Ø", &mut s.diameter, "mm");
-                size(ui, "Starts at", &mut s.length, "mm");
-                size(ui, "Width", &mut s.size, "mm");
+                size(ui, tr!("Floor Ø"), &mut s.diameter, "mm");
+                size(ui, tr!("Starts at"), &mut s.length, "mm");
+                size(ui, tr!("Width"), &mut s.size, "mm");
                 let taken = s.tool.as_ref().or(used.as_ref().map(|u| &u.tool));
                 let tool = taken.and_then(|id| library.get(id));
                 if s.inside && tool.is_some_and(|t| !make::hole_known(t)) {
                     muted(
                         ui,
-                        "How thick the tool's bar is, is not known here. Try whether it goes into \
-                         the hole.",
+                        tr!(
+                            "How thick the tool's bar is, is not known here. Try whether it goes into \
+                         the hole."
+                        ),
                     );
                 }
             }
             Kind::Thread => {
                 let all = threads(&library, s.inside, s.left, bar);
                 let names: Vec<String> = all.iter().map(MetricThread::designation).collect();
-                let now = s.thread.map_or("Choose it".into(), |t| t.designation());
+                let now = s
+                    .thread
+                    .map_or(tr!("Choose it").into(), |t| t.designation());
                 let on = all.iter().position(|t| Some(*t) == s.thread);
-                if let Some(n) = menu(ui, "Thread", &now, on, names.iter().map(String::as_str)) {
+                if let Some(n) = menu(
+                    ui,
+                    tr!("Thread"),
+                    &now,
+                    on,
+                    names.iter().map(String::as_str),
+                ) {
                     s.thread = Some(all[n]);
                 }
-                size(ui, "Length", &mut s.length, "mm");
+                size(ui, tr!("Length"), &mut s.length, "mm");
                 if s.left {
                     muted(
                         ui,
-                        "Cut from a groove behind the thread to the front, the spindle turning \
-                         forward. Use a shim for left-hand threads under the insert.",
+                        tr!(
+                            "Cut from a groove behind the thread to the front, the spindle turning \
+                         forward. Use a shim for left-hand threads under the insert."
+                        ),
                     );
                 }
             }
             Kind::PartOff => {
-                size(ui, "Part's length", &mut s.length, "mm");
+                size(ui, tr!("Part's length"), &mut s.length, "mm");
             }
         }
         ui.add_space(space::S);
@@ -893,27 +918,34 @@ impl CyclesPage {
             .iter()
             .map(|t| format!("T{} {}", t.number, t.name))
             .collect();
-        let now = on.map_or("Best for it", |n| named[n].as_str());
-        if let Some(n) = menu(ui, "Tool", now, on, named.iter().map(String::as_str)) {
+        let now = on.map_or(tr!("Best for it"), |n| named[n].as_str());
+        if let Some(n) = menu(ui, tr!("Tool"), now, on, named.iter().map(String::as_str)) {
             s.tool = Some(suiting[n].id.clone());
         }
         if let Some(u) = &used {
             let n = &u.suggested;
             let deep = if s.kind == Kind::Drill {
-                "Clears chips every"
+                tr!("Clears chips every")
             } else {
-                "Depth of cut"
+                tr!("Depth of cut")
             };
-            own(ui, "Speed", &mut s.speed, n.speed, 0, "m/min");
-            own(ui, "Feed", &mut s.feed, n.feed, 3, "mm a turn");
+            own(ui, tr!("Speed"), &mut s.speed, n.speed, 0, "m/min");
+            own(ui, tr!("Feed"), &mut s.feed, n.feed, 3, tr!("mm a turn"));
             own(ui, deep, &mut s.depth, n.depth, 2, "mm");
-            own(ui, "Last pass", &mut s.finish, n.finish, 3, "mm a turn");
+            own(
+                ui,
+                tr!("Last pass"),
+                &mut s.finish,
+                n.finish,
+                3,
+                tr!("mm a turn"),
+            );
             if [&s.speed, &s.feed, &s.depth, &s.finish]
                 .iter()
                 .any(|v| v.own)
                 && button(
                     ui,
-                    "Back to the suggested numbers",
+                    tr!("Back to the suggested numbers"),
                     Role::Neutral,
                     0.0,
                     true,
@@ -930,15 +962,15 @@ impl CyclesPage {
         let count = self.steps.len();
         ui.horizontal(|ui| {
             let w = (ui.available_width() - 3.0 * space::S) / 3.0;
-            if button(ui, "Earlier", Role::Neutral, w, i > 0) {
+            if button(ui, tr!("Earlier"), Role::Neutral, w, i > 0) {
                 self.steps.swap(i, i - 1);
                 self.shown = Shown::Step(i - 1);
             }
-            if button(ui, "Later", Role::Neutral, w, i + 1 < count) {
+            if button(ui, tr!("Later"), Role::Neutral, w, i + 1 < count) {
                 self.steps.swap(i, i + 1);
                 self.shown = Shown::Step(i + 1);
             }
-            if button(ui, "Remove", Role::Neutral, w, true) {
+            if button(ui, tr!("Remove"), Role::Neutral, w, true) {
                 self.steps.remove(i);
                 self.shown = match i.min(self.steps.len()) {
                     0 if self.steps.is_empty() => Shown::Bar,

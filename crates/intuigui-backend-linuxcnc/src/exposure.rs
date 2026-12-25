@@ -13,6 +13,7 @@
 //! The addresses come from Linux: `/proc/net/fib_trie` (IPv4, `/32 host LOCAL` entries)
 //! and `/proc/net/if_inet6` (IPv6), see `proc(5)`.
 
+use intuigui_words::tr;
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6, TcpStream};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -85,7 +86,7 @@ pub fn warning(open: &[SocketAddr]) -> Option<String> {
     }
     let ports: BTreeSet<u16> = open.iter().map(SocketAddr::port).collect();
     let list = |v: Vec<String>| v.join(", ");
-    Some(format!(
+    Some(tr!(
         "Other computers on the network may be able to control this machine \
          (open ports: {}). Load IntuiGUI's firewall rule to close them.",
         list(ports.iter().map(u16::to_string).collect()),

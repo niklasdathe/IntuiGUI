@@ -170,7 +170,7 @@ fn two_tools_are_set_on_linuxcnc() {
         "Boring bar",
         "Threading tool",
         "Inside threading bar",
-        "Drill",
+        "Drill bit",
     ];
     for n in (2..=16).filter(|n| *n != 7) {
         for kind in kinds {

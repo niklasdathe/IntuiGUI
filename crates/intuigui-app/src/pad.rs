@@ -8,10 +8,12 @@
 //! Digits lie as on a calculator and on machine control panels, 7 8 9 at the top (the
 //! numeric section of ISO/IEC 9995-4; clause **unverified**). Letters for names lie as on a
 //! keyboard (the QWERTY arrangement ISO/IEC 9995-2 builds on; clause **unverified**), beside
-//! the digits, because tool names such as `SCLCR1212-06` mix the two (issue #119).
+//! the digits (in German the QWERTZ arrangement of DIN 2137-1, with ä ö ü ß; clause
+//! **unverified**), because tool names such as `SCLCR1212-06` mix the two (issue #119).
 
 use egui::{Button, Id, Pos2, Rect, Response, RichText, Stroke, TextEdit, Ui, Vec2};
 use intuicam_project::FitRequest;
+use intuigui_words::{is_german, tr};
 
 use crate::design::{self, Role, space, text};
 
@@ -149,14 +151,14 @@ enum Key {
 impl Key {
     fn label(&self) -> String {
         match self {
-            Key::Char(' ') => "Space".into(),
+            Key::Char(' ') => tr!("Space").into(),
             Key::Char(c) => c.to_string(),
-            Key::Shift => "Shift".into(),
-            Key::Delete => "Delete".into(),
-            Key::Clear => "Clear".into(),
-            Key::Set(v) => format!("Largest: Ø{v}"),
+            Key::Shift => tr!("Shift").into(),
+            Key::Delete => tr!("Delete").into(),
+            Key::Clear => tr!("Clear").into(),
+            Key::Set(v) => tr!("Largest: Ø{v}"),
             Key::Fit(c) => (*c).into(),
-            Key::Done => "Done".into(),
+            Key::Done => tr!("Done").into(),
         }
     }
 
@@ -187,6 +189,15 @@ fn widths(row: &[Key], keys: Keys, across: f32) -> Vec<f32> {
     row.iter()
         .map(|k| k.span(keys) * one + (k.span(keys) - 1.0) * space::S)
         .collect()
+}
+
+/// The capital of a letter; `ß` stays, its capital is two letters (or the rare `ẞ`).
+fn capital(c: char) -> char {
+    let mut upper = c.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(one), None) => one,
+        _ => c,
+    }
 }
 
 fn open_id() -> Id {
@@ -233,6 +244,24 @@ fn rows(keys: Keys) -> Vec<Vec<Key>> {
                 Key::Char('.'),
                 Key::Done,
             ],
+        ],
+        // A German keyboard has z and y changed and four letters more; its signs are in the
+        // row of the space here, so that the pad gets no wider.
+        Keys::Words if is_german() => vec![
+            chars("qwertzuiop789"),
+            chars("asdfghjklä456"),
+            chars("yxcvbnmöüß123"),
+            vec![
+                Key::Shift,
+                Key::Char(','),
+                Key::Char('.'),
+                Key::Char('-'),
+                Key::Char('/'),
+                Key::Char(' '),
+                Key::Delete,
+                Key::Char('0'),
+            ],
+            vec![Key::Clear, Key::Done],
         ],
         Keys::Words => vec![
             chars("qwertyuiop789"),
@@ -323,7 +352,7 @@ pub fn field(
     side: Side,
 ) -> Response {
     let hint = if keys == Keys::Command {
-        "e.g. G0 X20 Z2"
+        tr!("e.g. G0 X20 Z2")
     } else {
         ""
     };
@@ -361,7 +390,7 @@ pub fn field(
     if now.capital {
         for key in rows.iter_mut().flatten() {
             if let Key::Char(c) = key {
-                c.make_ascii_uppercase();
+                *c = capital(*c);
             }
         }
     }
@@ -437,7 +466,7 @@ pub fn field(
                 // one capital, then small letters again; a digit or a space changes nothing
                 capital: match &k {
                     Key::Shift => !now.capital,
-                    Key::Char(c) if c.is_ascii_alphabetic() => false,
+                    Key::Char(c) if c.is_alphabetic() => false,
                     Key::Clear => true,
                     _ => now.capital,
                 },
@@ -493,7 +522,7 @@ fn key_button(ui: &mut Ui, key: &Key, width: f32, value: &str, capital: bool) ->
     let r = ui.add_enabled(enabled, b);
     // named as a key, since pages have buttons called "1" too
     let named = match key {
-        Key::Char(c) if *c != ' ' => format!("Key {c}"),
+        Key::Char(c) if *c != ' ' => tr!("Key {c}"),
         _ => label,
     };
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &named));

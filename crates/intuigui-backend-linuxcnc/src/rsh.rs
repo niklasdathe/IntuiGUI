@@ -5,6 +5,7 @@
 //! echo off and verbose on, so every `set` answers `ACK` or `NAK` and every `get` answers
 //! one line; a failure is preceded by an `error: <reason>` line (observed).
 
+use intuigui_words::tr;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
@@ -30,11 +31,10 @@ impl core::fmt::Display for RshError {
             RshError::Io(e) => write!(f, "linuxcncrsh connection: {e}"),
             RshError::Nak(e) => write!(f, "{e}"),
             RshError::Unexpected(e) => write!(f, "unexpected linuxcncrsh reply: {e}"),
-            RshError::TooOld => write!(
-                f,
+            RshError::TooOld => f.write_str(tr!(
                 "this LinuxCNC is older than 2.10. IntuiGUI works only with LinuxCNC 2.10. \
                  Its README says how to install that version"
-            ),
+            )),
         }
     }
 }

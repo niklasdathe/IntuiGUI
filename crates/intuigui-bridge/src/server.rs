@@ -10,6 +10,7 @@
 //! pointing its own name at the lathe (DNS rebinding). There is no password: whoever is in
 //! the network may look while the operator has the viewer switched on.
 
+use intuigui_words::tr;
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
@@ -121,7 +122,7 @@ impl Server {
     /// Serves `page` and the feed at `address`.
     pub fn start(address: SocketAddr, page: Page) -> Result<Server, String> {
         let say = |e: std::io::Error| match e.kind() {
-            ErrorKind::AddrInUse => format!(
+            ErrorKind::AddrInUse => tr!(
                 "port {} is in use by another program on this computer",
                 address.port()
             ),

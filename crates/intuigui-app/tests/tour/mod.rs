@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use egui::Rect;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use intuigui_app::{IntuiGui, design};
@@ -64,7 +65,12 @@ pub fn press(h: &mut H, label: &str) {
     let there = h.query_all_by_label(label).count();
     assert!(there == 1, "{there} of \"{label}\" in {:?}", words(h));
     h.get_by_label(label).scroll_to_me();
-    steps(h, 3);
+    // the page glides there
+    let mut before = Rect::NOTHING;
+    while h.get_by_label(label).rect() != before {
+        before = h.get_by_label(label).rect();
+        steps(h, 3);
+    }
     h.get_by_label(label).click();
     steps(h, 3);
 }
@@ -76,7 +82,7 @@ pub fn choose(h: &mut H, menu: &str, entry: &str) {
 }
 
 /// What the screen says, for a failure.
-fn words(h: &H) -> Vec<String> {
+pub fn words(h: &H) -> Vec<String> {
     let all = h.query_all_by_label_contains("");
     all.filter_map(|n| n.accesskit_node().label()).collect()
 }
@@ -94,7 +100,7 @@ pub fn enter(h: &mut H, label: &str, value: &str) {
 
 pub fn wait_for(h: &mut H, label: &str) {
     let t0 = Instant::now();
-    while h.query_by_label_contains(label).is_none() {
+    while h.query_all_by_label_contains(label).next().is_none() {
         assert!(t0.elapsed() < Duration::from_secs(120), "no \"{label}\"");
         std::thread::sleep(Duration::from_millis(20));
         h.step();
@@ -225,4 +231,52 @@ pub fn picture(h: &mut H, kind: &str, name: &str) {
     let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
     img.save(to.join(format!("{kind}-{name}.png")))
         .unwrap_or_else(|e| panic!("save: {e}"));
+}
+
+/// What can be pressed or typed into: its layer, its name, the part of it that is shown (a
+/// scroll area cuts the rest off) and how much of its width is not.
+fn targets(h: &H) -> Vec<(egui::LayerId, String, Rect, f32)> {
+    use egui::accesskit::Role;
+    let mut named = std::collections::HashMap::new();
+    for n in h.query_all_by_label_contains("") {
+        let n = n.accesskit_node();
+        let what = [Role::Button, Role::TextInput, Role::ComboBox, Role::Slider];
+        if what.contains(&n.role()) {
+            named.insert(n.locate().0, n.label().unwrap_or_default());
+        }
+    }
+    h.ctx.viewport(|v| {
+        let layers = v.prev_pass.widgets.layers();
+        layers
+            .flat_map(|(layer, rects)| rects.iter().map(move |r| (*layer, r)))
+            .filter(|(_, r)| r.visible && r.interact_rect.is_positive())
+            .filter_map(|(layer, r)| {
+                let name = named.get(&r.id.accesskit_id())?;
+                let cut = r.rect.width() - r.interact_rect.width();
+                Some((layer, name.clone(), r.interact_rect, cut))
+            })
+            .collect()
+    })
+}
+
+/// Notes in `wrong` what leaves the page or lies over another target of the same layer.
+pub fn fits(h: &H, name: &str, wrong: &mut Vec<String>) {
+    let screen = h.ctx.content_rect().size();
+    let all = targets(h);
+    assert!(all.len() > 9, "{name}: {all:?}");
+    for (i, (layer, a, ra, cut)) in all.iter().enumerate() {
+        // a pad may lie in the page's margin
+        let side = if name.contains("pad") { 8.0 } else { 24.0 };
+        if ra.left() < side || ra.right() > screen.x - side || ra.bottom() > screen.y - side {
+            wrong.push(format!("{name}: {a} at {ra:?} leaves the page"));
+        }
+        if *cut > 1.0 {
+            wrong.push(format!("{name}: {a} is cut off sideways by {cut} px"));
+        }
+        for (other, b, rb, _) in &all[i + 1..] {
+            if layer == other && ra.shrink(1.0).intersects(rb.shrink(1.0)) {
+                wrong.push(format!("{name}: {a} {ra:?} and {b} {rb:?}"));
+            }
+        }
+    }
 }

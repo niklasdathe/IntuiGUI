@@ -1,0 +1,2730 @@
+# German words of IntuiGUI, read while compiling by `tr!` (crates/intuigui-words).
+# Any PO editor opens this file. Placeholders are those of Rust's `format!`.
+msgid ""
+msgstr ""
+"Project-Id-Version: IntuiGUI\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+# viewer/src/page
+msgid "Only watching. No control from here."
+msgstr "Nur zusehen. Von hier lässt sich nichts steuern."
+
+msgid "Load this page again"
+msgstr "Diese Seite neu laden"
+
+msgid "IntuiGUI on the lathe has been updated."
+msgstr "IntuiGUI an der Drehmaschine wurde aktualisiert."
+
+msgid "Looking for the lathe"
+msgstr "Drehmaschine wird gesucht"
+
+msgid "Is IntuiGUI running, and this phone in the same network?"
+msgstr "Läuft IntuiGUI, und ist dieses Telefon im selben Netz?"
+
+msgid "No contact"
+msgstr "Kein Kontakt"
+
+msgid "What you see is {age:.0} s old. The machine may have changed since."
+msgstr "Dieser Stand ist {age:.0} s alt. Die Maschine kann sich seitdem verändert haben."
+
+msgid "No contact with the machine"
+msgstr "Kein Kontakt zur Maschine"
+
+msgid "Tool position (work, mm)"
+msgstr "Werkzeugposition (Werkstück, mm)"
+
+msgid "{name}, not homed"
+msgstr "{name}, nicht referenziert"
+
+msgid "stopped"
+msgstr "steht"
+
+msgid "turning"
+msgstr "dreht"
+
+msgid "{:.0} rpm"
+msgstr "{:.0} U/min"
+
+msgid "Spindle"
+msgstr "Spindel"
+
+msgid "none"
+msgstr "ohne"
+
+msgid "Tool"
+msgstr "Werkzeug"
+
+msgid "Feed"
+msgstr "Vorschub"
+
+msgid "Not running"
+msgstr "Läuft nicht"
+
+msgid "Line {}"
+msgstr "Zeile {}"
+
+msgid "{:.0} %, {} left as planned, line {}"
+msgstr "{:.0} %, noch {} wie geplant, Zeile {}"
+
+msgid "The toolpath shows when this program is open on the lathe's screen."
+msgstr "Der Werkzeugweg erscheint, wenn dieses Programm an der Drehmaschine geöffnet ist."
+
+msgid "No program is loaded."
+msgstr "Kein Programm geladen."
+
+msgid "Error"
+msgstr "Fehler"
+
+msgid "Not done"
+msgstr "Nicht ausgeführt"
+
+msgid "Message"
+msgstr "Meldung"
+
+msgid ", {:.0} min before the newest"
+msgstr ", {:.0} min vor der neuesten"
+
+# viewer/src/progress
+msgid "under a minute"
+msgstr "unter einer Minute"
+
+msgid "about {minutes} min"
+msgstr "etwa {minutes} min"
+
+msgid "about {} h {} min"
+msgstr "etwa {} h {} min"
+
+# viewer/src/state
+msgid "Check the lid"
+msgstr "Haube prüfen"
+
+msgid "A sensor says shut although it is open. Look for a magnet there, then unlock again."
+msgstr "Ein Sensor meldet zu, obwohl sie offen ist. Dort nach einem Magneten sehen, dann neu entriegeln."
+
+msgid "Lid came open"
+msgstr "Haube ging auf"
+
+msgid "The lathe switched itself off. Shut the lid, then reset."
+msgstr "Die Drehmaschine hat sich abgeschaltet. Haube schließen, dann zurücksetzen."
+
+msgid "Try the lid"
+msgstr "Haube ausprobieren"
+
+msgid "Unlock it once and shut it again. This checks its sensors."
+msgstr "Einmal entriegeln und wieder schließen. Das prüft ihre Sensoren."
+
+msgid "Lid open"
+msgstr "Haube offen"
+
+msgid "Nothing turns or moves. Shut the lid to go on."
+msgstr "Nichts dreht oder fährt. Zum Weitermachen die Haube schließen."
+
+msgid "Lid not shut"
+msgstr "Haube nicht zu"
+
+msgid "Its latch is open. Press the lid shut to go on."
+msgstr "Ihr Riegel ist offen. Zum Weitermachen die Haube zudrücken."
+
+msgid "Emergency stop"
+msgstr "Not-Halt"
+
+msgid "Switched off"
+msgstr "Ausgeschaltet"
+
+msgid "Shut the lid first, then switch on again."
+msgstr "Erst die Haube schließen, dann wieder einschalten."
+
+msgid "Release the emergency stop button, then reset."
+msgstr "Not-Halt-Taster lösen, dann zurücksetzen."
+
+msgid "The drives are off. Switch on to move the machine."
+msgstr "Die Antriebe sind aus. Zum Bewegen der Maschine einschalten."
+
+msgid "Running program"
+msgstr "Programm läuft"
+
+msgid "Moving"
+msgstr "Fährt"
+
+msgid "The machine is working."
+msgstr "Die Maschine arbeitet."
+
+msgid "Running one line"
+msgstr "Eine Zeile läuft"
+
+msgid "Holds again at the end of the line."
+msgstr "Hält am Ende der Zeile wieder an."
+
+msgid "Paused"
+msgstr "Pause"
+
+msgid "Motion is held. Continue, or stop the program."
+msgstr "Die Bewegung ist angehalten. Fortsetzen oder das Programm stoppen."
+
+msgid "Not homed"
+msgstr "Nicht referenziert"
+
+msgid "The machine does not know where it is yet. Home all axes."
+msgstr "Die Maschine weiß noch nicht, wo sie steht. Alle Achsen referenzieren."
+
+msgid "Ready"
+msgstr "Bereit"
+
+msgid "Switched on and homed."
+msgstr "Eingeschaltet und referenziert."
+
+msgid "Spindle load {percent:.0} %: too much for long"
+msgstr "Spindellast {percent:.0} %: auf Dauer zu viel"
+
+msgid "Spindle load {percent:.0} %"
+msgstr "Spindellast {percent:.0} %"
+
+# viewer/src/backplot
+msgid "Cannot draw this program: {e}"
+msgstr "Dieses Programm lässt sich nicht zeichnen: {e}"
+
+# core/src/job
+msgid "Blocked by its job file."
+msgstr "Von seiner Auftragsdatei gesperrt."
+
+msgid "The job file {name} cannot be read: {e}."
+msgstr "Die Auftragsdatei {name} ist nicht lesbar: {e}."
+
+msgid "{file} was changed after IntuiCAM checked it. Post it again from IntuiCAM."
+msgstr "{file} wurde nach der Prüfung durch IntuiCAM geändert. Bitte aus IntuiCAM neu ausgeben."
+
+msgid "IntuiCAM found a critical problem in this program."
+msgstr "IntuiCAM fand ein kritisches Problem in diesem Programm."
+
+msgid "IntuiCAM found {} critical problems in this program."
+msgstr "IntuiCAM fand {} kritische Probleme in diesem Programm."
+
+msgid "T{number} ({name}) is not in the machine's tool table."
+msgstr "T{number} ({name}) ist nicht in der Werkzeugtabelle der Maschine."
+
+msgid "T{number} has nose radius {table_mm} mm in the machine's tool table; IntuiCAM planned with {job_mm} mm."
+msgstr "T{number} hat in der Werkzeugtabelle der Maschine den Schneidenradius {table_mm} mm; IntuiCAM plante mit {job_mm} mm."
+
+msgid "T{number} has orientation {t} in the machine's tool table; IntuiCAM planned with {job}."
+msgstr "T{number} hat in der Werkzeugtabelle der Maschine die Schneidenlage {t}; IntuiCAM plante mit {job}."
+
+msgid "T{number} has no orientation in the machine's tool table; IntuiCAM planned with {job}."
+msgstr "T{number} hat in der Werkzeugtabelle der Maschine keine Schneidenlage; IntuiCAM plante mit {job}."
+
+msgid "The machine's tool table cannot be read: {e}"
+msgstr "Die Werkzeugtabelle der Maschine ist nicht lesbar: {e}"
+
+# core/src/readback
+msgid "Collisions with the bar, the chuck and the tools are not checked. IntuiCAM checks them for the programs it makes."
+msgstr "Zusammenstöße mit Stange, Futter und Werkzeugen sind nicht geprüft. IntuiCAM prüft sie bei seinen eigenen Programmen."
+
+msgid "Line {}: {what}."
+msgstr "Zeile {}: {what}."
+
+msgid "The machine does not say how far its axes may go, so the program was not checked for that."
+msgstr "Die Maschine sagt nicht, wie weit ihre Achsen fahren dürfen. Das Programm wurde darauf nicht geprüft."
+
+msgid "Line {} changes to {name}, which is not in use now. The moves after it were not checked against the machine's limits."
+msgstr "Zeile {} wechselt auf {name}, das gerade nicht aktiv ist. Die Bewegungen danach wurden nicht gegen die Grenzen der Maschine geprüft."
+
+msgid "The machine's tool table was not read, so the program's tools were not checked."
+msgstr "Die Werkzeugtabelle der Maschine wurde nicht gelesen, die Werkzeuge des Programms sind also ungeprüft."
+
+msgid "Line {line} calls T{t}, which is not in the machine's tool table."
+msgstr "Zeile {line} ruft T{t} auf, das nicht in der Werkzeugtabelle der Maschine steht."
+
+msgid "lower"
+msgstr "untere"
+
+msgid "upper"
+msgstr "obere"
+
+msgid "Line {} goes {} mm past the {side} {axis} limit. That is with the zero point and tool offsets as they are now."
+msgstr "Zeile {0} fährt {1} mm über die {side} Grenze von {axis}. Das gilt für den jetzigen Nullpunkt und die jetzigen Werkzeugmaße."
+
+msgid "Line {line} moves at a feed while the spindle stands still."
+msgstr "Zeile {line} fährt im Vorschub, während die Spindel steht."
+
+msgid "Line {line} runs at constant surface speed (G96) without a highest speed (D): near the centre the spindle goes as fast as it can."
+msgstr "Zeile {line} läuft mit konstanter Schnittgeschwindigkeit (G96) ohne Höchstdrehzahl (D): Nahe der Mitte dreht die Spindel, so schnell sie kann."
+
+msgid "Line {line} asks for {speed:.0} rpm. This spindle turns at {most:.0} rpm at most."
+msgstr "Zeile {line} verlangt {speed:.0} U/min. Diese Spindel dreht höchstens {most:.0} U/min."
+
+# app/src/lib
+msgid "IntuiGUI cannot control this machine"
+msgstr "IntuiGUI kann diese Maschine nicht steuern"
+
+msgid "The machine itself may still be on. Close this window when you have read this."
+msgstr "Die Maschine selbst kann noch an sein. Dieses Fenster nach dem Lesen schließen."
+
+msgid "Screen"
+msgstr "Anzeige"
+
+msgid "Theme file: {e}"
+msgstr "Designdatei: {e}"
+
+# app/src/log
+msgid "No messages yet."
+msgstr "Noch keine Meldungen."
+
+msgid "Newest first. Time since IntuiGUI started."
+msgstr "Neueste zuerst. Zeit seit dem Start von IntuiGUI."
+
+# app/src/machine
+msgid "Unlock lid"
+msgstr "Haube entriegeln"
+
+msgid "Reset emergency stop"
+msgstr "Not-Halt zurücksetzen"
+
+msgid "Switch on"
+msgstr "Einschalten"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Continue"
+msgstr "Fortsetzen"
+
+msgid "Home all axes"
+msgstr "Alle Achsen referenzieren"
+
+msgid "Stop program"
+msgstr "Programm stoppen"
+
+msgid "Switch off"
+msgstr "Ausschalten"
+
+msgid "Manual"
+msgstr "Hand"
+
+msgid "Program"
+msgstr "Programm"
+
+msgid "Commands"
+msgstr "Befehle"
+
+msgid "Not while a program runs."
+msgstr "Nicht, während ein Programm läuft."
+
+msgid "Switch the machine on first."
+msgstr "Erst die Maschine einschalten."
+
+msgid "Shut the lid first."
+msgstr "Erst die Haube schließen."
+
+msgid "Home the machine first."
+msgstr "Erst die Maschine referenzieren."
+
+msgid "up to {:.0}"
+msgstr "bis {:.0}"
+
+msgid "up to {:.0}, reverse {:.0}"
+msgstr "bis {:.0}, rückwärts {:.0}"
+
+msgid "not read yet"
+msgstr "noch nicht gelesen"
+
+msgid "Command"
+msgstr "Befehl"
+
+msgid "No connection"
+msgstr "Keine Verbindung"
+
+msgid "IntuiGUI cannot reach the controller."
+msgstr "IntuiGUI erreicht die Steuerung nicht."
+
+msgid "Machine"
+msgstr "Maschine"
+
+msgid "Cycles"
+msgstr "Zyklen"
+
+msgid "Tools"
+msgstr "Werkzeuge"
+
+msgid "Messages"
+msgstr "Meldungen"
+
+msgid "3D twin"
+msgstr "3D-Bild"
+
+msgid "1 new error"
+msgstr "1 neuer Fehler"
+
+msgid "{n} new errors"
+msgstr "{n} neue Fehler"
+
+msgid "Jog"
+msgstr "Verfahren"
+
+msgid "The lid opens as soon as the chuck stands."
+msgstr "Die Haube öffnet, sobald das Futter steht."
+
+msgid "Latest messages"
+msgstr "Letzte Meldungen"
+
+msgid "Move the tool (X is radial: Ø changes by twice the step)"
+msgstr "Werkzeug bewegen (X ist radial: Ø ändert sich um den doppelten Schritt)"
+
+msgid "Move the tool: {why}"
+msgstr "Werkzeug bewegen: {why}"
+
+msgid "Hold"
+msgstr "Dauer"
+
+msgid "Jog {label}"
+msgstr "{label} verfahren"
+
+msgid "Spindle: {why}"
+msgstr "Spindel: {why}"
+
+msgid "Spindle: it turns only {} rpm."
+msgstr "Spindel: Sie dreht nur {} U/min."
+
+msgid "Speed"
+msgstr "Drehzahl"
+
+msgid "rpm"
+msgstr "U/min"
+
+msgid "Forward"
+msgstr "Vorwärts"
+
+msgid "Reverse"
+msgstr "Rückwärts"
+
+msgid "Stop"
+msgstr "Stopp"
+
+msgid "Spindle {label}"
+msgstr "Spindel {label}"
+
+msgid "Coolant off"
+msgstr "Kühlmittel aus"
+
+msgid "Coolant on"
+msgstr "Kühlmittel an"
+
+msgid "Coolant"
+msgstr "Kühlmittel"
+
+msgid "Type a command (G-code)"
+msgstr "Befehl eingeben (G-Code)"
+
+msgid "Type a command: {why}"
+msgstr "Befehl eingeben: {why}"
+
+msgid "Run command"
+msgstr "Befehl ausführen"
+
+msgid "Earlier (tap to run again)"
+msgstr "Frühere (zum Wiederholen antippen)"
+
+msgid "Overrides"
+msgstr "Korrekturen"
+
+msgid "Feed override"
+msgstr "Vorschubkorrektur"
+
+msgid "Spindle override"
+msgstr "Drehzahlkorrektur"
+
+msgid "not homed"
+msgstr "nicht referenziert"
+
+msgid "turning (M3)"
+msgstr "dreht (M3)"
+
+msgid "turning (M4)"
+msgstr "dreht (M4)"
+
+msgid "stopping"
+msgstr "hält an"
+
+msgid ", {r:.0} rpm"
+msgstr ", {r:.0} U/min"
+
+msgid "{name}, line {}"
+msgstr "{name}, Zeile {}"
+
+# app/src/pad
+msgid "Space"
+msgstr "Leer"
+
+msgid "Shift"
+msgstr "Umschalt"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "Clear"
+msgstr "Leeren"
+
+msgid "Largest: Ø{v}"
+msgstr "Größter: Ø{v}"
+
+msgid "Done"
+msgstr "Fertig"
+
+msgid "Key {c}"
+msgstr "Taste {c}"
+
+# app/src/phone
+msgid "Watch on a phone"
+msgstr "Am Telefon zusehen"
+
+msgid "The lathe's screen gets no status from its controller."
+msgstr "Der Bildschirm der Drehmaschine bekommt keinen Zustand von ihrer Steuerung."
+
+msgid "The page for phones is not installed ({e})."
+msgstr "Die Seite für Telefone ist nicht installiert ({e})."
+
+msgid "Phones cannot watch: {e}."
+msgstr "Telefone können nicht zusehen: {e}."
+
+msgid "Watch on a phone: on"
+msgstr "Am Telefon zusehen: an"
+
+msgid "Point the phone's camera at the code. The phone has to be in the same network. Watching now: {viewers}."
+msgstr "Die Kamera des Telefons auf den Code richten. Das Telefon muss im selben Netz sein. Es sehen zu: {viewers}."
+
+msgid "This computer is in no network, so no phone can reach it."
+msgstr "Dieser Rechner ist in keinem Netz, kein Telefon kann ihn erreichen."
+
+msgid "Shows the machine's state, the program and the tool position on phones and computers in this network. Nobody can control the machine with it."
+msgstr "Zeigt Maschinenzustand, Programm und Werkzeugposition auf Telefonen und Rechnern in diesem Netz. Niemand kann damit die Maschine steuern."
+
+msgid "Stop showing"
+msgstr "Nicht mehr zeigen"
+
+msgid "Show on phones"
+msgstr "Auf Telefonen zeigen"
+
+msgid "Close"
+msgstr "Schließen"
+
+# app/src/closing
+msgid "A program or a command is still running. Stop it first."
+msgstr "Ein Programm oder Befehl läuft noch. Erst stoppen."
+
+msgid "The machine is still moving. Wait until it stands."
+msgstr "Die Maschine fährt noch. Warten, bis sie steht."
+
+msgid "The spindle is still turning. Stop it, then wait until it stands."
+msgstr "Die Spindel dreht noch. Stoppen und warten, bis sie steht."
+
+msgid "Ending {name} …"
+msgstr "{name} wird beendet …"
+
+msgid "{name} has not ended."
+msgstr "{name} wurde nicht beendet."
+
+msgid "Close IntuiGUI and end {name}?"
+msgstr "IntuiGUI schließen und {name} beenden?"
+
+msgid "If only IntuiGUI closes, {name} keeps running and the machine has no screen."
+msgstr "Schließt nur IntuiGUI, läuft {name} weiter und die Maschine hat keinen Bildschirm."
+
+msgid "End {name} and close"
+msgstr "{name} beenden und schließen"
+
+msgid "Close only IntuiGUI"
+msgstr "Nur IntuiGUI schließen"
+
+msgid "Back to the machine"
+msgstr "Zurück zur Maschine"
+
+msgid "{name} did not end: {e}."
+msgstr "{name} ließ sich nicht beenden: {e}."
+
+msgid "{} has ended"
+msgstr "{} ist beendet"
+
+msgid "second"
+msgstr "Sekunde"
+
+msgid "seconds"
+msgstr "Sekunden"
+
+msgid "IntuiGUI closes in {seconds} {unit}."
+msgstr "IntuiGUI schließt in {seconds} {unit}."
+
+msgid "Close now"
+msgstr "Jetzt schließen"
+
+msgid "Keep it open to read the messages"
+msgstr "Offen lassen, um die Meldungen zu lesen"
+
+# app/src/files
+msgid "This folder cannot be read: {e}"
+msgstr "Dieser Ordner ist nicht lesbar: {e}"
+
+msgid "No program folder set (start with --programs DIR)."
+msgstr "Kein Programmordner angegeben (mit --programs ORDNER starten)."
+
+msgid "Folder: {}"
+msgstr "Ordner: {}"
+
+msgid "Back to {}"
+msgstr "Zurück zu {}"
+
+msgid "By name"
+msgstr "Nach Name"
+
+msgid "Newest first"
+msgstr "Neueste zuerst"
+
+msgid "No programs in this folder."
+msgstr "Keine Programme in diesem Ordner."
+
+# app/src/report
+msgid "OK"
+msgstr "OK"
+
+msgid "Too large"
+msgstr "Zu groß"
+
+msgid "Too small"
+msgstr "Zu klein"
+
+msgid "Not sure"
+msgstr "Unsicher"
+
+msgid "Not measured"
+msgstr "Nicht gemessen"
+
+msgid "The uncertainty leaves out: {open}."
+msgstr "Die Unsicherheit lässt aus: {open}."
+
+msgid "The report has no {}. They can stand in report.toml beside the programs."
+msgstr "Im Bericht fehlt: {}. Das kann in report.toml neben den Programmen stehen."
+
+msgid "1 size is"
+msgstr "1 Maß ist"
+
+msgid "{n} sizes are"
+msgstr "{n} Maße sind"
+
+msgid "{} outside the limits."
+msgstr "{} außerhalb der Grenzen."
+
+msgid "{} too close to a limit to tell."
+msgstr "{} zu nah an einer Grenze für ein Urteil."
+
+msgid "Every size the scan measured is within its limits."
+msgstr "Jedes gemessene Maß liegt in seinen Grenzen."
+
+msgid "The scan measured none of the sizes."
+msgstr "Der Scan hat keines der Maße gemessen."
+
+msgid "Size"
+msgstr "Maß"
+
+msgid "Limits"
+msgstr "Grenzen"
+
+msgid "Measured"
+msgstr "Gemessen"
+
+msgid "{} to {}"
+msgstr "{} bis {}"
+
+msgid "up to {}"
+msgstr "bis {}"
+
+msgid "{} more sizes of the drawing were not measured: the scanner sees outside diameters only."
+msgstr "{} weitere Maße der Zeichnung wurden nicht gemessen: Der Scanner sieht nur Außendurchmesser."
+
+# app/src/demo
+msgid "Demo: a stand-in lathe, no real machine."
+msgstr "Demo: eine nachgebildete Drehmaschine, keine echte."
+
+# app/src/twin
+msgid "The controller does not say which machine it is."
+msgstr "Die Steuerung sagt nicht, welche Maschine sie steuert."
+
+msgid "There is no 3D model of this machine: {name}."
+msgstr "Von dieser Maschine gibt es kein 3D-Modell: {name}."
+
+msgid "Station not known, drawn at 1"
+msgstr "Station unbekannt, gezeichnet auf 1"
+
+msgid "Turret at station {s}"
+msgstr "Revolver auf Station {s}"
+
+msgid "{name}, simplified · reading its 3D model …"
+msgstr "{name}, vereinfacht · 3D-Modell wird gelesen …"
+
+msgid "{name}, lid left out"
+msgstr "{name}, ohne Haube gezeichnet"
+
+msgid "{name}, simplified · its 3D model cannot be read: {why}"
+msgstr "{name}, vereinfacht · 3D-Modell nicht lesbar: {why}"
+
+msgid "{name}, simplified"
+msgstr "{name}, vereinfacht"
+
+msgid "{}   ·   Uncut bar, {:.0} mm out"
+msgstr "{}   ·   Unbearbeitete Stange, steht {:.0} mm vor"
+
+msgid "No tool or collision check"
+msgstr "Keine Werkzeug- oder Kollisionsprüfung"
+
+msgid "Waiting for machine X and Z feedback"
+msgstr "Warten auf Maschinenposition X und Z"
+
+msgid "No encoder · chuck angle unknown"
+msgstr "Kein Drehgeber · Futterwinkel unbekannt"
+
+msgid "Machine   X radius {:.3}   Z {:.3} mm   ·   {spindle}"
+msgstr "Maschine   X-Radius {:.3}   Z {:.3} mm   ·   {spindle}"
+
+msgid "Axes not homed"
+msgstr "Achsen nicht referenziert"
+
+msgid "Reset view"
+msgstr "Ansicht zurücksetzen"
+
+# app/src/tools
+msgid "Set to the centre of the nose"
+msgstr "Auf die Mitte des Schneidenradius gesetzt"
+
+msgid "On the axis (drills)"
+msgstr "Auf der Achse (Bohrer)"
+
+msgid "the chuck"
+msgstr "zum Futter"
+
+msgid "the tailstock"
+msgstr "zum Reitstock"
+
+msgid "the axis"
+msgstr "zur Achse"
+
+msgid "the outside"
+msgstr "nach außen"
+
+msgid "Cuts towards {}"
+msgstr "Schneidet {}"
+
+msgid "The nose radius is not a number."
+msgstr "Der Schneidenradius ist keine Zahl."
+
+msgid "The nose radius cannot be negative."
+msgstr "Der Schneidenradius kann nicht negativ sein."
+
+msgid "The X offset is not a number."
+msgstr "Das X-Maß ist keine Zahl."
+
+msgid "The Z offset is not a number."
+msgstr "Das Z-Maß ist keine Zahl."
+
+msgid "The X wear is not a number."
+msgstr "Der X-Verschleiß ist keine Zahl."
+
+msgid "The Z wear is not a number."
+msgstr "Der Z-Verschleiß ist keine Zahl."
+
+msgid "That is too much for wear. Touch the tool off again."
+msgstr "Das ist zu viel für Verschleiß. Das Werkzeug neu ankratzen."
+
+msgid "The number has to be from 1 to {HIGHEST_TOOL}."
+msgstr "Die Nummer muss zwischen 1 und {HIGHEST_TOOL} liegen."
+
+msgid "T{n} is already in the table."
+msgstr "T{n} ist schon in der Tabelle."
+
+msgid "Reading the tool table."
+msgstr "Die Werkzeugtabelle wird gelesen."
+
+msgid "The tool table cannot be read: {e}"
+msgstr "Die Werkzeugtabelle ist nicht lesbar: {e}"
+
+msgid "The tool table is empty."
+msgstr "Die Werkzeugtabelle ist leer."
+
+msgid "Nothing can be set now. {why}"
+msgstr "Jetzt lässt sich nichts einstellen. {why}"
+
+msgid "Add a tool"
+msgstr "Werkzeug anlegen"
+
+msgid "New tool"
+msgstr "Neues Werkzeug"
+
+msgid "New name"
+msgstr "Neuer Name"
+
+msgid "Add T{n}"
+msgstr "T{n} anlegen"
+
+msgid "Add"
+msgstr "Anlegen"
+
+msgid "T{number} added"
+msgstr "T{number} angelegt"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Tool {n}"
+msgstr "Werkzeug {n}"
+
+msgid "No name"
+msgstr "Kein Name"
+
+msgid "T{n} is in the toolpost"
+msgstr "T{n} ist im Halter"
+
+msgid "T{n} in place"
+msgstr "T{n} eingesetzt"
+
+msgid "In the toolpost, its offsets are in use"
+msgstr "Im Halter, seine Maße gelten"
+
+msgid "The position is shown without this tool's offsets."
+msgstr "Die Position ist ohne die Maße dieses Werkzeugs gezeigt."
+
+msgid "Use the offsets of T{n}"
+msgstr "Maße von T{n} verwenden"
+
+msgid "Offsets of T{n}"
+msgstr "Maße von T{n}"
+
+msgid "Wear of T{n}"
+msgstr "Verschleiß von T{n}"
+
+msgid "Touch off"
+msgstr "Ankratzen"
+
+msgid "Values"
+msgstr "Werte"
+
+msgid "Set all"
+msgstr "Alle setzen"
+
+msgid "Put T{n} in the toolpost and press the button above first."
+msgstr "Erst T{n} in den Halter setzen und oben den Knopf drücken."
+
+msgid "X: turn a diameter, move away along Z, measure it"
+msgstr "X: Durchmesser drehen, in Z wegfahren, messen"
+
+msgid "Measured Ø"
+msgstr "Gemessen Ø"
+
+msgid "Set X"
+msgstr "X setzen"
+
+msgid "X wear"
+msgstr "X-Verschleiß"
+
+msgid "X of T{n}"
+msgstr "X von T{n}"
+
+msgid "Z: touch a face whose Z you know"
+msgstr "Z: eine Fläche ankratzen, deren Z bekannt ist"
+
+msgid "Z of the face"
+msgstr "Z der Fläche"
+
+msgid "Set Z"
+msgstr "Z setzen"
+
+msgid "Z wear"
+msgstr "Z-Verschleiß"
+
+msgid "Z of T{n}"
+msgstr "Z von T{n}"
+
+msgid "Remove T{n} from the table"
+msgstr "T{n} aus der Tabelle entfernen"
+
+msgid "Remove T{n}?"
+msgstr "T{n} entfernen?"
+
+msgid "Its offsets are lost. Programs that call it will not run."
+msgstr "Seine Maße gehen verloren. Programme, die es aufrufen, laufen dann nicht."
+
+msgid "Remove T{n}"
+msgstr "T{n} entfernen"
+
+msgid "T{n} removed"
+msgstr "T{n} entfernt"
+
+msgid "Keep T{n}"
+msgstr "T{n} behalten"
+
+msgid "Values in the tool table"
+msgstr "Werte in der Werkzeugtabelle"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Nose radius"
+msgstr "Schneidenradius"
+
+msgid "X offset"
+msgstr "X-Maß"
+
+msgid "Z offset"
+msgstr "Z-Maß"
+
+msgid "Orientation {}"
+msgstr "Schneidenlage {}"
+
+msgid "Save values"
+msgstr "Werte speichern"
+
+msgid "Name of T{number}"
+msgstr "Name von T{number}"
+
+msgid "Values of T{number}"
+msgstr "Werte von T{number}"
+
+msgid "Zero point of the part"
+msgstr "Nullpunkt des Werkstücks"
+
+msgid "Zero point {word}"
+msgstr "Nullpunkt {word}"
+
+msgid "Say which tool is in the toolpost first."
+msgstr "Erst angeben, welches Werkzeug im Halter ist."
+
+msgid "Z of the front face"
+msgstr "Z der Stirnfläche"
+
+msgid "Set the zero point here"
+msgstr "Nullpunkt hier setzen"
+
+msgid "Zero point"
+msgstr "Nullpunkt"
+
+msgid "X zero is {} mm off the spindle axis."
+msgstr "Der X-Nullpunkt liegt {} mm neben der Spindelachse."
+
+msgid "Put X zero on the axis"
+msgstr "X-Nullpunkt auf die Achse legen"
+
+msgid "Zero point X"
+msgstr "Nullpunkt X"
+
+msgid "{} offset"
+msgstr "{}-Maß"
+
+msgid "{name}: {} now, will be {}"
+msgstr "{name}: jetzt {}, wird {}"
+
+msgid "{name}: {} now"
+msgstr "{name}: jetzt {}"
+
+msgid "Number"
+msgstr "Nummer"
+
+msgid "In place  "
+msgstr "Im Halter  "
+
+# app/src/program
+msgid "Pick a program."
+msgstr "Ein Programm auswählen."
+
+msgid "unreadable: {e}"
+msgstr "nicht lesbar: {e}"
+
+msgid "scan"
+msgstr "Scan"
+
+msgid "part"
+msgstr "Teil"
+
+msgid "The changes are not saved: {}: {e}"
+msgstr "Die Änderungen sind nicht gespeichert: {}: {e}"
+
+msgid "{} tools differ from the machine's tool table."
+msgstr "{} Werkzeuge weichen von der Werkzeugtabelle der Maschine ab."
+
+msgid "IntuiCAM did not release this program: {e}"
+msgstr "IntuiCAM hat dieses Programm nicht freigegeben: {e}"
+
+msgid "Scan the finished part"
+msgstr "Fertiges Teil scannen"
+
+msgid "Scan it again"
+msgstr "Neu scannen"
+
+msgid "Scan a part"
+msgstr "Teil scannen"
+
+msgid "the scanner stands in front. Push it back and say so on the Program page"
+msgstr "Der Scanner steht vorn. Zurückschieben und das auf der Programmseite bestätigen"
+
+msgid "The scan is not saved: {}: {e}."
+msgstr "Der Scan ist nicht gespeichert: {}: {e}."
+
+msgid "{} is saved. It does not open: {e}."
+msgstr "{} ist gespeichert, lässt sich aber nicht öffnen: {e}."
+
+msgid "Programs"
+msgstr "Programme"
+
+msgid "Changes"
+msgstr "Änderungen"
+
+msgid "Scanned part"
+msgstr "Gescanntes Teil"
+
+msgid "Part"
+msgstr "Teil"
+
+msgid "Part and program"
+msgstr "Teil und Programm"
+
+msgid "Scan"
+msgstr "Scan"
+
+msgid "Pick a program on the left."
+msgstr "Links ein Programm auswählen."
+
+msgid "{name}  ·  {} operations"
+msgstr "{name}  ·  {} Schritte"
+
+msgid "Plan"
+msgstr "Plan"
+
+msgid "{}  ·  {} lines{}"
+msgstr "{}  ·  {} Zeilen{}"
+
+msgid "  ·  line {line}"
+msgstr "  ·  Zeile {line}"
+
+msgid "Run program"
+msgstr "Programm starten"
+
+msgid "One line"
+msgstr "Eine Zeile"
+
+msgid "Toolpath"
+msgstr "Weg"
+
+msgid "Program check"
+msgstr "Programmprüfung"
+
+msgid "IntuiCAM check"
+msgstr "IntuiCAM-Prüfung"
+
+msgid "Blocked: {why}"
+msgstr "Gesperrt: {why}"
+
+msgid "This program could not be checked. {why}"
+msgstr "Dieses Programm ließ sich nicht prüfen. {why}"
+
+msgid "No problem found. Collisions are not checked."
+msgstr "Kein Problem gefunden. Zusammenstöße sind nicht geprüft."
+
+msgid "1 warning: read it before you start"
+msgstr "1 Warnung: vor dem Start lesen"
+
+msgid "{n} warnings: read them before you start"
+msgstr "{n} Warnungen: vor dem Start lesen"
+
+msgid "Not checked by IntuiCAM"
+msgstr "Nicht von IntuiCAM geprüft"
+
+msgid "Blocked: {}"
+msgstr "Gesperrt: {}"
+
+msgid "Checked by IntuiCAM (setup {setup}{at}): read the notes"
+msgstr "Von IntuiCAM geprüft (Aufspannung {setup}{at}): Hinweise lesen"
+
+msgid "Checked by IntuiCAM (setup {setup}{at})"
+msgstr "Von IntuiCAM geprüft (Aufspannung {setup}{at})"
+
+msgid "Close the notes"
+msgstr "Hinweise schließen"
+
+msgid "Check the tools"
+msgstr "Werkzeuge prüfen"
+
+msgid "Read 1 note"
+msgstr "1 Hinweis lesen"
+
+msgid "Read {n} notes"
+msgstr "{n} Hinweise lesen"
+
+msgid "Back to the program"
+msgstr "Zurück zum Programm"
+
+msgid "warning"
+msgstr "Warnung"
+
+msgid "TOOLS IN THE MACHINE'S TABLE"
+msgstr "WERKZEUGTABELLE DER MASCHINE"
+
+msgid "T{}  r {} mm, orientation {}  {}"
+msgstr "T{}  r {} mm, Lage {}  {}"
+
+msgid "{head}: as planned"
+msgstr "{head}: wie geplant"
+
+# app/src/scan_turret
+msgid "The shape of this lathe's turret is not known."
+msgstr "Die Form des Revolvers dieser Drehmaschine ist nicht bekannt."
+
+msgid "{} in station {station}"
+msgstr "{} auf Station {station}"
+
+msgid "The machine's tool table has no tool in the turret."
+msgstr "In der Werkzeugtabelle der Maschine ist kein Werkzeug im Revolver."
+
+# app/src/scan_cycle
+msgid "No scan: the program cuts the part off, so nothing holds it true any more."
+msgstr "Kein Scan: Das Programm sticht das Teil ab, danach hält es nichts mehr rundlaufend."
+
+msgid "IntuiCAM does not know this lathe, so its slides are not known."
+msgstr "IntuiCAM kennt diese Drehmaschine nicht, daher sind ihre Schlitten unbekannt."
+
+msgid "The travel of this lathe's slides is not known."
+msgstr "Der Verfahrweg der Schlitten dieser Drehmaschine ist nicht bekannt."
+
+msgid "Switch the machine on and home it first."
+msgstr "Erst die Maschine einschalten und referenzieren."
+
+msgid "The work offset is not the part's."
+msgstr "Der aktive Nullpunkt ist nicht der des Teils."
+
+msgid "Say how far the part stands out."
+msgstr "Angeben, wie weit das Teil vorsteht."
+
+msgid "The scanner does not reach the front of the part, not even from its front place. Put the part {} mm deeper into the chuck."
+msgstr "Der Scanner erreicht die Vorderseite des Teils nicht, auch nicht von seinem vorderen Platz. Das Teil {} mm tiefer ins Futter setzen."
+
+msgid "The scanner does not reach the part. Is the zero on its front?"
+msgstr "Der Scanner erreicht das Teil nicht. Liegt der Nullpunkt auf seiner Vorderseite?"
+
+msgid "The scan was stopped before its end."
+msgstr "Der Scan wurde vor seinem Ende gestoppt."
+
+msgid "The scan did not start. See the messages."
+msgstr "Der Scan ist nicht gestartet. Siehe Meldungen."
+
+msgid "The turret was stopped before its end."
+msgstr "Der Revolver wurde vor seinem Ziel gestoppt."
+
+msgid "The turret did not turn. See the messages."
+msgstr "Der Revolver hat nicht gedreht. Siehe Meldungen."
+
+msgid "{} mm behind the front the part was seen from too few angles to judge its form. Scan again: the spindle then turns a little faster."
+msgstr "{} mm hinter der Vorderseite wurde das Teil aus zu wenigen Winkeln gesehen, um seine Form zu beurteilen. Neu scannen: Die Spindel dreht dann etwas schneller."
+
+msgid "Scanned with the scanner in front: it does not see the spindle's own ring there, so how true the part runs to the spindle is not known."
+msgstr "Mit dem Scanner vorn gescannt: Dort sieht er den Ring der Spindel nicht. Wie rund das Teil zur Spindel läuft, ist daher nicht bekannt."
+
+msgid "The scanner does not reach the first {} mm of the part."
+msgstr "Der Scanner erreicht die ersten {} mm des Teils nicht."
+
+msgid "The scanner runs along the part."
+msgstr "Der Scanner fährt das Teil entlang."
+
+msgid "About {left:.0} s left. Stop ends the scan."
+msgstr "Noch etwa {left:.0} s. Stopp beendet den Scan."
+
+msgid "The scanner works out the profile."
+msgstr "Der Scanner berechnet das Profil."
+
+msgid "Do not wait"
+msgstr "Nicht warten"
+
+msgid "The turret turns to station {}."
+msgstr "Der Revolver dreht auf Station {}."
+
+msgid "Front face to jaws"
+msgstr "Stirnfläche bis Backen"
+
+msgid "Name of the part"
+msgstr "Name des Teils"
+
+msgid "Serial number"
+msgstr "Seriennummer"
+
+msgid "This part stands out further than the scanner sees from its usual place. The scanner goes nearer to the turret for it."
+msgstr "Dieses Teil steht weiter vor, als der Scanner von seinem üblichen Platz sieht. Der Scanner rückt dafür näher an den Revolver."
+
+msgid "The machine's tool table is not read yet."
+msgstr "Die Werkzeugtabelle der Maschine ist noch nicht gelesen."
+
+msgid "The tools go out, the spindle stops, then the turret turns. Is the way free?"
+msgstr "Die Werkzeuge fahren heraus, die Spindel hält, dann dreht der Revolver. Ist der Weg frei?"
+
+msgid "Turn the turret"
+msgstr "Revolver drehen"
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Loosen the hand lever at the scanner's foot, push the scanner towards the turret to the stop, and tighten the lever."
+msgstr "Den Handhebel am Fuß des Scanners lösen, den Scanner bis zum Anschlag zum Revolver schieben und den Hebel anziehen."
+
+msgid "The scanner is in front"
+msgstr "Der Scanner steht vorn"
+
+msgid "The tools are out, the scanner is in front"
+msgstr "Die Werkzeuge sind heraus, der Scanner steht vorn"
+
+msgid "The tools go out to machine X {}. The spindle turns at {:.0} rpm. The carriage goes to Z {}, then to Z {}, in about {:.0} s."
+msgstr "Die Werkzeuge fahren auf Maschine X {}. Die Spindel dreht mit {:.0} U/min. Der Schlitten fährt auf Z {}, dann auf Z {}, in etwa {:.0} s."
+
+msgid "Is the way free, the lid closed and the coolant off?"
+msgstr "Ist der Weg frei, die Haube zu und das Kühlmittel aus?"
+
+msgid "The scanner is simulated: the result says nothing about a real part."
+msgstr "Der Scanner ist simuliert: Das Ergebnis sagt nichts über ein echtes Teil."
+
+msgid "Will not be judged: {n}."
+msgstr "Wird nicht beurteilt: {n}."
+
+msgid "Start the scan"
+msgstr "Scan starten"
+
+msgid "Open the report"
+msgstr "Bericht öffnen"
+
+msgid "Change it further"
+msgstr "Weiter ändern"
+
+msgid "Scan again"
+msgstr "Neu scannen"
+
+msgid "Simulated scan, not a real part"
+msgstr "Simulierter Scan, kein echtes Teil"
+
+msgid "No tool is in its way."
+msgstr "Kein Werkzeug ist ihm im Weg."
+
+msgid "No tool has to come out: with station {} at the work, the long tool in station {} passes beside it."
+msgstr "Kein Werkzeug muss heraus: Mit Station {} am Werkstück läuft das lange Werkzeug auf Station {} daran vorbei."
+
+msgid ", or the one that stands there instead"
+msgstr ", oder das, das stattdessen dort steckt"
+
+msgid "Take out of station {}: {tool}{or}."
+msgstr "Aus Station {} nehmen: {tool}{or}."
+
+msgid "Nobody knows how long this is: {l}. Take it out if it stands more than 41 mm out of the disc."
+msgstr "Von diesen ist die Länge nicht bekannt: {l}. Herausnehmen, was mehr als 41 mm aus der Scheibe ragt."
+
+msgid "The scanner stands in front. Push it back to its stop and tighten the lever. Until then no program runs and the turret does not turn."
+msgstr "Der Scanner steht vorn. Bis zum Anschlag zurückschieben und den Hebel anziehen. Bis dahin läuft kein Programm und der Revolver dreht nicht."
+
+msgid "The scanner is back"
+msgstr "Der Scanner ist zurück"
+
+# app/src/set_tools
+msgid "Cutting, round {}"
+msgstr "Schneidet, Runde {}"
+
+msgid "Wait until the spindle stands still."
+msgstr "Warten, bis die Spindel steht."
+
+msgid "Stop the program"
+msgstr "Programm stoppen"
+
+msgid "Back to the start of this round"
+msgstr "Zurück zum Anfang dieser Runde"
+
+msgid "Give up setting the tools"
+msgstr "Einrichten der Werkzeuge abbrechen"
+
+msgid "Set all tools with test cuts"
+msgstr "Alle Werkzeuge mit Probeschnitten setzen"
+
+msgid "IntuiGUI does not know the shape of any tool in the tool table, so it cannot plan cuts for them. Touch them off one by one."
+msgstr "IntuiGUI kennt von keinem Werkzeug der Tabelle die Form und kann keine Schnitte planen. Bitte einzeln ankratzen."
+
+msgid "Tools to set"
+msgstr "Zu setzende Werkzeuge"
+
+msgid "Scrap bar"
+msgstr "Probestange"
+
+msgid "Diameter"
+msgstr "Durchmesser"
+
+msgid "Length outside"
+msgstr "Länge vor dem Futter"
+
+msgid "Before you start"
+msgstr "Vor dem Start"
+
+msgid "Z zero is on the bar's front face (within 1 mm)."
+msgstr "Z null liegt auf der Stirnfläche der Stange (auf 1 mm)."
+
+msgid "The offsets are right to 0.5 mm: bars to 0.2 mm in X, drills to 1 mm in Z."
+msgstr "Die Werkzeugmaße stimmen auf 0.5 mm: Bohrstangen auf 0.2 mm in X, Bohrer auf 1 mm in Z."
+
+msgid "The turret stands where it can turn freely. Tools are changed there."
+msgstr "Der Revolver steht, wo er frei drehen kann. Dort werden Werkzeuge gewechselt."
+
+msgid "Plan the cuts"
+msgstr "Schnitte planen"
+
+msgid "The {what} is not a number above zero."
+msgstr "{what}: Das ist keine Zahl über null."
+
+msgid "diameter"
+msgstr "Durchmesser"
+
+msgid "free length"
+msgstr "Freie Länge"
+
+msgid "T{} would touch the bar here when the turret turns. Move the turret away first."
+msgstr "T{} würde hier beim Drehen des Revolvers die Stange berühren. Erst den Revolver wegfahren."
+
+msgid "Round {}"
+msgstr "Runde {}"
+
+msgid "The offsets of T{} were changed. Start again."
+msgstr "Die Maße von T{} wurden geändert. Neu beginnen."
+
+msgid "The machine moves now. Close the hood first."
+msgstr "Die Maschine fährt jetzt. Erst die Haube schließen."
+
+msgid "Start the cuts"
+msgstr "Schnitte starten"
+
+msgid "Test cuts, round {}"
+msgstr "Probeschnitte, Runde {}"
+
+msgid "There is no folder for programs here, so the cuts cannot run."
+msgstr "Hier gibt es keinen Programmordner, daher können die Schnitte nicht laufen."
+
+msgid "Typed from a caliper or micrometer"
+msgstr "Mit Messschieber oder Mikrometer messen"
+
+msgid "Distances count from shoulder A."
+msgstr "Abstände zählen ab Schulter A."
+
+msgid "T{} A to its end on the tailstock side"
+msgstr "T{} A bis zu seinem Ende auf der Reitstockseite"
+
+msgid "Calculate the offsets"
+msgstr "Maße berechnen"
+
+msgid "From the scanner"
+msgstr "Vom Scanner"
+
+msgid "Scan the bar from Z {front:.0} to Z {back:.0} into the program folder."
+msgstr "Die Stange von Z {front:.0} bis Z {back:.0} in den Programmordner scannen."
+
+msgid "Use {name}"
+msgstr "{name} verwenden"
+
+msgid "The cuts did not finish: cut again"
+msgstr "Die Schnitte liefen nicht zu Ende: neu schneiden"
+
+msgid "New offsets"
+msgstr "Neue Maße"
+
+msgid "Its Z follows with the next cut."
+msgstr "Sein Z folgt mit dem nächsten Schnitt."
+
+msgid "Nothing to store."
+msgstr "Nichts zu speichern."
+
+msgid "Go on without them"
+msgstr "Ohne sie weitermachen"
+
+msgid "Store this offset"
+msgstr "Dieses Maß speichern"
+
+msgid "Store these offsets"
+msgstr "Diese Maße speichern"
+
+msgid "New tool offsets"
+msgstr "Neue Werkzeugmaße"
+
+msgid "Measure again"
+msgstr "Neu messen"
+
+msgid "Finished"
+msgstr "Fertig"
+
+msgid "No tool was set."
+msgstr "Es wurde kein Werkzeug gesetzt."
+
+msgid "Set: {}"
+msgstr "Gesetzt: {}"
+
+msgid "Measure the first part anyway: a deeper cut bends the tool more."
+msgstr "Das erste Teil trotzdem messen: Ein tieferer Schnitt biegt das Werkzeug stärker."
+
+msgid "Set tools again"
+msgstr "Werkzeuge neu setzen"
+
+msgid "Choose"
+msgstr "Auswählen"
+
+msgid "Cut"
+msgstr "Schneiden"
+
+msgid "Measure"
+msgstr "Messen"
+
+msgid "Store"
+msgstr "Speichern"
+
+msgid "until every tool is set"
+msgstr "bis jedes Werkzeug gesetzt ist"
+
+msgid "Turning tool"
+msgstr "Drehmeißel"
+
+msgid "Boring bar"
+msgstr "Bohrstange"
+
+msgid "Threading tool"
+msgstr "Gewindemeißel"
+
+msgid "Inside threading bar"
+msgstr "Innengewindemeißel"
+
+msgid "Grooving blade"
+msgstr "Stechklinge"
+
+msgid "Drill"
+msgstr "Bohren"
+
+msgid "Centre drill"
+msgstr "Zentrieren"
+
+msgid "bores into a cone turned on the front"
+msgstr "dreht in einen Kegel an der Vorderseite"
+
+msgid "faces the front from the hole outwards"
+msgstr "dreht die Stirnfläche vom Loch nach außen"
+
+msgid "drills into a thin nose on the front"
+msgstr "bohrt in einen dünnen Zapfen vorn"
+
+msgid "cuts a shallow groove"
+msgstr "sticht eine flache Nut"
+
+msgid "turns a shallow land"
+msgstr "dreht einen flachen Absatz"
+
+msgid "turns the bar to a shoulder"
+msgstr "dreht die Stange bis zu einer Schulter"
+
+msgid "bore Ø"
+msgstr "Bohrung Ø"
+
+msgid "A to the front end"
+msgstr "A bis zur Stirnfläche"
+
+msgid "nose Ø"
+msgstr "Zapfen Ø"
+
+msgid "A to the front rim"
+msgstr "A bis zum vorderen Rand"
+
+msgid "groove Ø"
+msgstr "Nut Ø"
+
+msgid "A to its wall on the chuck side"
+msgstr "A bis zu ihrer Wand auf der Futterseite"
+
+msgid "land Ø"
+msgstr "Absatz Ø"
+
+msgid "A to its end on the chuck side"
+msgstr "A bis zu seinem Ende auf der Futterseite"
+
+msgid "turned Ø"
+msgstr "Gedreht Ø"
+
+msgid "A to its shoulder"
+msgstr "A bis zu seiner Schulter"
+
+msgid "{name} offset: {} now, will be {}{sure}"
+msgstr "{name}-Maß: jetzt {}, wird {}{sure}"
+
+msgid "Part not to size? Correct X"
+msgstr "Teil nicht maßhaltig? X korrigieren"
+
+msgid "Wanted Ø"
+msgstr "Sollmaß Ø"
+
+msgid "Part's Ø"
+msgstr "Teil Ø"
+
+msgid "The wear would come to more than {MOST_WEAR} mm. Fit a new insert and touch the tool off."
+msgstr "Der Verschleiß wäre mehr als {MOST_WEAR} mm. Neue Schneide einsetzen und das Werkzeug ankratzen."
+
+msgid "More than {MOST_WEAR} mm off. Check the tool and touch it off again."
+msgstr "Mehr als {MOST_WEAR} mm daneben. Das Werkzeug prüfen und neu ankratzen."
+
+msgid "Correct the tool"
+msgstr "Werkzeug korrigieren"
+
+msgid "New insert: no wear"
+msgstr "Neue Schneide: kein Verschleiß"
+
+# app/src/scan
+msgid "Changes saved by another version of IntuiGUI are not used."
+msgstr "Änderungen aus einer anderen Version von IntuiGUI werden nicht verwendet."
+
+msgid "The part was scanned again. The changes saved for the earlier scan are not used."
+msgstr "Das Teil wurde neu gescannt. Die Änderungen zum früheren Scan werden nicht verwendet."
+
+msgid "The saved changes do not fit this version of IntuiCAM and are not used."
+msgstr "Die gespeicherten Änderungen passen nicht zu dieser Version von IntuiCAM und werden nicht verwendet."
+
+msgid "The saved changes cannot be read and are not used."
+msgstr "Die gespeicherten Änderungen sind nicht lesbar und werden nicht verwendet."
+
+msgid "Go on or start again."
+msgstr "Weitermachen oder neu beginnen."
+
+msgid "Say whether the part is hollow."
+msgstr "Angeben, ob das Teil hohl ist."
+
+msgid "Say how wide the bore is."
+msgstr "Angeben, wie weit die Bohrung ist."
+
+msgid "Choose the material."
+msgstr "Den Werkstoff wählen."
+
+msgid "Say how the part is held."
+msgstr "Angeben, wie das Teil gespannt ist."
+
+msgid "Scan the part again."
+msgstr "Das Teil neu scannen."
+
+msgid "Put the zero on the front face."
+msgstr "Den Nullpunkt auf die Stirnfläche legen."
+
+msgid "Change a surface of the part."
+msgstr "Eine Fläche des Teils ändern."
+
+msgid "Ø{} is too large: turning only removes material. Ø{} is the largest it can become"
+msgstr "Ø{} ist zu groß: Drehen trägt nur ab. Größer als Ø{} geht nicht"
+
+msgid "Ø{} to Ø{}"
+msgstr "Ø{} auf Ø{}"
+
+msgid "Ø{} to {fit}"
+msgstr "Ø{} auf {fit}"
+
+msgid "Groove Ø{}, {} wide, {} from the front"
+msgstr "Einstich Ø{}, {} breit, {} von vorn"
+
+msgid "Chamfer {} × 45°, {end} edge of Ø{}"
+msgstr "Fase {} × 45°, {end} Kante an Ø{}"
+
+msgid "Radius {}, {end} edge of Ø{}"
+msgstr "Radius {}, {end} Kante an Ø{}"
+
+msgid "{} off the shoulder of Ø{}"
+msgstr "{} von der Schulter an Ø{}"
+
+msgid ", {} long"
+msgstr ", {} lang"
+
+msgid "{} on Ø{}{over}"
+msgstr "{} auf Ø{}{over}"
+
+msgid "Fillet {} behind Ø{}"
+msgstr "Rundung {} hinter Ø{}"
+
+msgid "{} off the front face"
+msgstr "{} von der Stirnfläche"
+
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgid "Undo {what}"
+msgstr "Rückgängig: {what}"
+
+msgid "The part can be changed again when the program has ended."
+msgstr "Das Teil lässt sich wieder ändern, wenn das Programm zu Ende ist."
+
+msgid "This part was set up before."
+msgstr "Dieses Teil wurde schon einmal eingerichtet."
+
+msgid "This part has 1 saved change."
+msgstr "Zu diesem Teil ist 1 Änderung gespeichert."
+
+msgid "This part has {n} saved changes."
+msgstr "Zu diesem Teil sind {n} Änderungen gespeichert."
+
+msgid "{}, jaws {} mm behind the front face, {} mm in the jaws."
+msgstr "{}, Backen {} mm hinter der Stirnfläche, {} mm in den Backen."
+
+msgid "Is it still held like this, and not cut since the scan? If not, start again."
+msgstr "Ist es noch so gespannt und seit dem Scan nicht bearbeitet? Wenn nicht, neu beginnen."
+
+msgid "Go on with these"
+msgstr "Damit weitermachen"
+
+msgid "Start again"
+msgstr "Neu beginnen"
+
+msgid "Please also say whether the part is hollow."
+msgstr "Bitte auch angeben, ob das Teil hohl ist."
+
+msgid "It was cut on {}{}"
+msgstr "Es wurde am {}{} bearbeitet"
+
+msgid ", to the end of the program."
+msgstr ", bis zum Ende des Programms."
+
+msgid ". The program stopped before its end."
+msgstr ". Das Programm hielt vor seinem Ende an."
+
+msgid ". How that ended is not known."
+msgstr ". Wie das endete, ist nicht bekannt."
+
+msgid "This part was cut since the scan. Scan it again."
+msgstr "Dieses Teil wurde seit dem Scan bearbeitet. Bitte neu scannen."
+
+msgid "The old scan still shows the part before that. Its program can run again, for example after a tool's offset was corrected."
+msgstr "Der alte Scan zeigt das Teil noch davor. Sein Programm kann noch einmal laufen, zum Beispiel nach einer Korrektur der Werkzeugmaße."
+
+msgid "Go on with the old scan"
+msgstr "Mit dem alten Scan weitermachen"
+
+msgid "A bore without a depth goes right through the part."
+msgstr "Eine Bohrung ohne Tiefe geht ganz durch das Teil."
+
+msgid "The scanner sees the outside only. How is the part held?"
+msgstr "Der Scanner sieht nur die Außenseite. Wie ist das Teil gespannt?"
+
+msgid "In the jaws"
+msgstr "In den Backen"
+
+msgid "Solid"
+msgstr "Voll"
+
+msgid "Hollow"
+msgstr "Hohl"
+
+msgid "Bore Ø"
+msgstr "Bohrung Ø"
+
+msgid "Depth"
+msgstr "Tiefe"
+
+msgid "Material"
+msgstr "Werkstoff"
+
+msgid "Choose it"
+msgstr "Bitte wählen"
+
+msgid "Held like this"
+msgstr "So gespannt"
+
+msgid "Tap a surface to change it."
+msgstr "Zum Ändern eine Fläche antippen."
+
+msgid " The thinnest wall is {:.2} mm."
+msgstr " Die dünnste Wand ist {:.2} mm."
+
+msgid "Red is cut away ({:.0} mm³). Every other surface stays as it is.{wall}"
+msgstr "Rot wird abgetragen ({:.0} mm³). Alle anderen Flächen bleiben, wie sie sind.{wall}"
+
+msgid "This edge was estimated, not measured, and changes only with the surfaces beside it."
+msgstr "Diese Kante ist geschätzt, nicht gemessen, und ändert sich nur mit den Flächen daneben."
+
+msgid "{}, measured to ±{} mm"
+msgstr "{}, gemessen auf ±{} mm"
+
+msgid "Largest possible: Ø{} (it runs out by {} mm). Or a fit: 19 h6."
+msgstr "Größtmöglich: Ø{} (Rundlauffehler {} mm). Oder eine Passung: 19 h6."
+
+msgid "New diameter"
+msgstr "Neuer Durchmesser"
+
+msgid "Change it"
+msgstr "Ändern"
+
+msgid "Groove"
+msgstr "Einstich"
+
+msgid "Edge"
+msgstr "Kante"
+
+msgid "Thread"
+msgstr "Gewinde"
+
+msgid "Fillet"
+msgstr "Rundung"
+
+msgid "Shoulder"
+msgstr "Schulter"
+
+msgid "Change holding or material"
+msgstr "Spannung oder Werkstoff ändern"
+
+msgid "Face the front end"
+msgstr "Stirnfläche plandrehen"
+
+msgid "The program's zero is the new front face."
+msgstr "Der Nullpunkt des Programms ist die neue Stirnfläche."
+
+msgid "The front face stays now, so the zero has to go back to it."
+msgstr "Die Stirnfläche bleibt jetzt, also muss der Nullpunkt auf sie zurück."
+
+msgid "The machine does not say where the zero is."
+msgstr "Die Maschine sagt nicht, wo der Nullpunkt liegt."
+
+msgid "The offset"
+msgstr "Der Nullpunkt"
+
+msgid "{word} Z goes from {:.3} to {:.3}, {} the chuck."
+msgstr "{word} Z geht von {:.3} auf {:.3}, {} Futter."
+
+msgid "towards"
+msgstr "zum"
+
+msgid "away from"
+msgstr "weg vom"
+
+msgid "Move the zero {} mm"
+msgstr "Nullpunkt um {} mm verschieben"
+
+msgid "It is there already"
+msgstr "Er liegt schon dort"
+
+msgid "From the front"
+msgstr "Von vorn"
+
+msgid "Width"
+msgstr "Breite"
+
+msgid "Down to Ø"
+msgstr "Bis auf Ø"
+
+msgid "Cut this groove"
+msgstr "Diesen Einstich drehen"
+
+msgid "The back edge is the one towards the chuck."
+msgstr "Die hintere Kante ist die am Futter."
+
+msgid "Front edge"
+msgstr "Vordere Kante"
+
+msgid "Back edge"
+msgstr "Hintere Kante"
+
+msgid "Chamfer 45°"
+msgstr "Fase 45°"
+
+msgid "Radius"
+msgstr "Radius"
+
+msgid "Cut this edge"
+msgstr "Diese Kante drehen"
+
+msgid "The face in front of this diameter moves towards the chuck. 0.1 mm cleans it."
+msgstr "Die Fläche vor diesem Durchmesser rückt zum Futter. 0.1 mm säubert sie."
+
+msgid "Take off"
+msgstr "Abtrag"
+
+msgid "Cut the shoulder"
+msgstr "Schulter drehen"
+
+msgid "Left standing in the corner behind this diameter when it is turned smaller."
+msgstr "Bleibt in der Ecke hinter diesem Durchmesser stehen, wenn er kleiner gedreht wird."
+
+msgid "Leave this fillet"
+msgstr "Diese Rundung lassen"
+
+msgid "The part gets shorter: the new front face is the program's zero."
+msgstr "Das Teil wird kürzer: Die neue Stirnfläche ist der Nullpunkt des Programms."
+
+msgid "Sizes and changes still count from the scanned face."
+msgstr "Maße und Änderungen zählen weiter von der gescannten Fläche."
+
+msgid "Face it"
+msgstr "Plandrehen"
+
+msgid "No thread of ISO 261 fits this diameter and the threading tools."
+msgstr "Kein Gewinde nach ISO 261 passt zu diesem Durchmesser und den Gewindewerkzeugen."
+
+msgid "Without a length, as far back as the tool gets."
+msgstr "Ohne Länge: so weit nach hinten, wie das Werkzeug kommt."
+
+msgid "Length"
+msgstr "Länge"
+
+msgid "Cut this thread"
+msgstr "Dieses Gewinde drehen"
+
+msgid "not seen"
+msgstr "nicht gesehen"
+
+msgid "not round"
+msgstr "nicht rund"
+
+msgid "front"
+msgstr "vordere"
+
+msgid "size"
+msgstr "Maß"
+
+msgid "Groove {size}"
+msgstr "Einstich {size}"
+
+msgid "Diameter {size}"
+msgstr "Durchmesser {size}"
+
+# app/src/part
+msgid "The saved set-up cannot be read and is not used."
+msgstr "Die gespeicherte Einrichtung ist nicht lesbar und wird nicht verwendet."
+
+msgid "A set-up saved by another version of IntuiGUI is not used."
+msgstr "Eine Einrichtung aus einer anderen Version von IntuiGUI wird nicht verwendet."
+
+msgid "The part's file has changed. Its earlier set-up is not used."
+msgstr "Die Datei des Teils hat sich geändert. Die frühere Einrichtung wird nicht verwendet."
+
+msgid "Tolerance in the file not used: {w}"
+msgstr "Toleranz in der Datei nicht verwendet: {w}"
+
+msgid "parts are not read in the browser"
+msgstr "Teile werden im Browser nicht gelesen"
+
+msgid "Turn the part round."
+msgstr "Das Teil umdrehen."
+
+msgid "Turn the part round and grip Ø{} over {} mm{}."
+msgstr "Das Teil umdrehen und Ø{} über {} mm spannen{}."
+
+msgid " in soft jaws bored to that size"
+msgstr " in weichen Backen, auf dieses Maß ausgedreht"
+
+msgid " in a collet"
+msgstr " in einer Spannzange"
+
+msgid "Bar Ø{} × {} mm: let it stand out {} mm from the jaws."
+msgstr "Stange Ø{} × {} mm: {} mm aus den Backen stehen lassen."
+
+msgid "Tailstock: park it at {} on its scale. After a stop, it holds the part at {}, quill {} mm out."
+msgstr "Reitstock: auf {} seiner Skala parken. Nach einem Halt hält er das Teil bei {}, Pinole {} mm heraus."
+
+msgid "Tailstock: leave it parked at {}, quill back."
+msgstr "Reitstock: auf {} geparkt lassen, Pinole zurück."
+
+msgid "Tailstock: put it at {} on its scale, quill back."
+msgstr "Reitstock: auf {} seiner Skala stellen, Pinole zurück."
+
+msgid "Tailstock: keep it clear. The program stops when its centre has to hold the part, and when it has to go back."
+msgstr "Reitstock: wegstellen. Das Programm hält an, wenn seine Spitze das Teil halten soll und wenn sie zurück muss."
+
+msgid "The part is long and thin, so it may bend away from the tool. The tailstock can hold it: change the set-up."
+msgstr "Das Teil ist lang und dünn und kann dem Werkzeug ausweichen. Der Reitstock kann es halten: Einrichtung ändern."
+
+msgid "The tailstock does not hold the part: {why}."
+msgstr "Der Reitstock hält das Teil nicht: {why}."
+
+msgid " hole"
+msgstr " Loch"
+
+msgid "Set up as the last time."
+msgstr "Eingerichtet wie beim letzten Mal."
+
+msgid "IntuiCAM stopped while it worked on this part."
+msgstr "IntuiCAM hat bei diesem Teil abgebrochen."
+
+msgid "Wait for IntuiCAM."
+msgstr "Auf IntuiCAM warten."
+
+msgid "Pick another part."
+msgstr "Ein anderes Teil auswählen."
+
+msgid "Plan the part."
+msgstr "Das Teil planen."
+
+msgid "Change the plan."
+msgstr "Den Plan ändern."
+
+msgid "Put the bar in the chuck."
+msgstr "Die Stange ins Futter spannen."
+
+msgid "The part is not planned."
+msgstr "Das Teil ist nicht geplant."
+
+msgid "The set-up is not saved: {why}."
+msgstr "Die Einrichtung ist nicht gespeichert: {why}."
+
+msgid "Set them right on the Tools page."
+msgstr "Bitte auf der Werkzeugseite richtigstellen."
+
+msgid "T{} is \"{name}\" in the machine's tool table, IntuiCAM planned with {}."
+msgstr "T{} ist in der Werkzeugtabelle der Maschine „{name}“, IntuiCAM plante mit {}."
+
+msgid "IntuiCAM plans the part and checks its program."
+msgstr "IntuiCAM plant das Teil und prüft sein Programm."
+
+msgid "IntuiCAM reads the part."
+msgstr "IntuiCAM liest das Teil."
+
+msgid "Back to the set-up"
+msgstr "Zurück zur Einrichtung"
+
+msgid "Plan the part"
+msgstr "Teil planen"
+
+msgid "It is held like this and the zero is set"
+msgstr "Gespannt, und der Nullpunkt sitzt"
+
+msgid "The plan can be changed again when the program has ended."
+msgstr "Der Plan lässt sich wieder ändern, wenn das Programm zu Ende ist."
+
+msgid "Change the set-up"
+msgstr "Einrichtung ändern"
+
+msgid "Set-up"
+msgstr "Einrichtung"
+
+msgid "Operations"
+msgstr "Schritte"
+
+msgid "Side 1"
+msgstr "Seite 1"
+
+msgid "Side 2"
+msgstr "Seite 2"
+
+msgid "Not used"
+msgstr "Nicht verwendet"
+
+msgid "Where it fits"
+msgstr "Wo er passt"
+
+msgid "At {}"
+msgstr "Bei {}"
+
+msgid "Say where"
+msgstr "Ort angeben"
+
+msgid "Tailstock"
+msgstr "Reitstock"
+
+msgid "Lathe"
+msgstr "Drehmaschine"
+
+msgid "Tool set"
+msgstr "Werkzeugsatz"
+
+msgid "None"
+msgstr "Keine"
+
+msgid "Fits"
+msgstr "Passungen"
+
+msgid "Bar Ø"
+msgstr "Stange Ø"
+
+msgid "Finish Ra"
+msgstr "Ra"
+
+msgid "Turn round"
+msgstr "Umdrehen"
+
+msgid "The part is Ø{}, so the bar has to be thicker."
+msgstr "Das Teil ist Ø{}, die Stange muss also dicker sein."
+
+msgid "Without a bar size, IntuiCAM takes the next one of EN 10060."
+msgstr "Ohne Stangenmaß nimmt IntuiCAM das nächste nach EN 10060."
+
+msgid "It stands at"
+msgstr "Er steht bei"
+
+msgid "It stands parked. The chuck alone holds the part."
+msgstr "Er steht geparkt. Das Futter allein hält das Teil."
+
+msgid "On its scale"
+msgstr "Auf seiner Skala"
+
+msgid "Its scale goes from {} to {}. A long, thin part is held there. For any other part, the tools keep clear of it."
+msgstr "Seine Skala geht von {} bis {}. Ein langes, dünnes Teil wird dort gehalten. Bei jedem anderen Teil bleiben die Werkzeuge von ihm weg."
+
+msgid "Holds a long, thin part at its front end. IntuiCAM drills a centre hole there, which stays in the part, and the program stops for you to move the tailstock."
+msgstr "Hält ein langes, dünnes Teil vorn. IntuiCAM bohrt dort ein Zentrierloch, das im Teil bleibt, und das Programm hält an, damit Sie den Reitstock verschieben."
+
+msgid "Threads"
+msgstr "Gewinde"
+
+msgid "Tap a diameter to give it a fit (ISO 286)."
+msgstr "Für eine Passung (ISO 286) einen Durchmesser antippen."
+
+msgid "  ·  from the file"
+msgstr "  ·  aus der Datei"
+
+msgid "First choice of ISO 286-1"
+msgstr "Erste Wahl nach ISO 286-1"
+
+msgid "Others"
+msgstr "Andere"
+
+msgid "The zero"
+msgstr "Der Nullpunkt"
+
+msgid "{word} is zero on the front end"
+msgstr "{word} ist null an der Stirnfläche"
+
+msgid "{word} is zero {} mm behind the front end"
+msgstr "{word} ist null {} mm hinter der Stirnfläche"
+
+msgid ", now at machine Z {}"
+msgstr ", jetzt bei Maschine Z {}"
+
+msgid "To set it, touch the front end with the tool in place, then press."
+msgstr "Zum Setzen mit dem Werkzeug im Halter die Stirnfläche berühren, dann drücken."
+
+msgid "To set it, the machine has to be on and homed with a tool in place."
+msgstr "Zum Setzen muss die Maschine an und referenziert sein, mit einem Werkzeug im Halter."
+
+msgid "The tool touches it: set zero"
+msgstr "Das Werkzeug berührt sie: Nullpunkt setzen"
+
+msgid "Held and zero set. The program can run."
+msgstr "Gespannt und Nullpunkt gesetzt. Das Programm kann laufen."
+
+msgid "{} operations, about {}. Tap one to change it."
+msgstr "{} Schritte, etwa {}. Zum Ändern einen antippen."
+
+msgid "T{}  ·  {:.0} m/min  ·  {} mm/rev{}"
+msgstr "T{}  ·  {:.0} m/min  ·  {} mm/U{}"
+
+msgid "  ·  changed"
+msgstr "  ·  geändert"
+
+msgid "left out"
+msgstr "ausgelassen"
+
+msgid "This operation is left out."
+msgstr "Dieser Schritt wird ausgelassen."
+
+msgid "Now {:.0} m/min, {} mm/rev{}. An empty field is IntuiCAM's choice."
+msgstr "Jetzt {:.0} m/min, {} mm/U{}. Ein leeres Feld ist die Wahl von IntuiCAM."
+
+msgid ", {} mm deep"
+msgstr ", {} mm tief"
+
+msgid "mm/rev"
+msgstr "mm/U"
+
+msgid "Plan it like this"
+msgstr "So planen"
+
+msgid "Put it back"
+msgstr "Wieder aufnehmen"
+
+msgid "Leave it out"
+msgstr "Auslassen"
+
+# app/src/cycles/mod
+msgid "Face"
+msgstr "Plandrehen"
+
+msgid "Turn"
+msgstr "Drehen"
+
+msgid "Bore"
+msgstr "Ausdrehen"
+
+msgid "Chamfer"
+msgstr "Fase"
+
+msgid "Part off"
+msgstr "Abstechen"
+
+msgid "the front, down to the zero"
+msgstr "die Stirnfläche bis zum Nullpunkt"
+
+msgid "the outside to a diameter"
+msgstr "außen auf einen Durchmesser"
+
+msgid "before a drill or a centre"
+msgstr "vor einem Bohrer oder einer Spitze"
+
+msgid "a hole on the axis"
+msgstr "ein Loch auf der Achse"
+
+msgid "a hole to a diameter"
+msgstr "ein Loch auf einen Durchmesser"
+
+msgid "an edge, outside or inside"
+msgstr "eine Kante, außen oder innen"
+
+msgid "square, outside or inside"
+msgstr "rechteckig, außen oder innen"
+
+msgid "outside or inside"
+msgstr "außen oder innen"
+
+msgid "cut the part off the bar"
+msgstr "das Teil von der Stange trennen"
+
+msgid "Type the {what}."
+msgstr "{what} eingeben."
+
+msgid "{}: type the {what}."
+msgstr "{}: {what} eingeben."
+
+msgid "length"
+msgstr "Länge"
+
+msgid "depth"
+msgstr "Tiefe"
+
+msgid "place of the edge"
+msgstr "Ort der Kante"
+
+msgid "place where it starts"
+msgstr "Ort, wo er beginnt,"
+
+msgid "width"
+msgstr "Breite"
+
+msgid "Thread: choose which one."
+msgstr "Gewinde: bitte eines wählen."
+
+msgid "length of the part"
+msgstr "Länge des Teils"
+
+msgid "cutting speed"
+msgstr "Schnittgeschwindigkeit"
+
+msgid "feed"
+msgstr "Vorschub"
+
+msgid "depth of cut"
+msgstr "Schnitttiefe"
+
+msgid "finishing feed"
+msgstr "Vorschub beim Schlichten"
+
+msgid " inside"
+msgstr " innen"
+
+msgid "{} deep"
+msgstr "{} tief"
+
+msgid "at {}"
+msgstr "bei {}"
+
+msgid "Type the diameter of the bar."
+msgstr "Den Durchmesser der Stange eingeben."
+
+msgid "Type how far the bar stands out of the jaws."
+msgstr "Eingeben, wie weit die Stange aus den Backen steht."
+
+msgid "Type how far the bar's end stands in front of the zero."
+msgstr "Eingeben, wie weit das Ende der Stange vor dem Nullpunkt steht."
+
+msgid "IntuiCAM stopped while it worked on this list."
+msgstr "IntuiCAM hat bei dieser Liste abgebrochen."
+
+msgid "Steps"
+msgstr "Schritte"
+
+msgid "The bar"
+msgstr "Die Stange"
+
+msgid "Add a step"
+msgstr "Schritt anlegen"
+
+msgid "Saved lists"
+msgstr "Gespeicherte Listen"
+
+msgid "Step {}: {}"
+msgstr "Schritt {}: {}"
+
+msgid "The part shows here."
+msgstr "Hier erscheint das Teil."
+
+msgid "IntuiCAM works out the program and checks it."
+msgstr "IntuiCAM erstellt das Programm und prüft es."
+
+msgid "Add the first step."
+msgstr "Den ersten Schritt anlegen."
+
+msgid "Step {}. "
+msgstr "Schritt {}. "
+
+msgid "Make step {} Ø{} mm"
+msgstr "Schritt {} auf Ø{} mm setzen"
+
+msgid "Add: {} {} before it"
+msgstr "Davor einfügen: {} {}"
+
+msgid " And {n} more."
+msgstr " Und {n} weitere."
+
+msgid "This must not run. {first}{more}"
+msgstr "Das darf nicht laufen. {first}{more}"
+
+msgid "Simulated: no tool hits the bar or the jaws. It takes about {:.0} min."
+msgstr "Simuliert: Kein Werkzeug trifft Stange oder Backen. Dauer etwa {:.0} min."
+
+msgid "Set the zero on its end."
+msgstr "Den Nullpunkt auf ihr Ende setzen."
+
+msgid "Set the zero {} mm behind its end."
+msgstr "Den Nullpunkt {} mm hinter ihr Ende setzen."
+
+msgid "Let the bar stand out {} mm from the jaws. {zero}"
+msgstr "Die Stange {} mm aus den Backen stehen lassen. {zero}"
+
+msgid "A program runs. This one can be taken when it has ended."
+msgstr "Ein Programm läuft. Dieses kann danach übernommen werden."
+
+msgid "Take it to the program page"
+msgstr "Auf die Programmseite übernehmen"
+
+msgid "Out of the jaws"
+msgstr "Aus den Backen"
+
+msgid "Left to face"
+msgstr "Aufmaß vorn"
+
+msgid "Left to face is how far the bar's end stands in front of the zero. All lengths and depths count from the zero."
+msgstr "Das Aufmaß vorn ist, wie weit das Ende der Stange vor dem Nullpunkt steht. Alle Längen und Tiefen zählen ab dem Nullpunkt."
+
+msgid "{there} of its {} tools are in the machine's tool table. Only those are used."
+msgstr "{there} seiner {} Werkzeuge sind in der Werkzeugtabelle der Maschine. Nur diese werden verwendet."
+
+msgid "Outside"
+msgstr "Außen"
+
+msgid "Inside"
+msgstr "Innen"
+
+msgid "Right-hand"
+msgstr "Rechts"
+
+msgid "Left-hand"
+msgstr "Links"
+
+msgid "A centre hole of ISO 6411. The tool decides its size and depth."
+msgstr "Ein Zentrierloch nach ISO 6411. Das Werkzeug bestimmt Größe und Tiefe."
+
+msgid "Cuts the bar's end down to the zero."
+msgstr "Dreht das Ende der Stange bis zum Nullpunkt ab."
+
+msgid "To Ø"
+msgstr "Auf Ø"
+
+msgid "Depth to the tip"
+msgstr "Tiefe bis zur Spitze"
+
+msgid "Edge at"
+msgstr "Kante bei"
+
+msgid "Floor Ø"
+msgstr "Grund Ø"
+
+msgid "Starts at"
+msgstr "Beginnt bei"
+
+msgid "How thick the tool's bar is, is not known here. Try whether it goes into the hole."
+msgstr "Wie dick der Schaft dieses Werkzeugs ist, ist hier nicht bekannt. Bitte probieren, ob er ins Loch passt."
+
+msgid "Cut from a groove behind the thread to the front, the spindle turning forward. Use a shim for left-hand threads under the insert."
+msgstr "Wird von einem Einstich hinter dem Gewinde nach vorn gedreht, die Spindel dreht vorwärts. Unter die Schneide gehört eine Unterlage für Linksgewinde."
+
+msgid "Part's length"
+msgstr "Länge des Teils"
+
+msgid "Best for it"
+msgstr "Am besten geeignet"
+
+msgid "Clears chips every"
+msgstr "Entspänen alle"
+
+msgid "Depth of cut"
+msgstr "Schnitttiefe"
+
+msgid "mm a turn"
+msgstr "mm/U"
+
+msgid "Last pass"
+msgstr "Letzter Schnitt"
+
+msgid "Back to the suggested numbers"
+msgstr "Zurück zu den vorgeschlagenen Werten"
+
+msgid "Earlier"
+msgstr "Früher"
+
+msgid "Later"
+msgstr "Später"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+# app/src/cycles/make
+msgid "The front already is at the zero, there is nothing to face."
+msgstr "Die Stirnfläche liegt schon auf dem Nullpunkt, es gibt nichts plan zu drehen."
+
+msgid "There is no material at this place."
+msgstr "An dieser Stelle ist kein Werkstoff."
+
+msgid "There is no hole down to {} mm yet. Drill one of at least Ø{} mm first; the drill's tip has to go deeper than the bore."
+msgstr "Bis {} mm gibt es noch kein Loch. Erst eines mit mindestens Ø{} mm bohren; die Bohrerspitze muss tiefer gehen als die Ausdrehung."
+
+msgid "This boring bar needs a hole of Ø{} mm to go in, the hole is Ø{} mm."
+msgstr "Diese Bohrstange braucht ein Loch von Ø{} mm, das Loch hat Ø{} mm."
+
+msgid "The hole already is Ø{} mm wide here."
+msgstr "Das Loch hat hier schon Ø{} mm."
+
+msgid "The outside already is Ø{} mm here."
+msgstr "Außen hat es hier schon Ø{} mm."
+
+msgid "The blade is {} mm wide, wider than the groove."
+msgstr "Die Klinge ist {} mm breit, breiter als der Einstich."
+
+msgid "There is no hole down to {} mm yet. Drill and bore it first."
+msgstr "Bis {} mm gibt es noch kein Loch. Erst bohren und ausdrehen."
+
+msgid "This tool needs a hole of Ø{} mm to go in, the hole is Ø{} mm."
+msgstr "Dieses Werkzeug braucht ein Loch von Ø{} mm, das Loch hat Ø{} mm."
+
+msgid "The groove would cut through to the outside."
+msgstr "Der Einstich ginge bis nach außen durch."
+
+msgid "This tool reaches {} mm into the hole, the groove ends at {} mm."
+msgstr "Dieses Werkzeug reicht {} mm ins Loch, der Einstich endet bei {} mm."
+
+msgid "The groove would cut through to the hole."
+msgstr "Der Einstich ginge bis ins Loch durch."
+
+msgid "The groove is {} mm deep, this blade reaches {} mm."
+msgstr "Der Einstich ist {} mm tief, diese Klinge reicht {} mm."
+
+msgid "This tool is no centre drill."
+msgstr "Dieses Werkzeug ist kein Zentrierbohrer."
+
+msgid "There already is a hole in the middle."
+msgstr "In der Mitte ist schon ein Loch."
+
+msgid "This centre hole is Ø{} mm wide, the bar's end is Ø{} mm."
+msgstr "Dieses Zentrierloch ist Ø{} mm weit, das Ende der Stange hat Ø{} mm."
+
+msgid "This tool is no drill."
+msgstr "Dieses Werkzeug ist kein Bohrer."
+
+msgid "The hole is {} mm deep, this drill cuts {} mm."
+msgstr "Das Loch ist {} mm tief, dieser Bohrer schneidet {} mm."
+
+msgid "There already is a hole of Ø{} mm here."
+msgstr "Hier ist schon ein Loch von Ø{} mm."
+
+msgid "The bar of this tool does not fit into the hole of {}."
+msgstr "Der Schaft dieses Werkzeugs passt nicht in das Loch von {}."
+
+msgid "The blade would come too near to the jaws: the bar has to stand out {} mm or more."
+msgstr "Die Klinge käme den Backen zu nah: Die Stange muss {} mm oder mehr vorstehen."
+
+msgid "The blade reaches {} mm and has {} mm to go. Turn the bar down to Ø{} mm there first, or take a longer blade."
+msgstr "Die Klinge reicht {} mm und muss {} mm weit. Die Stange dort erst auf Ø{} mm drehen oder eine längere Klinge nehmen."
+
+msgid "There is no hole here to chamfer."
+msgstr "Hier gibt es kein Loch zum Anfasen."
+
+msgid "The bar still stands in front of the zero. Face it first."
+msgstr "Die Stange steht noch vor dem Nullpunkt. Erst plandrehen."
+
+msgid "There is no edge here with room for this chamfer."
+msgstr "Hier ist keine Kante mit Platz für diese Fase."
+
+msgid "The chamfer is larger than the part."
+msgstr "Die Fase ist größer als das Teil."
+
+msgid "{name} needs a hole first, bored to Ø{} mm."
+msgstr "{name} braucht erst ein Loch, ausgedreht auf Ø{} mm."
+
+msgid "The hole for {name} has to be Ø{} mm wide, it is Ø{} mm."
+msgstr "Das Loch für {name} muss Ø{} mm haben, es hat Ø{} mm."
+
+msgid "The hole is too wide for {name}: Ø{} mm, at most Ø{} mm."
+msgstr "Das Loch ist zu weit für {name}: Ø{} mm, höchstens Ø{} mm."
+
+msgid "The tool needs {} mm behind the end of the thread. The hole has to be bored that much deeper."
+msgstr "Das Werkzeug braucht {} mm hinter dem Ende des Gewindes. Um so viel muss das Loch tiefer ausgedreht werden."
+
+msgid "The outside for {name} has to be Ø{} mm, it is Ø{} mm."
+msgstr "Außen muss es für {name} Ø{} mm haben, es hat Ø{} mm."
+
+msgid "The outside is too thin for {name}: Ø{} mm, at least Ø{} mm."
+msgstr "Außen ist es zu dünn für {name}: Ø{} mm, mindestens Ø{} mm."
+
+msgid "The tool needs {} mm behind the end of the thread to keep off the shoulder. Make the thread shorter or the thinner part longer."
+msgstr "Das Werkzeug braucht {} mm hinter dem Ende des Gewindes, um von der Schulter wegzubleiben. Das Gewinde kürzer oder den dünneren Teil länger machen."
+
+msgid "A left-hand thread is cut from the back to the front. It needs a groove behind it to start in, Ø{} mm and {} mm wide."
+msgstr "Ein Linksgewinde wird von hinten nach vorn gedreht. Es braucht dahinter einen Einstich zum Beginnen, Ø{} mm und {} mm breit."
+
+msgid "The cutting speed"
+msgstr "Die Schnittgeschwindigkeit"
+
+msgid "The feed"
+msgstr "Der Vorschub"
+
+msgid "The depth"
+msgstr "Die Tiefe"
+
+msgid "The finishing feed"
+msgstr "Der Vorschub beim Schlichten"
+
+msgid "{what} has to be between {lo} and {hi} {unit}."
+msgstr "{what} muss zwischen {lo} und {hi} {unit} liegen."
+
+msgid "The edge cannot stand in front of the zero."
+msgstr "Die Kante kann nicht vor dem Nullpunkt liegen."
+
+msgid "The groove cannot start in front of the zero."
+msgstr "Der Einstich kann nicht vor dem Nullpunkt beginnen."
+
+msgid "Every size has to be more than 0."
+msgstr "Jedes Maß muss größer als 0 sein."
+
+msgid "This goes {} mm deep. With the bar standing out {} mm, {} mm is the most that keeps clear of the jaws."
+msgstr "Das geht {} mm tief. Steht die Stange {} mm vor, bleiben höchstens {} mm von den Backen frei."
+
+msgid "The chuck of this lathe holds bars from Ø{} to Ø{} mm."
+msgstr "Das Futter dieser Drehmaschine spannt Stangen von Ø{} bis Ø{} mm."
+
+msgid "This lathe turns bars up to Ø{} mm."
+msgstr "Diese Drehmaschine dreht Stangen bis Ø{} mm."
+
+msgid "The bar has to stand out further than its end stands in front of the zero."
+msgstr "Die Stange muss weiter vorstehen, als ihr Ende vor dem Nullpunkt steht."
+
+msgid "The zero cannot stand in front of the bar."
+msgstr "Der Nullpunkt kann nicht vor der Stange liegen."
+
+msgid "The bar may stand out {} mm at most on this lathe."
+msgstr "Auf dieser Drehmaschine darf die Stange höchstens {} mm vorstehen."
+
+msgid "The part is off already. Move parting off to the end."
+msgstr "Das Teil ist schon ab. Das Abstechen ans Ende schieben."
+
+msgid "Add a step."
+msgstr "Einen Schritt anlegen."
+
+msgid "The tool chosen for this step cannot do it. Choose another."
+msgstr "Das für diesen Schritt gewählte Werkzeug kann das nicht. Ein anderes wählen."
+
+msgid "The tool chosen for this step is not in the machine. Choose another."
+msgstr "Das für diesen Schritt gewählte Werkzeug ist nicht in der Maschine. Ein anderes wählen."
+
+msgid "No tool of this set cuts {}, pitch {} mm."
+msgstr "Kein Werkzeug dieses Satzes schneidet {}, Steigung {} mm."
+
+msgid "None of these tools cuts grooves in a hole."
+msgstr "Keines dieser Werkzeuge sticht in einem Loch ein."
+
+msgid "There is no centre drill among these tools."
+msgstr "Unter diesen Werkzeugen ist kein Zentrierbohrer."
+
+msgid "No tool of this set can do this."
+msgstr "Kein Werkzeug dieses Satzes kann das."
+
+msgid "The bore leaves no wall."
+msgstr "Die Ausdrehung lässt keine Wand stehen."
+
+msgid "This boring bar needs a hole of Ø{} mm to go in."
+msgstr "Diese Bohrstange braucht ein Loch von Ø{} mm."
+
+msgid "The drill is as wide as the part."
+msgstr "Der Bohrer ist so breit wie das Teil."
+
+# app/src/cycles/saved
+msgid "it is not a list that this version of IntuiGUI can read"
+msgstr "Diese Version von IntuiGUI kann die Liste nicht lesen"
+
+msgid "it is from another version of IntuiGUI"
+msgstr "sie stammt aus einer anderen Version von IntuiGUI"
+
+msgid "Type a name for the list."
+msgstr "Einen Namen für die Liste eingeben."
+
+msgid "Use letters, digits, spaces, - and _ in the name."
+msgstr "Im Namen nur Buchstaben, Ziffern, Leerzeichen, - und _ verwenden."
+
+msgid "This name is too long."
+msgstr "Dieser Name ist zu lang."
+
+msgid "cannot be read"
+msgstr "nicht lesbar"
+
+msgid "Ø{bar}, 1 step"
+msgstr "Ø{bar}, 1 Schritt"
+
+msgid "Ø{bar}, {n} steps"
+msgstr "Ø{bar}, {n} Schritte"
+
+msgid "The last list is lost: {e}."
+msgstr "Die letzte Liste ist verloren: {e}."
+
+msgid "the {what} \"{id}\""
+msgstr "{what} „{id}“"
+
+msgid "material"
+msgstr "Werkstoff"
+
+msgid "lathe"
+msgstr "Drehmaschine"
+
+msgid "tool set"
+msgstr "Werkzeugsatz"
+
+msgid "IntuiGUI no longer has {}. Choose again."
+msgstr "IntuiGUI kennt nicht mehr: {}. Neu wählen."
+
+msgid "The steps cannot be kept: {e}."
+msgstr "Die Schritte lassen sich nicht aufheben: {e}."
+
+msgid "\"{name}\" is not saved: {e}."
+msgstr "„{name}“ ist nicht gespeichert: {e}."
+
+msgid "\"{name}\" cannot be opened: {e}."
+msgstr "„{name}“ lässt sich nicht öffnen: {e}."
+
+msgid "The same program as when \"{name}\" was saved."
+msgstr "Dasselbe Programm wie beim Speichern von „{name}“."
+
+msgid "it was saved for the {name}"
+msgstr "gespeichert wurde für: {name}"
+
+msgid "IntuiCAM plans it in another way now"
+msgstr "IntuiCAM plant es jetzt anders"
+
+msgid "Not the program that \"{name}\" was saved with: {}. Look through the steps, then save it again."
+msgstr "Nicht das Programm, mit dem „{name}“ gespeichert wurde: {}. Die Schritte durchsehen, dann neu speichern."
+
+msgid "{n}, changed"
+msgstr "{n}, geändert"
+
+msgid "Steps that are added can be saved here."
+msgstr "Angelegte Schritte lassen sich hier speichern."
+
+msgid "Type a name to save the steps."
+msgstr "Zum Speichern der Schritte einen Namen eingeben."
+
+msgid "Saved."
+msgstr "Gespeichert."
+
+msgid "There is a list of this name. Choose another name, or delete that one first."
+msgstr "Eine Liste mit diesem Namen gibt es schon. Anderen Namen wählen oder jene erst löschen."
+
+msgid "Save the steps"
+msgstr "Schritte speichern"
+
+msgid "No list is saved yet."
+msgstr "Noch keine Liste gespeichert."
+
+msgid "These steps are not saved."
+msgstr "Diese Schritte sind nicht gespeichert."
+
+msgid "Drop them"
+msgstr "Verwerfen"
+
+msgid "Keep them"
+msgstr "Behalten"
+
+msgid "Start a new list"
+msgstr "Neue Liste beginnen"
+
+msgid "It cannot be brought back."
+msgstr "Sie lässt sich nicht zurückholen."
+
+msgid "Delete it"
+msgstr "Löschen"
+
+msgid "Keep it"
+msgstr "Behalten"
+
+msgid "The steps on the screen are not saved. Opening this list drops them."
+msgstr "Die Schritte auf dem Bildschirm sind nicht gespeichert. Beim Öffnen dieser Liste gehen sie verloren."
+
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "\"{name}\" cannot be deleted: {e}."
+msgstr "„{name}“ lässt sich nicht löschen: {e}."
+
+msgid "{} is not in the machine now"
+msgstr "{} ist jetzt nicht in der Maschine"
+
+msgid "{} has other sizes now"
+msgstr "{} hat jetzt andere Maße"
+
+# protocol, backends, start of the program, words of IntuiCAM
+msgid "the machine has to be on and idle"
+msgstr "die Maschine muss an sein und stillstehen"
+
+msgid "no tool is in place"
+msgstr "kein Werkzeug ist eingesetzt"
+
+msgid "T{number} is in use"
+msgstr "T{number} ist im Einsatz"
+
+msgid "the machine is working"
+msgstr "die Maschine arbeitet"
+
+msgid "a name is one line"
+msgstr "ein Name ist eine Zeile"
+
+msgid "the machine is still busy with the last command"
+msgstr "die Maschine ist noch mit dem letzten Befehl beschäftigt"
+
+msgid "T{number} is already in the table"
+msgstr "T{number} ist schon in der Tabelle"
+
+msgid "tool numbers go from 1 to {HIGHEST_TOOL}"
+msgstr "Werkzeugnummern gehen von 1 bis {HIGHEST_TOOL}"
+
+msgid "T{number} is not in the table"
+msgstr "T{number} ist nicht in der Tabelle"
+
+msgid "this LinuxCNC is older than 2.10. IntuiGUI works only with LinuxCNC 2.10. Its README says how to install that version"
+msgstr "dieses LinuxCNC ist älter als 2.10. IntuiGUI arbeitet nur mit LinuxCNC 2.10. Die README sagt, wie man diese Version installiert"
+
+msgid "Other computers on the network may be able to control this machine (open ports: {}). Load IntuiGUI's firewall rule to close them."
+msgstr "Andere Rechner im Netz können diese Maschine womöglich steuern (offene Ports: {}). Die Firewall-Regel von IntuiGUI laden, um sie zu schließen."
+
+msgid "not allowed now: {r}"
+msgstr "jetzt nicht erlaubt: {r}"
+
+msgid "refused by the controller: {r}"
+msgstr "von der Steuerung abgelehnt: {r}"
+
+msgid "not supported by this controller"
+msgstr "von dieser Steuerung nicht unterstützt"
+
+msgid "controller not reachable: {r}"
+msgstr "Steuerung nicht erreichbar: {r}"
+
+msgid "port {} is in use by another program on this computer"
+msgstr "Port {} wird von einem anderen Programm auf diesem Rechner benutzt"
+
+msgid "Cannot connect to LinuxCNC: {e}."
+msgstr "Keine Verbindung zu LinuxCNC: {e}."
+
+msgid "nothing answers at {}"
+msgstr "unter {} antwortet nichts"
+
+msgid "IntuiGUI failed to start: the page has no canvas."
+msgstr "IntuiGUI ist nicht gestartet: Die Seite hat keine Zeichenfläche."
+
+msgid "IntuiGUI failed to start (WebGPU or WebGL2 is required): {e:?}"
+msgstr "IntuiGUI ist nicht gestartet (WebGPU oder WebGL2 wird gebraucht): {e:?}"
+
+msgid "The page has no canvas."
+msgstr "Die Seite hat keine Zeichenfläche."
+
+msgid "This browser cannot draw the page (it needs WebGPU or WebGL2): {e:?}"
+msgstr "Dieser Browser kann die Seite nicht zeichnen (er braucht WebGPU oder WebGL2): {e:?}"
+
+msgid "The choices of this screen are not saved: {e}."
+msgstr "Die Einstellungen dieses Bildschirms sind nicht gespeichert: {e}."
+
+msgid " and "
+msgstr " und "
+
+msgid "Facing"
+msgstr "Plandrehen"
+
+msgid "Finish facing"
+msgstr "Planschlichten"
+
+msgid "Drilling"
+msgstr "Bohren"
+
+msgid "Centre drilling"
+msgstr "Zentrieren"
+
+msgid "Rough turning"
+msgstr "Schruppen"
+
+msgid "Rough boring"
+msgstr "Innenschruppen"
+
+msgid "Finish turning"
+msgstr "Schlichten"
+
+msgid "Finish boring"
+msgstr "Innenschlichten"
+
+msgid "Rest boring"
+msgstr "Restausdrehen"
+
+msgid "Back turning"
+msgstr "Rückwärtsdrehen"
+
+msgid "Grooving"
+msgstr "Einstechen"
+
+msgid "Threading"
+msgstr "Gewindedrehen"
+
+msgid "Parting off"
+msgstr "Abstechen"
+
+msgid "back"
+msgstr "hintere"
+
+msgid "note"
+msgstr "Hinweis"
+
+msgid "quality"
+msgstr "Qualität"
+
+msgid "incomplete"
+msgstr "unvollständig"
+
+msgid "critical"
+msgstr "kritisch"
+
+msgid "Light"
+msgstr "Hell"
+
+msgid "Dark"
+msgstr "Dunkel"
+
+msgid "Like the system"
+msgstr "System"
+
+msgid "front end"
+msgstr "vorn"
+
+msgid "Chamfer Ø{f:.2} → Ø{b:.2}"
+msgstr "Fase Ø{f:.2} → Ø{b:.2}"
+
+msgid "Taper Ø{f:.3} → Ø{b:.3}"
+msgstr "Kegel Ø{f:.3} → Ø{b:.3}"
+
+msgid "Radius R{:.2}, Ø{f:.2} → Ø{b:.2}"
+msgstr "Radius R{:.2}, Ø{f:.2} → Ø{b:.2}"
+
+msgid "Contour Ø{f:.2} → Ø{b:.2}"
+msgstr "Kontur Ø{f:.2} → Ø{b:.2}"
+
+msgid "Drill bit"
+msgstr "Bohrer"
+
+msgid "Centre drill bit"
+msgstr "Zentrierbohrer"
+
+msgid "e.g. G0 X20 Z2"
+msgstr "z. B. G0 X20 Z2"

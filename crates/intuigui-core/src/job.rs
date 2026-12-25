@@ -17,6 +17,7 @@
 
 use intuicam_job::{Block, Finding, Gate, Manifest, Severity, Tool};
 use intuigui_protocol::ToolEntry;
+use intuigui_words::tr;
 
 use crate::readback::Checked;
 
@@ -80,7 +81,7 @@ impl JobCheck {
             JobCheck::Blocked { reasons, .. } => Some(
                 reasons
                     .first()
-                    .map_or("Blocked by its job file.", String::as_str),
+                    .map_or(tr!("Blocked by its job file."), String::as_str),
             ),
             JobCheck::ReadBack(c) => c.why_not(),
             _ => None,
@@ -100,7 +101,7 @@ pub fn check_program(file: &str, program: &[u8], jobs: &[(String, String)]) -> J
                 if text.contains(&format!("\"{file}\"")) {
                     return JobCheck::Blocked {
                         job: name.clone(),
-                        reasons: vec![format!("The job file {name} cannot be read: {e}.")],
+                        reasons: vec![tr!("The job file {name} cannot be read: {e}.")],
                         findings: Vec::new(),
                     };
                 }
@@ -131,15 +132,15 @@ pub fn check_program(file: &str, program: &[u8], jobs: &[(String, String)]) -> J
                 reasons: blocks
                     .iter()
                     .map(|b| match b {
-                        Block::Changed { .. } => format!(
-                            "{file} was changed after IntuiCAM checked it. \
-                             Post it again from IntuiCAM."
-                        ),
+                        Block::Changed { .. } => {
+                            tr!("{file} was changed after IntuiCAM checked it. \
+                             Post it again from IntuiCAM.")
+                        }
                         Block::Critical(c) if c.len() == 1 => {
-                            "IntuiCAM found a critical problem in this program.".to_string()
+                            tr!("IntuiCAM found a critical problem in this program.").to_string()
                         }
                         Block::Critical(c) => {
-                            format!(
+                            tr!(
                                 "IntuiCAM found {} critical problems in this program.",
                                 c.len()
                             )
@@ -194,31 +195,30 @@ pub enum ToolProblem {
 impl core::fmt::Display for ToolProblem {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            ToolProblem::Missing { number, name } => {
-                write!(f, "T{number} ({name}) is not in the machine's tool table.")
-            }
+            ToolProblem::Missing { number, name } => f.write_str(&tr!(
+                "T{number} ({name}) is not in the machine's tool table."
+            )),
             ToolProblem::Radius {
                 number,
                 job_mm,
                 table_mm,
-            } => write!(
-                f,
+            } => f.write_str(&tr!(
                 "T{number} has nose radius {table_mm} mm in the machine's tool table; \
                  IntuiCAM planned with {job_mm} mm."
-            ),
+            )),
             ToolProblem::Orientation { number, job, table } => match table {
-                Some(t) => write!(
-                    f,
+                Some(t) => f.write_str(&tr!(
                     "T{number} has orientation {t} in the machine's tool table; \
                      IntuiCAM planned with {job}."
-                ),
-                None => write!(
-                    f,
+                )),
+                None => f.write_str(&tr!(
                     "T{number} has no orientation in the machine's tool table; \
                      IntuiCAM planned with {job}."
-                ),
+                )),
             },
-            ToolProblem::NoTable(e) => write!(f, "The machine's tool table cannot be read: {e}"),
+            ToolProblem::NoTable(e) => {
+                f.write_str(&tr!("The machine's tool table cannot be read: {e}"))
+            }
         }
     }
 }

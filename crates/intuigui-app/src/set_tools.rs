@@ -23,6 +23,7 @@ use intuicam_tooling::ToolLibrary;
 use intuigui_protocol::{
     Axis, Command, MachineStatus, OperatingMode, ProgramState, ToolEntry, ToolValues,
 };
+use intuigui_words::tr;
 
 use crate::design::{self, space, text};
 use crate::tools::{Out, SAME, button, card, choice, field, note, number, show, value};
@@ -151,14 +152,14 @@ impl SetTools {
             Step::Choose => self.choose(ui, s, table, why_not.is_none()),
             Step::Cut(round) => self.cut(ui, s, table, round, why_not.is_none(), out),
             Step::Cutting { round, .. } => {
-                card(ui, &format!("Cutting, round {}", round.number), |ui| {
-                    ui.label("Wait until the spindle stands still.");
+                card(ui, &tr!("Cutting, round {}", round.number), |ui| {
+                    ui.label(tr!("Wait until the spindle stands still."));
                     let running = s.program_state != ProgramState::Idle;
-                    if button(ui, "Stop the program", false, running).clicked() {
-                        out.push(("Stop".into(), vec![Command::Abort]));
+                    if button(ui, tr!("Stop the program"), false, running).clicked() {
+                        out.push((tr!("Stop").into(), vec![Command::Abort]));
                     }
                     if !running
-                        && button(ui, "Back to the start of this round", false, true).clicked()
+                        && button(ui, tr!("Back to the start of this round"), false, true).clicked()
                     {
                         self.step = Step::Cut(round.clone());
                     }
@@ -173,7 +174,7 @@ impl SetTools {
         if self.step != Step::Choose && self.step != Step::Done {
             ui.add_space(space::S);
             let still = s.program_state == ProgramState::Idle;
-            if button(ui, "Give up setting the tools", false, still).clicked() {
+            if button(ui, tr!("Give up setting the tools"), false, still).clicked() {
                 self.start_over();
             }
         }
@@ -211,11 +212,11 @@ impl SetTools {
     fn choose(&mut self, ui: &mut Ui, s: &MachineStatus, table: &[ToolEntry], can: bool) {
         let known = self.known(table);
         if known.is_empty() {
-            card(ui, "Set all tools with test cuts", |ui| {
-                ui.label(
+            card(ui, tr!("Set all tools with test cuts"), |ui| {
+                ui.label(tr!(
                     "IntuiGUI does not know the shape of any tool in the tool table, so it \
-                     cannot plan cuts for them. Touch them off one by one.",
-                );
+                     cannot plan cuts for them. Touch them off one by one."
+                ));
             });
             return;
         }
@@ -228,7 +229,7 @@ impl SetTools {
             // egui's columns justify their text
             let start = egui::Layout::top_down(egui::Align::Min);
             cols[0].with_layout(start, |ui| {
-                card(ui, "Tools to set", |ui| {
+                card(ui, tr!("Tools to set"), |ui| {
                     for (t, name) in &known {
                         let on = chosen.contains(&t.number);
                         let label = format!("T{}  {}", t.number, words(t.kind));
@@ -244,16 +245,16 @@ impl SetTools {
                 });
             });
             cols[1].with_layout(start, |ui| {
-            card(ui, "Scrap bar", |ui| {
-                field(ui, "Diameter", &mut self.diameter, true);
-                field(ui, "Length outside", &mut self.free, true);
+            card(ui, tr!("Scrap bar"), |ui| {
+                field(ui, tr!("Diameter"), &mut self.diameter, true);
+                field(ui, tr!("Length outside"), &mut self.free, true);
             });
             ui.add_space(space::S);
-            card(ui, "Before you start", |ui| {
+            card(ui, tr!("Before you start"), |ui| {
                 for line in [
-                    "Z zero is on the bar's front face (within 1 mm).",
-                    "The offsets are right to 0.5 mm: bars to 0.2 mm in X, drills to 1 mm in Z.",
-                    "The turret stands where it can turn freely. Tools are changed there.",
+                    tr!("Z zero is on the bar's front face (within 1 mm)."),
+                    tr!("The offsets are right to 0.5 mm: bars to 0.2 mm in X, drills to 1 mm in Z."),
+                    tr!("The turret stands where it can turn freely. Tools are changed there."),
                 ] {
                     ui.label(RichText::new(format!("•  {line}")).font(text::small()));
                 }
@@ -262,10 +263,10 @@ impl SetTools {
                 if off {
                     note(
                         ui,
-                        &format!("X zero is {} mm off the spindle axis.", show(x)),
+                        &tr!("X zero is {} mm off the spindle axis.", show(x)),
                     );
                 }
-                if button(ui, "Plan the cuts", true, can && !off).clicked() {
+                if button(ui, tr!("Plan the cuts"), true, can && !off).clicked() {
                     plan = true;
                 }
             });
@@ -287,13 +288,13 @@ impl SetTools {
         let positive = |typed: &str, what: &str| {
             number(typed)
                 .filter(|v| *v > 0.0)
-                .ok_or(format!("The {what} is not a number above zero."))
+                .ok_or(tr!("The {what} is not a number above zero."))
         };
         let work = |a| value(&s.machine_position, a) - value(&s.work_offset, a);
         let stub = Stub {
-            diameter: positive(&self.diameter, "diameter")?,
+            diameter: positive(&self.diameter, tr!("diameter"))?,
             front: 0.0,
-            free: positive(&self.free, "free length")?,
+            free: positive(&self.free, tr!("free length"))?,
             // light cuts in free-cutting or structural steel with carbide, drills in HSS;
             // careful values, own choice. The feed leaves Ra 0.8 µm with a corner of 0.4 mm
             // (f² / 32 r)
@@ -314,7 +315,7 @@ impl SetTools {
             let z = work(Axis::Z) - t.offset.z - t.unsure_z;
             let r = work(Axis::X) - t.offset.r - t.unsure_x;
             if z < CLEAR && r < stub.diameter / 2.0 + CLEAR {
-                return Err(format!(
+                return Err(tr!(
                     "T{} would touch the bar here when the turret turns. Move the turret away first.",
                     t.number
                 ));
@@ -347,7 +348,7 @@ impl SetTools {
     ) {
         sketch(ui, &round);
         ui.add_space(space::S);
-        card(ui, &format!("Round {}", round.number), |ui| {
+        card(ui, &tr!("Round {}", round.number), |ui| {
             for m in &round.marks {
                 ui.label(format!("T{}: {}", m.tool, cut_words(m)));
             }
@@ -364,12 +365,12 @@ impl SetTools {
             if let Some(m) = changed {
                 note(
                     ui,
-                    &format!("The offsets of T{} were changed. Start again.", m.tool),
+                    &tr!("The offsets of T{} were changed. Start again.", m.tool),
                 );
                 return;
             }
-            note(ui, "The machine moves now. Close the hood first.");
-            if button(ui, "Start the cuts", true, can).clicked() {
+            note(ui, tr!("The machine moves now. Close the hood first."));
+            if button(ui, tr!("Start the cuts"), true, can).clicked() {
                 match self.write(&round) {
                     Ok(path) => {
                         self.error = None;
@@ -379,7 +380,7 @@ impl SetTools {
                         }
                         commands.push(Command::OpenProgram(path));
                         commands.push(Command::Run { from_line: None });
-                        out.push((format!("Test cuts, round {}", round.number), commands));
+                        out.push((tr!("Test cuts, round {}", round.number), commands));
                         self.step = Step::Cutting {
                             round: round.clone(),
                             seen: false,
@@ -394,10 +395,9 @@ impl SetTools {
     /// Writes the round's program into the program folder. The name differs for every round, so
     /// a controller never takes an earlier one for it.
     fn write(&self, round: &Round) -> Result<String, String> {
-        let dir = self
-            .dir
-            .as_ref()
-            .ok_or("There is no folder for programs here, so the cuts cannot run.")?;
+        let dir = self.dir.as_ref().ok_or(tr!(
+            "There is no folder for programs here, so the cuts cannot run."
+        ))?;
         let path = dir.join(format!("set-tools-{}.ngc", round.number));
         std::fs::write(&path, &round.program).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(path.display().to_string())
@@ -409,9 +409,11 @@ impl SetTools {
         ui.add_space(space::S);
         let mut read: Option<Vec<Outcome>> = None;
         if self.by_scan != Some(true) {
-            card(ui, "Typed from a caliper or micrometer", |ui| {
+            card(ui, tr!("Typed from a caliper or micrometer"), |ui| {
                 if round.marks.iter().any(|m| wants(m, round).1.is_some()) {
-                    ui.label(RichText::new("Distances count from shoulder A.").font(text::small()));
+                    ui.label(
+                        RichText::new(tr!("Distances count from shoulder A.")).font(text::small()),
+                    );
                 }
                 for m in &round.marks {
                     let t = self.typed.entry(m.tool).or_default();
@@ -425,14 +427,14 @@ impl SetTools {
                     if m.kind == SettingKind::Thread {
                         field(
                             ui,
-                            &format!("T{} A to its end on the tailstock side", m.tool),
+                            &tr!("T{} A to its end on the tailstock side", m.tool),
                             &mut t.front,
                             true,
                         );
                     }
                 }
                 let readings = self.readings(round);
-                if button(ui, "Calculate the offsets", true, readings.is_some()).clicked()
+                if button(ui, tr!("Calculate the offsets"), true, readings.is_some()).clicked()
                     && let (Some(r), Some(set)) = (readings, &mut self.setting)
                 {
                     self.before = Some(set.clone());
@@ -443,13 +445,13 @@ impl SetTools {
         }
         ui.add_space(space::S);
         if self.by_scan != Some(false) {
-            card(ui, "From the scanner", |ui| {
+            card(ui, tr!("From the scanner"), |ui| {
                 let [front, back] = round.scan;
-                ui.label(format!(
+                ui.label(tr!(
                     "Scan the bar from Z {front:.0} to Z {back:.0} into the program folder."
                 ));
                 for (name, path) in self.scans() {
-                    if button(ui, &format!("Use {name}"), false, true).clicked() {
+                    if button(ui, &tr!("Use {name}"), false, true).clicked() {
                         let profile = std::fs::read_to_string(&path)
                             .map_err(|e| e.to_string())
                             .and_then(|t| {
@@ -469,7 +471,7 @@ impl SetTools {
             });
             ui.add_space(space::S);
         }
-        if button(ui, "The cuts did not finish: cut again", false, true).clicked() {
+        if button(ui, tr!("The cuts did not finish: cut again"), false, true).clicked() {
             self.step = Step::Cut(round.clone());
         }
         if let Some(found) = read {
@@ -544,7 +546,7 @@ impl SetTools {
         can: bool,
         out: &mut Out,
     ) {
-        card(ui, "New offsets", |ui| {
+        card(ui, tr!("New offsets"), |ui| {
             let mut store: Vec<ToolReading> = Vec::new();
             for o in found {
                 match o {
@@ -552,7 +554,7 @@ impl SetTools {
                         result(ui, r, self.now.get(&r.tool).copied());
                         if matches!(o, Outcome::Half(_)) {
                             ui.label(
-                                RichText::new("Its Z follows with the next cut.")
+                                RichText::new(tr!("Its Z follows with the next cut."))
                                     .font(text::small()),
                             );
                         }
@@ -562,16 +564,16 @@ impl SetTools {
                 }
             }
             if store.is_empty() {
-                ui.label("Nothing to store.");
+                ui.label(tr!("Nothing to store."));
             }
             let entries: Option<Vec<&ToolEntry>> = store
                 .iter()
                 .map(|r| table.iter().find(|e| e.number == r.tool))
                 .collect();
             let label = match store.len() {
-                0 => "Go on without them".to_string(),
-                1 => "Store this offset".to_string(),
-                _ => "Store these offsets".to_string(),
+                0 => tr!("Go on without them").to_string(),
+                1 => tr!("Store this offset").to_string(),
+                _ => tr!("Store these offsets").to_string(),
             };
             let ready = can && entries.is_some();
             if button(ui, &label, true, ready).clicked()
@@ -595,7 +597,7 @@ impl SetTools {
                     }));
                 }
                 if !commands.is_empty() {
-                    out.push(("New tool offsets".into(), commands));
+                    out.push((tr!("New tool offsets").into(), commands));
                 }
                 for o in found {
                     if let Outcome::Refused(e) = o {
@@ -605,7 +607,7 @@ impl SetTools {
                 }
                 self.next();
             }
-            if button(ui, "Measure again", false, true).clicked()
+            if button(ui, tr!("Measure again"), false, true).clicked()
                 && let Some(before) = self.before.take()
             {
                 // the first round decides how it is measured; that is open again too
@@ -619,7 +621,7 @@ impl SetTools {
     }
 
     fn done(&mut self, ui: &mut Ui) {
-        card(ui, "Finished", |ui| {
+        card(ui, tr!("Finished"), |ui| {
             let set: Vec<String> = self
                 .setting
                 .iter()
@@ -627,15 +629,17 @@ impl SetTools {
                 .map(|r| format!("T{}", r.tool))
                 .collect();
             if set.is_empty() {
-                ui.label("No tool was set.");
+                ui.label(tr!("No tool was set."));
             } else {
-                ui.label(format!("Set: {}", set.join(", ")));
-                ui.label("Measure the first part anyway: a deeper cut bends the tool more.");
+                ui.label(tr!("Set: {}", set.join(", ")));
+                ui.label(tr!(
+                    "Measure the first part anyway: a deeper cut bends the tool more."
+                ));
             }
             for (_, why) in &self.refused {
                 note(ui, why);
             }
-            if button(ui, "Set tools again", false, true).clicked() {
+            if button(ui, tr!("Set tools again"), false, true).clicked() {
                 self.start_over();
             }
         });
@@ -655,9 +659,15 @@ fn steps(ui: &mut Ui, now: &Step) {
         Step::Done => 4,
     };
     ui.horizontal(|ui| {
-        for (i, name) in ["Choose", "Cut", "Measure", "Store", "Done"]
-            .iter()
-            .enumerate()
+        for (i, name) in [
+            tr!("Choose"),
+            tr!("Cut"),
+            tr!("Measure"),
+            tr!("Store"),
+            tr!("Done"),
+        ]
+        .iter()
+        .enumerate()
         {
             let words = format!("{}  {name}", i + 1);
             let (ink, quiet) = (
@@ -673,7 +683,7 @@ fn steps(ui: &mut Ui, now: &Step) {
         }
         if (1..4).contains(&at) {
             ui.label(
-                RichText::new("until every tool is set")
+                RichText::new(tr!("until every tool is set"))
                     .font(text::small())
                     .color(design::palette(ui.ctx()).ink_muted),
             );
@@ -692,25 +702,25 @@ pub(crate) fn same_name(comment: &str, name: &str) -> bool {
 
 fn words(kind: SettingKind) -> &'static str {
     match kind {
-        SettingKind::Outside { .. } => "Turning tool",
-        SettingKind::Bar { .. } => "Boring bar",
-        SettingKind::Thread => "Threading tool",
-        SettingKind::ThreadBar => "Inside threading bar",
-        SettingKind::Blade { .. } => "Grooving blade",
-        SettingKind::Drill { .. } => "Drill",
-        SettingKind::Centre { .. } => "Centre drill",
+        SettingKind::Outside { .. } => tr!("Turning tool"),
+        SettingKind::Bar { .. } => tr!("Boring bar"),
+        SettingKind::Thread => tr!("Threading tool"),
+        SettingKind::ThreadBar => tr!("Inside threading bar"),
+        SettingKind::Blade { .. } => tr!("Grooving blade"),
+        SettingKind::Drill { .. } => tr!("Drill bit"),
+        SettingKind::Centre { .. } => tr!("Centre drill bit"),
     }
 }
 
 /// What a tool does in the round.
 fn cut_words(m: &Mark) -> &'static str {
     match (m.read, m.kind) {
-        (MarkKind::Bore, _) => "bores into a cone turned on the front",
-        (MarkKind::Face, _) => "faces the front from the hole outwards",
-        (MarkKind::Rim, _) => "drills into a thin nose on the front",
-        (_, SettingKind::Blade { .. }) => "cuts a shallow groove",
-        (_, SettingKind::Thread) => "turns a shallow land",
-        _ => "turns the bar to a shoulder",
+        (MarkKind::Bore, _) => tr!("bores into a cone turned on the front"),
+        (MarkKind::Face, _) => tr!("faces the front from the hole outwards"),
+        (MarkKind::Rim, _) => tr!("drills into a thin nose on the front"),
+        (_, SettingKind::Blade { .. }) => tr!("cuts a shallow groove"),
+        (_, SettingKind::Thread) => tr!("turns a shallow land"),
+        _ => tr!("turns the bar to a shoulder"),
     }
 }
 
@@ -719,15 +729,19 @@ fn wants(m: &Mark, round: &Round) -> (Option<&'static str>, Option<&'static str>
     // the first round is the first turning tool alone; its shoulder is A
     let first = round.number == 1;
     match (m.read, m.kind) {
-        (MarkKind::Bore, _) => (Some("bore Ø"), None),
-        (MarkKind::Face, _) => (None, Some("A to the front end")),
-        (MarkKind::Rim, _) => (Some("nose Ø"), Some("A to the front rim")),
-        (_, SettingKind::Blade { .. }) => {
-            (Some("groove Ø"), Some("A to its wall on the chuck side"))
-        }
-        (_, SettingKind::Thread) => (Some("land Ø"), Some("A to its end on the chuck side")),
-        _ if first => (Some("turned Ø"), None),
-        _ => (Some("turned Ø"), Some("A to its shoulder")),
+        (MarkKind::Bore, _) => (Some(tr!("bore Ø")), None),
+        (MarkKind::Face, _) => (None, Some(tr!("A to the front end"))),
+        (MarkKind::Rim, _) => (Some(tr!("nose Ø")), Some(tr!("A to the front rim"))),
+        (_, SettingKind::Blade { .. }) => (
+            Some(tr!("groove Ø")),
+            Some(tr!("A to its wall on the chuck side")),
+        ),
+        (_, SettingKind::Thread) => (
+            Some(tr!("land Ø")),
+            Some(tr!("A to its end on the chuck side")),
+        ),
+        _ if first => (Some(tr!("turned Ø")), None),
+        _ => (Some(tr!("turned Ø")), Some(tr!("A to its shoulder"))),
     }
 }
 
@@ -738,7 +752,7 @@ fn result(ui: &mut Ui, r: &ToolReading, before: Option<Zr>) {
     let mut line = |name: &str, old: f64, new: f64, u: Option<f64>| {
         let sure = u.map_or(String::new(), |u| format!(", ±{}", show(u)));
         ui.label(
-            RichText::new(format!(
+            RichText::new(tr!(
                 "{name} offset: {} now, will be {}{sure}",
                 show(old),
                 show(new)
@@ -934,8 +948,8 @@ impl Correction {
         can: bool,
     ) -> Option<ToolValues> {
         let mut set = None;
-        card(ui, "Part not to size? Correct X", |ui| {
-            field(ui, "Wanted Ø", &mut self.wanted, can);
+        card(ui, tr!("Part not to size? Correct X"), |ui| {
+            field(ui, tr!("Wanted Ø"), &mut self.wanted, can);
             let wanted = number(&self.wanted).filter(|d| *d > 0.0);
             if let Some(w) = wanted
                 && let Some((name, d)) = self.scanned(dir, w)
@@ -943,7 +957,7 @@ impl Correction {
             {
                 self.measured = show(d);
             }
-            field(ui, "Part's Ø", &mut self.measured, can);
+            field(ui, tr!("Part's Ø"), &mut self.measured, can);
             let new = wanted
                 .zip(number(&self.measured).filter(|d| *d > 0.0))
                 .map(|(w, m)| (corrected(t.x_wear, w, m), (w - m).abs() <= MOST_WEAR));
@@ -952,7 +966,7 @@ impl Correction {
             {
                 note(
                     ui,
-                    &format!(
+                    &tr!(
                         "The wear would come to more than {MOST_WEAR} mm. Fit a new insert and \
                          touch the tool off."
                     ),
@@ -961,26 +975,24 @@ impl Correction {
             if let Some((_, false)) = new {
                 note(
                     ui,
-                    &format!(
-                        "More than {MOST_WEAR} mm off. Check the tool and touch it off again."
-                    ),
+                    &tr!("More than {MOST_WEAR} mm off. Check the tool and touch it off again."),
                 );
             }
             let new = new
                 .filter(|(v, ok)| *ok && !too_worn(*v, 0.0))
                 .map(|(v, _)| v);
-            crate::tools::preview_of(ui, "X wear", t.x_wear, new);
+            crate::tools::preview_of(ui, tr!("X wear"), t.x_wear, new);
             if t.z_wear != 0.0 {
-                crate::tools::preview_of(ui, "Z wear", t.z_wear, None);
+                crate::tools::preview_of(ui, tr!("Z wear"), t.z_wear, None);
             }
-            if button(ui, "Correct the tool", false, can && new.is_some()).clicked()
+            if button(ui, tr!("Correct the tool"), false, can && new.is_some()).clicked()
                 && let Some(x) = new
             {
                 set = Some(with_wear(t, x, t.z_wear));
                 self.clear();
             }
             if (t.x_wear != 0.0 || t.z_wear != 0.0)
-                && button(ui, "New insert: no wear", false, can).clicked()
+                && button(ui, tr!("New insert: no wear"), false, can).clicked()
             {
                 set = Some(with_wear(t, 0.0, 0.0));
             }

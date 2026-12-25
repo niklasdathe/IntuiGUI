@@ -98,7 +98,7 @@ fn a_viewer_sees_what_the_lathe_s_screen_shows() {
         let seen = latest(port(&h));
         assert_eq!(seen.snapshot.status, Ok(status(&h)), "after {label}");
         assert_eq!(status(&h).state, state);
-        assert_eq!(seen.snapshot.notice.as_deref(), Some(demo::NOTICE));
+        assert_eq!(seen.snapshot.notice.as_deref(), Some(demo::notice()));
         assert!(seen.age_s < 1.0);
     }
     let _ = std::fs::remove_dir_all(dir);
@@ -166,7 +166,7 @@ fn nothing_a_viewer_sends_reaches_the_machine() {
 fn the_code_on_the_screen_opens_the_page() {
     let dir = page_dir("code");
     let mut h = harness(&dir);
-    press(&mut h, phone::LABEL);
+    press(&mut h, phone::label());
     press(&mut h, "Show on phones");
     let Some(ip) = local_address() else {
         h.get_by_label("This computer is in no network, so no phone can reach it.");
@@ -205,7 +205,7 @@ fn the_panel_leaves_the_stop_buttons_free() {
     h.step();
     press(&mut h, "Program");
     press(&mut h, "shaft.ngc");
-    press(&mut h, phone::LABEL);
+    press(&mut h, phone::label());
     press(&mut h, "Show on phones");
     press(&mut h, "Run program");
     assert_eq!(status(&h).program_state, ProgramState::Running);

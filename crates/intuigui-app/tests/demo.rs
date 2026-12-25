@@ -66,11 +66,11 @@ fn the_demo_says_it_is_a_demo_and_lists_its_programs() {
         .with_render_cursor(false)
         .build_ui_state(|ui, app: &mut IntuiGui| app.ui(ui), demo::demo_app());
     h.step();
-    h.get_by_label(demo::NOTICE);
+    h.get_by_label(demo::notice());
     h.get_by_label("Program").click();
     h.step();
     h.step();
-    h.get_by_label(demo::NOTICE);
+    h.get_by_label(demo::notice());
     h.get_by_label("shaft.ngc").click();
     h.step();
     h.step();
@@ -103,7 +103,7 @@ fn twin_opens_without_a_program_and_keeps_the_controller_state_visible() {
     h.get_by_label("3D twin").click();
     h.step();
     h.step();
-    h.get_by_label(demo::NOTICE);
+    h.get_by_label(demo::notice());
     h.get_by_label("Axes not homed");
     h.get_by_label("Ø16").click();
     h.step();
@@ -129,7 +129,7 @@ fn the_demo_notice_never_covers_a_tab() {
             .build_ui_state(|ui, app: &mut IntuiGui| app.ui(ui), demo::demo_app());
         h.step();
         h.step();
-        let note = h.get_by_label(demo::NOTICE).rect();
+        let note = h.get_by_label(demo::notice()).rect();
         assert!(note.right() <= width, "{width}: {note:?}");
         if width >= 1280.0 {
             // beside the tabs, so that a 720 px high page keeps its room (issue #112)
@@ -210,7 +210,7 @@ fn a_scanned_part_can_be_changed_and_run_in_the_demo() {
     type_in(&mut h, "Down to Ø", "16");
     press(&mut h, "Cut this groove");
     // the page says that no real part was scanned: in the drawing, and in the program
-    h.get_by_label(demo::NOTICE);
+    h.get_by_label(demo::notice());
     if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
         let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
         img.save(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/images/web-demo-scan.png"))

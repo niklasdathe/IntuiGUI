@@ -6,6 +6,7 @@ use intuigui_bridge::feed::{MessageKind, STALE_S, Snapshot, Update, shown_positi
 use intuigui_protocol::{
     MachineStatus, OperatingMode, PROTOCOL_VERSION, ProgramState, SpindleDirection,
 };
+use intuigui_words::tr;
 
 use crate::backplot::Backplot;
 use crate::design::{self, Role, space, text};
@@ -16,7 +17,10 @@ use crate::state;
 pub const WIDE: f32 = 800.0;
 
 /// At the foot of the page.
-pub const ONLY_WATCHING: &str = "Only watching. No control from here.";
+#[must_use]
+pub fn only_watching() -> &'static str {
+    tr!("Only watching. No control from here.")
+}
 
 /// The program whose text the page has.
 struct Program {
@@ -130,7 +134,7 @@ impl ViewerPage {
                 if let Some(n) = &snapshot.notice {
                     ui.label(RichText::new(n).font(text::small()));
                 }
-                ui.label(muted(ui, ONLY_WATCHING));
+                ui.label(muted(ui, only_watching()));
             });
         state_bar(ui, news, Some(&snapshot));
         ui.add_space(space::S);
@@ -201,20 +205,24 @@ fn state_bar(ui: &mut Ui, news: News, snapshot: Option<&Snapshot>) {
     let (role, title, detail) = match (news, status) {
         (News::OtherVersion, _) => (
             Role::Abnormal,
-            "Load this page again",
-            "IntuiGUI on the lathe has been updated.".to_string(),
+            tr!("Load this page again"),
+            tr!("IntuiGUI on the lathe has been updated.").to_string(),
         ),
         (News::Waiting, _) | (_, None) => (
             Role::Neutral,
-            "Looking for the lathe",
-            "Is IntuiGUI running, and this phone in the same network?".to_string(),
+            tr!("Looking for the lathe"),
+            tr!("Is IntuiGUI running, and this phone in the same network?").to_string(),
         ),
         (News::Old(age), _) => (
             Role::Abnormal,
-            "No contact",
-            format!("What you see is {age:.0} s old. The machine may have changed since."),
+            tr!("No contact"),
+            tr!("What you see is {age:.0} s old. The machine may have changed since."),
         ),
-        (News::Live, Some(Err(e))) => (Role::Emergency, "No contact with the machine", e.clone()),
+        (News::Live, Some(Err(e))) => (
+            Role::Emergency,
+            tr!("No contact with the machine"),
+            e.clone(),
+        ),
         (News::Live, Some(Ok(s))) => {
             let h = state::headline(s);
             let machine = snapshot.and_then(|s| s.machine.clone());
@@ -263,7 +271,7 @@ fn values(ui: &mut Ui, s: &MachineStatus, program: Option<&Program>) {
         card(ui, |ui| program_card(ui, name, s, program));
     }
     card(ui, |ui| {
-        ui.label(muted(ui, "Tool position (work, mm)"));
+        ui.label(muted(ui, tr!("Tool position (work, mm)")));
         for (axis, v) in &s.work_position {
             let name = if *axis == intuigui_protocol::Axis::X {
                 "X Ø".to_string()
@@ -274,7 +282,7 @@ fn values(ui: &mut Ui, s: &MachineStatus, program: Option<&Program>) {
             let name = if homed {
                 name
             } else {
-                format!("{name}, not homed")
+                tr!("{name}, not homed")
             };
             let value = format!("{:.3}", shown_position(*axis, *v));
             let ink = design::palette(ui.ctx()).ink_muted;
@@ -290,19 +298,19 @@ fn values(ui: &mut Ui, s: &MachineStatus, program: Option<&Program>) {
         let rpm = spindle.and_then(|sp| sp.actual_rpm);
         let turning = match spindle.map(|sp| sp.direction) {
             Some(SpindleDirection::Stopped) | None if rpm.unwrap_or(0.0).abs() < 1.0 => {
-                "stopped".into()
+                tr!("stopped").into()
             }
-            _ => rpm.map_or("turning".into(), |r| format!("{:.0} rpm", r.abs())),
+            _ => rpm.map_or(tr!("turning").into(), |r| tr!("{:.0} rpm", r.abs())),
         };
-        row(ui, muted(ui, "Spindle"), RichText::new(turning));
+        row(ui, muted(ui, tr!("Spindle")), RichText::new(turning));
         let tool = match s.tool {
             Some(t) if t > 0 => format!("T{t}"),
-            _ => "none".into(),
+            _ => tr!("none").into(),
         };
-        row(ui, muted(ui, "Tool"), RichText::new(tool));
+        row(ui, muted(ui, tr!("Tool")), RichText::new(tool));
         row(
             ui,
-            muted(ui, "Feed"),
+            muted(ui, tr!("Feed")),
             RichText::new(format!("{:.0} %", s.feed_override_percent)),
         );
         if let Some(load) = spindle.and_then(|sp| sp.load_percent) {
@@ -314,14 +322,14 @@ fn values(ui: &mut Ui, s: &MachineStatus, program: Option<&Program>) {
 fn program_card(ui: &mut Ui, name: &str, s: &MachineStatus, program: Option<&Program>) {
     ui.add(Label::new(name).truncate());
     if s.program_state == ProgramState::Idle || s.mode != OperatingMode::Automatic {
-        ui.label(muted(ui, "Not running"));
+        ui.label(muted(ui, tr!("Not running")));
         return;
     }
     let Some(p) = program
         .and_then(|p| p.plan.as_ref())
         .map(|p| p.at(s.program_line))
     else {
-        ui.label(muted(ui, &format!("Line {}", s.program_line)));
+        ui.label(muted(ui, &tr!("Line {}", s.program_line)));
         return;
     };
     let (rect, _) =
@@ -335,7 +343,7 @@ fn program_card(ui: &mut Ui, name: &str, s: &MachineStatus, program: Option<&Pro
         3.0,
         Role::Normal.swatch(ui.ctx()).fill,
     );
-    let words = format!(
+    let words = tr!(
         "{:.0} %, {} left as planned, line {}",
         (p.share * 100.0).floor(),
         about(p.left_s),
@@ -349,9 +357,9 @@ fn toolpath(ui: &mut Ui, s: &MachineStatus, program: Option<&mut Program>) {
         Some(p) => p.backplot.ui(ui, s.program_line),
         None => {
             let why = if s.program.is_some() {
-                "The toolpath shows when this program is open on the lathe's screen."
+                tr!("The toolpath shows when this program is open on the lathe's screen.")
             } else {
-                "No program is loaded."
+                tr!("No program is loaded.")
             };
             ui.label(muted(ui, why));
         }
@@ -362,13 +370,13 @@ fn messages(ui: &mut Ui, snapshot: &Snapshot) {
     let started = snapshot.messages.first().map_or(0.0, |m| m.at_s);
     for m in &snapshot.messages {
         let (role, word) = match m.kind {
-            MessageKind::Error => (Role::Emergency, "Error"),
-            MessageKind::Refused => (Role::Abnormal, "Not done"),
-            MessageKind::Message => (Role::Neutral, "Message"),
+            MessageKind::Error => (Role::Emergency, tr!("Error")),
+            MessageKind::Refused => (Role::Abnormal, tr!("Not done")),
+            MessageKind::Message => (Role::Neutral, tr!("Message")),
         };
         let earlier = started - m.at_s;
         let when = if earlier >= 60.0 {
-            format!(", {:.0} min before the newest", earlier / 60.0)
+            tr!(", {:.0} min before the newest", earlier / 60.0)
         } else {
             String::new()
         };

@@ -13,6 +13,7 @@
 
 #![forbid(unsafe_code)]
 
+use intuigui_words::tr;
 use serde::{Deserialize, Serialize};
 
 /// Version of the message format. Raised on every incompatible change, so that a screen
@@ -414,10 +415,10 @@ pub enum CommandError {
 impl core::fmt::Display for CommandError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            CommandError::NotAllowed(r) => write!(f, "not allowed now: {r}"),
-            CommandError::Refused(r) => write!(f, "refused by the controller: {r}"),
-            CommandError::Unsupported => write!(f, "not supported by this controller"),
-            CommandError::Disconnected(r) => write!(f, "controller not reachable: {r}"),
+            CommandError::NotAllowed(r) => f.write_str(&tr!("not allowed now: {r}")),
+            CommandError::Refused(r) => f.write_str(&tr!("refused by the controller: {r}")),
+            CommandError::Unsupported => f.write_str(tr!("not supported by this controller")),
+            CommandError::Disconnected(r) => f.write_str(&tr!("controller not reachable: {r}")),
         }
     }
 }

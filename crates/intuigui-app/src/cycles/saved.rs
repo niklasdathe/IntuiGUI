@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use egui::Ui;
 use intuicam_tooling::{Tool, ToolLibrary};
+use intuigui_words::tr;
 use serde::{Deserialize, Serialize};
 
 use super::{CyclesPage, Own, Shown, Typed, entry, label};
@@ -85,9 +86,9 @@ impl File {
     fn read(path: &Path) -> Result<File, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         let f: File = serde_json::from_str(&text)
-            .map_err(|_| "it is not a list that this version of IntuiGUI can read")?;
+            .map_err(|_| tr!("it is not a list that this version of IntuiGUI can read"))?;
         if f.format != FORMAT || f.version != VERSION {
-            return Err("it is from another version of IntuiGUI".into());
+            return Err(tr!("it is from another version of IntuiGUI").into());
         }
         Ok(f)
     }
@@ -107,14 +108,14 @@ fn write(path: &Path, text: &str) -> std::io::Result<()> {
 fn usable_name(typed: &str) -> Result<&str, &'static str> {
     let name = typed.trim();
     if name.is_empty() {
-        return Err("Type a name for the list.");
+        return Err(tr!("Type a name for the list."));
     }
     let fits = |c: char| c.is_alphanumeric() || " -_.+".contains(c);
     if !name.chars().all(fits) || name.starts_with('.') {
-        return Err("Use letters, digits, spaces, - and _ in the name.");
+        return Err(tr!("Use letters, digits, spaces, - and _ in the name."));
     }
     if name.chars().count() > LONGEST {
-        return Err("This name is too long.");
+        return Err(tr!("This name is too long."));
     }
     Ok(name)
 }
@@ -158,7 +159,7 @@ impl Shelf {
                 let name = f.file_name().into_string().ok()?;
                 let data = match File::read(&f.path()) {
                     Ok(f) => about(&f.list),
-                    Err(_) => "cannot be read".into(),
+                    Err(_) => tr!("cannot be read").into(),
                 };
                 Some((name.strip_suffix(EXTENSION)?.to_string(), data))
             })
@@ -172,8 +173,8 @@ impl Shelf {
 fn about(l: &List) -> String {
     let bar = number(&l.bar).map_or_else(|| "…".into(), mm);
     match l.steps.len() {
-        1 => format!("Ø{bar}, 1 step"),
-        n => format!("Ø{bar}, {n} steps"),
+        1 => tr!("Ø{bar}, 1 step"),
+        n => tr!("Ø{bar}, {n} steps"),
     }
 }
 
@@ -200,7 +201,7 @@ impl CyclesPage {
                 }
                 self.put(&f.list);
             }
-            Err(e) => self.shelf.trouble = Some(format!("The last list is lost: {e}.")),
+            Err(e) => self.shelf.trouble = Some(tr!("The last list is lost: {e}.")),
         }
     }
 
@@ -237,16 +238,16 @@ impl CyclesPage {
             let id = wanted.as_deref()?;
             let at = ids.iter().position(|i| *i == id);
             if at.is_none() {
-                gone.push(format!("the {what} \"{id}\""));
+                gone.push(tr!("the {what} \"{id}\""));
             }
             at
         };
         let ids = self.materials.iter().map(|m| m.id.as_str()).collect();
-        self.material = find(ids, &l.material, "material");
+        self.material = find(ids, &l.material, tr!("material"));
         let ids = self.machines.iter().map(|m| m.id.as_str()).collect();
-        self.machine = find(ids, &l.lathe, "lathe");
+        self.machine = find(ids, &l.lathe, tr!("lathe"));
         let ids = self.libraries.iter().map(|m| m.id.as_str()).collect();
-        self.tools = find(ids, &l.tool_set, "tool set");
+        self.tools = find(ids, &l.tool_set, tr!("tool set"));
         self.bar.clone_from(&l.bar);
         self.out.clone_from(&l.out);
         self.front.clone_from(&l.front);
@@ -260,9 +261,9 @@ impl CyclesPage {
         self.made_for.clear();
         self.working = None;
         if !gone.is_empty() {
-            self.shelf.trouble = Some(format!(
+            self.shelf.trouble = Some(tr!(
                 "IntuiGUI no longer has {}. Choose again.",
-                gone.join(" and ")
+                gone.join(tr!(" and "))
             ));
         }
     }
@@ -333,7 +334,7 @@ impl CyclesPage {
             return;
         }
         if let Err(e) = write(&dir.join(CURRENT), &text) {
-            self.shelf.trouble = Some(format!("The steps cannot be kept: {e}."));
+            self.shelf.trouble = Some(tr!("The steps cannot be kept: {e}."));
         }
         // once for each change, also when the disk is full
         self.shelf.written = text;
@@ -359,7 +360,7 @@ impl CyclesPage {
                 self.shelf.name = name.to_string();
                 self.shelf.open = Some((name.to_string(), file));
             }
-            Err(e) => self.shelf.trouble = Some(format!("\"{name}\" is not saved: {e}.")),
+            Err(e) => self.shelf.trouble = Some(tr!("\"{name}\" is not saved: {e}.")),
         }
     }
 
@@ -375,7 +376,7 @@ impl CyclesPage {
                 self.shelf.name = name.to_string();
                 self.shelf.open = Some((name.to_string(), f));
             }
-            Err(e) => self.shelf.trouble = Some(format!("\"{name}\" cannot be opened: {e}.")),
+            Err(e) => self.shelf.trouble = Some(tr!("\"{name}\" cannot be opened: {e}.")),
         }
     }
 
@@ -388,21 +389,19 @@ impl CyclesPage {
             return None;
         }
         if self.program_sha256().as_ref() == Some(&was.program_sha256) {
-            return Some(Ok(format!(
-                "The same program as when \"{name}\" was saved."
-            )));
+            return Some(Ok(tr!("The same program as when \"{name}\" was saved.")));
         }
         let mut why = Vec::new();
         if self.machines[self.on()].id != was.lathe {
             let known = self.machines.iter().find(|m| m.id == was.lathe);
             let name = known.map_or(was.lathe.as_str(), |m| m.name.as_str());
-            why.push(format!("it was saved for the {name}"));
+            why.push(tr!("it was saved for the {name}"));
         }
         why.extend(changed(&was.tools, &self.library()));
         if why.is_empty() {
-            why.push("IntuiCAM plans it in another way now".into());
+            why.push(tr!("IntuiCAM plans it in another way now").into());
         }
-        Some(Err(format!(
+        Some(Err(tr!(
             "Not the program that \"{name}\" was saved with: {}. Look through the steps, then \
              save it again.",
             why.join(", ")
@@ -412,11 +411,17 @@ impl CyclesPage {
     /// The way to the saved lists, under the steps.
     pub(super) fn shelf_entry(&mut self, ui: &mut Ui) {
         let data = match &self.shelf.open {
-            Some((n, _)) if self.unsaved() => format!("{n}, changed"),
+            Some((n, _)) if self.unsaved() => tr!("{n}, changed"),
             Some((n, _)) => n.clone(),
             None => String::new(),
         };
-        if entry(ui, "Saved lists", &data, self.shown == Shown::Lists, false) {
+        if entry(
+            ui,
+            tr!("Saved lists"),
+            &data,
+            self.shown == Shown::Lists,
+            false,
+        ) {
             self.shown = Shown::Lists;
             self.shelf.names = None;
             self.shelf.picked = None;
@@ -435,27 +440,27 @@ impl CyclesPage {
         }
         let unsaved = self.unsaved();
         ui.horizontal(|ui| {
-            let l = label(ui, "Name");
+            let l = label(ui, tr!("Name"));
             let width = ui.available_width() - space::S;
             let name = &mut self.shelf.name;
-            pad::field(ui, "Name", name, width, Keys::Words, Side::Left).labelled_by(l.id);
+            pad::field(ui, tr!("Name"), name, width, Keys::Words, Side::Left).labelled_by(l.id);
         });
         let name = usable_name(&self.shelf.name).map(str::to_string);
         let its_own = |n: &str| self.shelf.open.as_ref().is_some_and(|(o, _)| o == n);
         let hint = match &name {
-            _ if self.steps.is_empty() => "Steps that are added can be saved here.",
-            Err(_) if self.shelf.name.is_empty() => "Type a name to save the steps.",
+            _ if self.steps.is_empty() => tr!("Steps that are added can be saved here."),
+            Err(_) if self.shelf.name.is_empty() => tr!("Type a name to save the steps."),
             Err(why) => why,
-            Ok(n) if its_own(n) && !unsaved => "Saved.",
+            Ok(n) if its_own(n) && !unsaved => tr!("Saved."),
             Ok(n) if !its_own(n) && names.iter().any(|(o, _)| o == n) => {
-                "There is a list of this name. Choose another name, or delete that one first."
+                tr!("There is a list of this name. Choose another name, or delete that one first.")
             }
             Ok(_) => "",
         };
         if !hint.is_empty() {
             muted(ui, hint);
         }
-        if action(ui, "Save the steps", hint.is_empty())
+        if action(ui, tr!("Save the steps"), hint.is_empty())
             && let Ok(n) = &name
         {
             self.save(n);
@@ -465,7 +470,7 @@ impl CyclesPage {
         }
         ui.add_space(space::M);
         if names.is_empty() {
-            muted(ui, "No list is saved yet.");
+            muted(ui, tr!("No list is saved yet."));
         }
         for (n, data) in &names {
             let on = self.shelf.picked.as_ref() == Some(n);
@@ -484,12 +489,12 @@ impl CyclesPage {
         let w = ui.available_width() - space::S;
         let mut clear = false;
         if self.shelf.ask == Some(Ask::Clear) {
-            muted(ui, "These steps are not saved.");
-            clear = button(ui, "Drop them", Role::Neutral, w, true);
-            if button(ui, "Keep them", Role::Neutral, w, true) {
+            muted(ui, tr!("These steps are not saved."));
+            clear = button(ui, tr!("Drop them"), Role::Neutral, w, true);
+            if button(ui, tr!("Keep them"), Role::Neutral, w, true) {
                 self.shelf.ask = None;
             }
-        } else if button(ui, "Start a new list", Role::Neutral, w, true) {
+        } else if button(ui, tr!("Start a new list"), Role::Neutral, w, true) {
             clear = !unsaved;
             self.shelf.ask = unsaved.then_some(Ask::Clear);
         }
@@ -506,12 +511,12 @@ impl CyclesPage {
     fn picked_form(&mut self, ui: &mut Ui, name: &str, unsaved: bool) {
         let w = (ui.available_width() - 2.0 * space::S) / 2.0;
         if self.shelf.ask == Some(Ask::Delete) {
-            muted(ui, "It cannot be brought back.");
+            muted(ui, tr!("It cannot be brought back."));
             ui.horizontal(|ui| {
-                if button(ui, "Delete it", Role::Neutral, w, true) {
+                if button(ui, tr!("Delete it"), Role::Neutral, w, true) {
                     self.delete(name);
                 }
-                if button(ui, "Keep it", Role::Neutral, w, true) {
+                if button(ui, tr!("Keep it"), Role::Neutral, w, true) {
                     self.shelf.ask = None;
                 }
             });
@@ -520,14 +525,14 @@ impl CyclesPage {
         if unsaved {
             muted(
                 ui,
-                "The steps on the screen are not saved. Opening this list drops them.",
+                tr!("The steps on the screen are not saved. Opening this list drops them."),
             );
         }
         ui.horizontal(|ui| {
-            if button(ui, "Open", Role::Mandatory, w, true) {
+            if button(ui, tr!("Open"), Role::Mandatory, w, true) {
                 self.open(name);
             }
-            if button(ui, "Delete", Role::Neutral, w, true) {
+            if button(ui, tr!("Delete"), Role::Neutral, w, true) {
                 self.shelf.ask = Some(Ask::Delete);
             }
         });
@@ -546,7 +551,7 @@ impl CyclesPage {
                 self.shelf.open = None;
             }
             Ok(()) => {}
-            Err(e) => self.shelf.trouble = Some(format!("\"{name}\" cannot be deleted: {e}.")),
+            Err(e) => self.shelf.trouble = Some(tr!("\"{name}\" cannot be deleted: {e}.")),
         }
     }
 }
@@ -555,9 +560,9 @@ impl CyclesPage {
 fn changed(was: &[ToolWas], now: &ToolLibrary) -> Vec<String> {
     was.iter()
         .filter_map(|w| match now.get(&w.id) {
-            None => Some(format!("{} is not in the machine now", w.name)),
+            None => Some(tr!("{} is not in the machine now", w.name)),
             Some(t) if ToolWas::of(t).sha256 != w.sha256 => {
-                Some(format!("{} has other sizes now", w.name))
+                Some(tr!("{} has other sizes now", w.name))
             }
             Some(_) => None,
         })

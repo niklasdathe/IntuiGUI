@@ -19,6 +19,9 @@
 //! `--models DIR` names the folder with the machines' 3D models (a `linuxcnc-lathe-sim`
 //! checkout; default: the one the `--ini` file lies in).
 //!
+//! `--language en|de` chooses the language for this start (default: the one last chosen at
+//! the foot of the screen, else the system's).
+//!
 //! In a browser (`trunk serve` in `crates/intuigui-app`) it runs the demo on the mock
 //! controller instead, see `web.rs`.
 //!
@@ -39,7 +42,11 @@ use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
 use intuigui_app::IntuiGui;
 #[cfg(not(target_arch = "wasm32"))]
+use intuigui_app::settings::Settings;
+#[cfg(not(target_arch = "wasm32"))]
 use intuigui_controller::Controller;
+#[cfg(not(target_arch = "wasm32"))]
+use intuigui_words::{set_language, tr};
 
 #[cfg(not(target_arch = "wasm32"))]
 struct App(IntuiGui);
@@ -75,7 +82,7 @@ fn controller() -> Result<Box<dyn Controller>, String> {
                 .and_then(|t| intuigui_backend_linuxcnc::rsh::RshConfig::from_ini(&t))
                 .map_err(|e| format!("{ini}: {e}"))?;
         }
-        let c = connect(&config).map_err(|e| format!("Cannot connect to LinuxCNC: {e}."))?;
+        let c = connect(&config).map_err(|e| tr!("Cannot connect to LinuxCNC: {e}."))?;
         Ok(Box::new(c))
     } else {
         Ok(Box::new(intuigui_backend_mock::MockLathe::new(
@@ -94,7 +101,7 @@ fn connect(
     let start = std::time::Instant::now();
     while std::net::TcpStream::connect(&config.rsh.address).is_err() {
         if start.elapsed() > LONGEST_START {
-            return Err(format!("nothing answers at {}", config.rsh.address));
+            return Err(tr!("nothing answers at {}", config.rsh.address));
         }
         std::thread::sleep(Duration::from_millis(250));
     }
@@ -157,6 +164,12 @@ fn model_folder() -> Option<std::path::PathBuf> {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> std::process::ExitCode {
+    let saved = intuigui_app::settings::path().map(|p| Settings::load(&p));
+    set_language(
+        saved
+            .unwrap_or_default()
+            .language(option("--language").as_deref()),
+    );
     match without_window().unwrap_or_else(window) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
@@ -210,6 +223,9 @@ fn window() -> Result<(), String> {
                 }
             };
             let mut gui = IntuiGui::with_theme_file(controller, &cc.egui_ctx);
+            if let Some(path) = intuigui_app::settings::path() {
+                gui.keep_settings(path);
+            }
             gui.machine.set_program_dir(program_dir());
             if let Some(s) = scanner {
                 gui.machine.set_scanner(s);

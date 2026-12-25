@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use egui::{RichText, ScrollArea, Ui};
+use intuigui_words::tr;
 
 use crate::design::{self, Role, space, text};
 
@@ -37,9 +38,9 @@ impl Kind {
 
     fn word(self) -> &'static str {
         match self {
-            Kind::Error => "Error",
-            Kind::Refused => "Not done",
-            Kind::Message => "Message",
+            Kind::Error => tr!("Error"),
+            Kind::Refused => tr!("Not done"),
+            Kind::Message => tr!("Message"),
         }
     }
 }
@@ -99,11 +100,13 @@ impl Log {
     pub fn ui(&mut self, ui: &mut Ui) {
         self.unseen_errors = 0;
         if self.entries.is_empty() {
-            ui.label(RichText::new("No messages yet.").color(design::palette(ui.ctx()).ink_muted));
+            ui.label(
+                RichText::new(tr!("No messages yet.")).color(design::palette(ui.ctx()).ink_muted),
+            );
             return;
         }
         ui.label(
-            RichText::new("Newest first. Time since IntuiGUI started.")
+            RichText::new(tr!("Newest first. Time since IntuiGUI started."))
                 .font(text::small())
                 .color(design::palette(ui.ctx()).ink_muted),
         );
