@@ -2728,3 +2728,6 @@ msgstr "Zentrierbohrer"
 
 msgid "e.g. G0 X20 Z2"
 msgstr "z. B. G0 X20 Z2"
+
+msgid "Face grooving"
+msgstr "Planeinstechen"

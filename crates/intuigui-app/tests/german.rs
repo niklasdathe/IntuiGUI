@@ -37,8 +37,7 @@ fn every_page_fits(size: egui::Vec2, kind: &str) {
         }
         tour::fits(h, name, &mut wrong);
         for w in tour::words(h) {
-            // the 3D page follows with issue #165
-            if name != "twin" && german.contains_key(&*w) && !words.contains(&*w) {
+            if german.contains_key(&*w) && !words.contains(&*w) {
                 wrong.push(format!("{name}: \"{w}\" is English"));
             }
         }

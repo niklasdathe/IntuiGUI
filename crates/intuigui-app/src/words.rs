@@ -23,6 +23,7 @@ pub fn operation(kind: OperationKind) -> &'static str {
         OperationKind::RestBoring => tr!("Rest boring"),
         OperationKind::BackTurning => tr!("Back turning"),
         OperationKind::Grooving => tr!("Grooving"),
+        OperationKind::FaceGrooving => tr!("Face grooving"),
         OperationKind::Threading => tr!("Threading"),
         OperationKind::PartingOff => tr!("Parting off"),
     }
