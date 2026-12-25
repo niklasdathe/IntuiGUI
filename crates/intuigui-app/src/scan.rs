@@ -13,6 +13,8 @@
 use std::path::{Path, PathBuf};
 
 use egui::{Align2, Button, Color32, Pos2, Rect, RichText, Sense, Shape, Stroke, Ui, Vec2};
+use intuicam_analysis::features::Side as Surface;
+use intuicam_analysis::{Feature, FeatureKind};
 use intuicam_geom::lathe::Zr;
 use intuicam_project::hollow::{Bore, Inside};
 use intuicam_project::rework::{self, Clamping, Edit, End, Rework, ReworkError};
@@ -26,6 +28,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::design::{self, Role, space, text};
 use crate::pad::{self, Keys, Side};
+use crate::scan_cycle::Wanted;
 use intuigui_protocol::WORK_OFFSETS;
 
 /// What marks a file as a scan: IntuiSCAN's `format` value, near the start of the file.
@@ -129,6 +132,14 @@ fn date(unix: u64) -> String {
         rest / 3_600,
         rest % 3_600 / 60
     )
+}
+
+/// The time now, `2026-12-23 11:40:05` (UTC).
+pub(crate) fn now() -> String {
+    let s = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    date(s).replace(" UTC", &format!(":{:02}", s % 60))
 }
 
 /// Where the changes to the scan at `path` are saved: `part.changes.json` for `part.json`.
@@ -470,6 +481,60 @@ impl OpenScan {
         if let Some(c) = self.cuts.last_mut() {
             c.end = end;
         }
+    }
+
+    /// What the last program was to make of the part, to compare a new scan with (issue #67).
+    pub fn wanted(&self) -> Option<Wanted> {
+        let r = self.rework.as_ref()?;
+        // the program counts from the front face it leaves
+        let moved = |z: f64| z + r.faced;
+        let contour: Vec<Zr> = r.contour.iter().map(|p| Zr::new(moved(p.z), p.r)).collect();
+        let mut fits = Vec::new();
+        let mut features = Vec::new();
+        for e in &self.edits {
+            let (nominal, [front, back], kind) = match e {
+                Edit::Diameter { feature, diameter } => {
+                    let f = self.part.features.get(*feature)?;
+                    (*diameter, [f.z_front, f.z_back], f.kind)
+                }
+                Edit::Fit { feature, fit } => {
+                    fits.push(fit.clone());
+                    let f = self.part.features.get(*feature)?;
+                    (fit.diameter(), [f.z_front, f.z_back], f.kind)
+                }
+                Edit::Groove {
+                    z_front,
+                    z_back,
+                    diameter,
+                } => (*diameter, [*z_front, *z_back], FeatureKind::Groove),
+                _ => continue,
+            };
+            let ends = [moved(front).min(0.0), moved(back)];
+            features.push(Feature {
+                kind,
+                side: Surface::Outer,
+                z_front: ends[0],
+                z_back: ends[1],
+                d_front: nominal,
+                d_back: nominal,
+                depth: 0.0,
+                profile: ends.map(|z| Zr::new(z, nominal / 2.0)).to_vec(),
+            });
+        }
+        Some(Wanted {
+            contour,
+            features,
+            fits,
+            thread_zones: r.plan.thread_zones.clone(),
+            quality: self.settings.quality,
+            jaws: moved(self.held?.chuck_face_z),
+        })
+    }
+
+    /// Takes over how the part stands in the chuck from the scan just made: the jaws are
+    /// `jaws` mm behind the front face.
+    pub(crate) fn stands_out(&mut self, jaws: f64) {
+        self.jaws = mm(jaws);
     }
 
     /// When the part was cut since the scan, oldest first.

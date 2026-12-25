@@ -44,6 +44,8 @@ pub fn demo_app() -> IntuiGui {
         programs,
         Box::new(move |path, text| held.add(path, text)),
     );
+    gui.machine
+        .set_scanner(crate::scan_cycle::Scanner::simulated());
     gui.machine.notice = Some(NOTICE.into());
     gui
 }
