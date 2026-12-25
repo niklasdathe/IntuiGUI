@@ -8,6 +8,7 @@ pub mod demo;
 mod files;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod lathe_model;
+mod layout;
 pub mod log;
 pub mod machine;
 pub mod pad;

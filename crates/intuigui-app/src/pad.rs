@@ -48,7 +48,8 @@ pub enum Keys {
     Words,
 }
 
-/// Where the pad opens.
+/// Where the pad opens, unless it would cover its field or a place kept free
+/// ([`keep_clear`]) there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     /// At the foot of the page's left column, below the state bar and the position.
@@ -57,6 +58,76 @@ pub enum Side {
     Right,
     /// Under the field, or over it where there is no room under it.
     Under,
+}
+
+/// Why a place on the page stays free while a pad is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Clear {
+    /// It stops the machine.
+    Stops,
+    /// It shows the machine's state or where the tool is.
+    Shows,
+}
+
+/// The places to keep free, of the pass drawn now and of the one before.
+#[derive(Debug, Clone, Default)]
+struct Kept {
+    pass: u64,
+    now: Vec<(Rect, Clear)>,
+    before: Vec<(Rect, Clear)>,
+}
+
+fn kept(ctx: &egui::Context, add: Option<(Rect, Clear)>) -> Vec<(Rect, Clear)> {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| {
+        let k = d.get_temp_mut_or_default::<Kept>(Id::unique("intuigui-pad-clear"));
+        if k.pass != pass {
+            k.before = std::mem::take(&mut k.now);
+            k.pass = pass;
+        }
+        k.now.extend(add);
+        k.before.clone()
+    })
+}
+
+/// Says that a pad must not lie on `rect`. Called in every frame that shows it.
+pub fn keep_clear(ctx: &egui::Context, rect: Rect, why: Clear) {
+    kept(ctx, Some((rect, why)));
+}
+
+/// The first of `places` for a pad of `size` that covers neither its `field` nor a place to
+/// keep free; where there is none, the one that covers the least, a stop button last.
+fn free_place(
+    places: &[Pos2],
+    size: Vec2,
+    screen: Rect,
+    field: Rect,
+    kept: &[(Rect, Clear)],
+) -> Pos2 {
+    let covers = |at: Pos2| {
+        let pad = Rect::from_min_size(at, size);
+        let over = |r: Rect| {
+            let i = pad.intersect(r.intersect(screen));
+            if i.is_positive() { i.area() } else { 0.0 }
+        };
+        let others = kept.iter().map(|(r, why)| {
+            over(*r)
+                * match why {
+                    Clear::Stops => 1000.0,
+                    Clear::Shows => 1.0,
+                }
+        });
+        over(field) * 1000.0 + others.sum::<f32>()
+    };
+    let mut best = (f32::INFINITY, screen.min);
+    for at in places {
+        let at = at.min(screen.max - size).max(screen.min);
+        let c = covers(at);
+        if c < best.0 {
+            best = (c, at);
+        }
+    }
+    best.1
 }
 
 /// One key.
@@ -302,22 +373,28 @@ pub fn field(
     );
     let screen = ctx.content_rect().shrink(space::S);
     let column = ui.max_rect();
-    let at = match side {
+    let under = Pos2::new(column.left(), r.rect.bottom() + space::S);
+    let over = Pos2::new(column.left(), r.rect.top() - space::S - size.y);
+    let beside = r.rect.center().y - size.y / 2.0;
+    let first = match side {
         Side::Left => Pos2::new(screen.left() + space::L, screen.bottom() - size.y),
         // letters are wide, so they start level with the field and leave what is above free
         Side::Right if keys == Keys::Words => Pos2::new(column.right() + space::L, r.rect.top()),
-        Side::Right => Pos2::new(column.right() + space::L, r.rect.center().y - size.y / 2.0),
-        Side::Under => {
-            let under = r.rect.bottom() + space::S;
-            let y = if under + size.y <= screen.bottom() {
-                under
-            } else {
-                r.rect.top() - space::S - size.y
-            };
-            Pos2::new(column.left(), y)
-        }
+        Side::Right => Pos2::new(column.right() + space::L, beside),
+        Side::Under => under,
     };
-    let at = at.min(screen.max - size).max(screen.min);
+    let places = [
+        first,
+        under,
+        over,
+        Pos2::new(r.rect.right() + space::L, beside),
+        Pos2::new(r.rect.left() - space::L - size.x, beside),
+        screen.left_bottom(),
+        screen.right_bottom(),
+        screen.right_top(),
+        screen.left_top(),
+    ];
+    let at = free_place(&places, size, screen, r.rect, &kept(&ctx, None));
     let mut key = None;
     let shown = egui::Area::new(r.id.with("pad"))
         .order(egui::Order::Foreground)
@@ -487,6 +564,25 @@ mod tests {
     fn commands_are_typed_as_words() {
         assert_eq!(all("", Keys::Command, "G0X20Z-2.5"), "G0 X20 Z-2.5");
         assert_eq!(all("G0 X20", Keys::Command, "Z<"), "G0 X20");
+    }
+
+    // Reference: docs/design-system.md: a pad covers neither its field nor what stops the
+    // machine; closed form of rectangles that do not overlap.
+    #[test]
+    fn a_pad_goes_where_nothing_important_is() {
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 1280.0));
+        let size = Vec2::new(284.0, 340.0);
+        let field = Rect::from_min_size(Pos2::new(420.0, 400.0), Vec2::new(100.0, 48.0));
+        let stop = Rect::from_min_size(Pos2::new(420.0, 460.0), Vec2::new(340.0, 64.0));
+        let under = Pos2::new(420.0, 456.0);
+        let left = Pos2::new(24.0, 940.0);
+        let at = free_place(&[under, left], size, screen, field, &[(stop, Clear::Stops)]);
+        assert_eq!(at, left);
+        // nowhere is free: the state is covered before the stop button is
+        let state = Rect::from_min_size(Pos2::new(0.0, 900.0), Vec2::new(800.0, 380.0));
+        let both = [(stop, Clear::Stops), (state, Clear::Shows)];
+        assert_eq!(free_place(&[under, left], size, screen, field, &both), left);
+        assert_eq!(free_place(&[under], size, screen, field, &[]), under);
     }
 
     // Reference: WCAG 2.2 success criterion 2.5.5 (44 px) and docs/design-system.md (48 px).

@@ -24,6 +24,8 @@ use intuigui_protocol::{
 
 use crate::design::{self, Role, space, text};
 use crate::files::Files;
+use crate::layout::{self, Main};
+use crate::pad::{self, Clear};
 use crate::part::{self, OpenPart};
 use crate::scan::{self, CutEnd, Made, OpenScan};
 use crate::scan_cycle::{self, Ask, ScanCycle, Scanner, Subject};
@@ -118,6 +120,8 @@ pub struct ProgramPage {
     in_front: bool,
     /// The picked program runs, or ran to its last move.
     ran: Ran,
+    /// Height the run controls took last, for the upright layout.
+    controls_height: f32,
 }
 
 /// What the picked program has done since it was picked.
@@ -242,6 +246,7 @@ impl ProgramPage {
             cycle: None,
             ran: Ran::No,
             in_front: false,
+            controls_height: 0.0,
         }
     }
 
@@ -1148,25 +1153,13 @@ impl ProgramPage {
             (controls.run, controls.step) = (false, false);
             controls.why_not = None;
         }
-        let gap = space::M;
-        let total = ui.available_width() - 2.0 * gap;
-        let widths = [total * 0.24, total * 0.50, total * 0.26];
-        let height = ui.available_height();
-        let top = ui.cursor().min;
-        let mut x = top.x;
-        let mut cols: Vec<Ui> = Vec::new();
-        for (i, w) in widths.iter().enumerate() {
-            let rect = egui::Rect::from_min_size(egui::pos2(x, top.y), egui::vec2(*w, height));
-            cols.push(
-                ui.new_child(
-                    egui::UiBuilder::new()
-                        .id_salt(("program-column", i))
-                        .max_rect(rect)
-                        .layout(egui::Layout::top_down(egui::Align::Min)),
-                ),
-            );
-            x += w + gap;
-        }
+        // upright: the list and the run controls over the part and the program
+        let upright = layout::upright(ui.ctx());
+        let area = ui.available_rect_before_wrap();
+        // as high as the run controls were in the last frame
+        let share = (self.controls_height / area.height()).clamp(0.34, 0.5);
+        let parts = layout::three(area, upright, [0.24, 0.50, 0.26], Main::Below(share));
+        let mut cols = [0, 1, 2].map(|i| layout::part(ui, ("program-column", i), parts[i]));
 
         let idle = status.program_state == ProgramState::Idle;
         let mut made = None;
@@ -1175,6 +1168,7 @@ impl ProgramPage {
             .scan
             .as_ref()
             .is_some_and(|(s, _)| !s.edits().is_empty());
+        let height = parts[0].height();
         let list_h = if changes { height * 0.45 } else { height } - 120.0;
         card(&mut cols[0], "Programs", |ui| {
             let pick = self.files.ui(ui, list_h.max(96.0), self.picked.as_deref());
@@ -1420,7 +1414,9 @@ impl ProgramPage {
                 out.push(("Continue".into(), vec![Command::Resume]));
             }
         } else if controls.pause {
-            if big(ui, "Pause", Role::Mandatory, true).clicked() {
+            let r = big(ui, "Pause", Role::Mandatory, true);
+            pad::keep_clear(ui.ctx(), r.rect, Clear::Stops);
+            if r.clicked() {
                 out.push(("Pause".into(), vec![Command::Pause]));
             }
         } else if big(ui, "Run program", Role::Mandatory, controls.run).clicked() && self.recheck()
@@ -1437,14 +1433,28 @@ impl ProgramPage {
             out.push(("Run program".into(), v));
         }
         ui.add_space(space::S);
-        if big(ui, "One line", Role::Neutral, controls.step).clicked() && (!idle || self.recheck())
-        {
+        let (one, stop) = if upright {
+            let w = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
+            ui.horizontal(|ui| {
+                let one = sized(ui, "One line", Role::Neutral, controls.step, w);
+                (
+                    one,
+                    sized(ui, "Stop program", Role::Neutral, controls.stop, w),
+                )
+            })
+            .inner
+        } else {
+            let one = big(ui, "One line", Role::Neutral, controls.step);
+            ui.add_space(space::S);
+            (one, big(ui, "Stop program", Role::Neutral, controls.stop))
+        };
+        if one.clicked() && (!idle || self.recheck()) {
             let mut v = if idle { open_first(&sel) } else { Vec::new() };
             v.push(Command::Step);
             out.push(("One line".into(), v));
         }
-        ui.add_space(space::S);
-        if big(ui, "Stop program", Role::Neutral, controls.stop).clicked() {
+        pad::keep_clear(ui.ctx(), stop.rect, Clear::Stops);
+        if stop.clicked() {
             out.push(("Stop program".into(), vec![Command::Abort]));
         }
         // At a stop of the program the operator changes a tool or turns the part around.
@@ -1494,6 +1504,11 @@ impl ProgramPage {
             ui.add_space(space::S);
             let tools = self.check.tools();
             check_card(ui, &check, tools, &problems, &mut self.show_notes);
+        }
+        let took = ui.min_rect().height();
+        if (took - self.controls_height).abs() > 0.5 {
+            self.controls_height = took;
+            ui.ctx().request_repaint();
         }
     }
 }
@@ -1653,7 +1668,8 @@ fn check_card(
     let (role, headline, findings) = verdict(check);
     let nothing = findings.is_empty() && tools.is_empty();
     // the verdict's box and the card's own margins take about 130 px
-    if nothing || (ui.available_height() - 130.0 >= NOTES && !*show_notes) {
+    let upright = layout::upright(ui.ctx());
+    if nothing || (!upright && ui.available_height() - 130.0 >= NOTES && !*show_notes) {
         card(ui, check_title(check), |ui| {
             marked_verdict(ui, role, &headline, None);
             notes(ui, check, findings, tools, problems);
@@ -1661,7 +1677,11 @@ fn check_card(
         return;
     }
     // two lines of the verdict above the button need about 154 px
-    let rows = if ui.available_height() < 156.0 { 1 } else { 2 };
+    let rows = if !upright && ui.available_height() < 156.0 {
+        1
+    } else {
+        2
+    };
     card_frame(ui).show(ui, |ui| {
         ui.set_width(ui.available_width());
         marked_verdict(ui, role, &headline, Some(rows));
@@ -1828,11 +1848,16 @@ fn tools_list(ui: &mut Ui, tools: &[intuicam_job::Tool], problems: &[ToolProblem
 }
 
 fn big(ui: &mut Ui, label: &str, role: Role, enabled: bool) -> egui::Response {
+    let width = ui.available_width();
+    sized(ui, label, role, enabled, width)
+}
+
+fn sized(ui: &mut Ui, label: &str, role: Role, enabled: bool, width: f32) -> egui::Response {
     let (s, stroke) = design::button_look(ui.ctx(), role);
     let b = Button::new(RichText::new(label).font(text::body()).color(s.text))
         .fill(s.fill)
         .stroke(stroke)
-        .min_size(egui::vec2(ui.available_width(), design::TOUCH_MOTION));
+        .min_size(egui::vec2(width, design::TOUCH_MOTION));
     ui.add_enabled(enabled, b)
 }
 

@@ -70,10 +70,22 @@ Roboto's figures are tabular, so a changing readout does not jump.
 - Buttons that start or change machine motion: 64 pt high, full column width.
 - Every text field opens a pad (`crates/intuigui-app/src/pad.rs`), so no page needs a
   keyboard. Digits lie 7 8 9 at the top. The pad never covers its field, the machine state,
-  the position or a button that stops something. A keyboard still works.
+  the position or a button that stops something: a page names these with
+  `pad::keep_clear`, and a pad that would cover one opens elsewhere. A keyboard still works.
 
 ![The number pad for a new diameter](images/issues/92/size.png)
 - Spacing 8 / 16 / 24 pt (inside a control / between controls / between areas).
+
+## Upright screens
+
+The lathe's 10.1" panel is 800 × 1280 and stands upright. Where a screen is higher than wide,
+the three columns of a page become two rows (`crates/intuigui-app/src/layout.rs`): what is
+looked at most gets the full width, the other two parts stand beside each other over or under
+it. Everything else is the same, so a page works the same way on both. A label that has no
+room beside its field stands over it. The test `portrait` leads through every page and fails
+where something to press leaves the page or lies over another one.
+
+![Machine, program and tools page upright](images/portrait-pages.png)
 
 ## Words
 

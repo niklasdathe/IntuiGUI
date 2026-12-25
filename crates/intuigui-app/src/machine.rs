@@ -13,8 +13,9 @@ use intuigui_protocol::{
 };
 
 use crate::design::{self, Role, space, text};
+use crate::layout;
 use crate::log::Kind;
-use crate::pad::{self, Keys, Side};
+use crate::pad::{self, Clear, Keys, Side};
 use intuigui_viewer::state::all_homed;
 pub(crate) use intuigui_viewer::state::spindle_load;
 pub use intuigui_viewer::state::{Headline, headline};
@@ -158,6 +159,7 @@ pub fn jog_hold(was: Option<(Axis, f64)>, now: Option<(Axis, f64)>) -> Vec<Comma
 }
 
 /// Width of a page tab, px: all of them and the demo's notice fit beside each other at 1280.
+/// On a narrow screen the tabs share its width.
 const TAB: f32 = 120.0;
 
 /// The machine page and the controller it drives.
@@ -433,6 +435,9 @@ impl MachinePage {
         ui.add_space(space::S);
         let mut beside = true;
         ui.horizontal(|ui| {
+            let gaps = 5.0 * ui.spacing().item_spacing.x;
+            let tab = TAB.min((ui.available_width() - gaps) / 6.0);
+            ui.spacing_mut().button_padding.x = 4.0;
             for (v, label) in [
                 (View::Machine, "Machine"),
                 (View::Program, "Program"),
@@ -455,7 +460,7 @@ impl MachinePage {
                         } else {
                             design::unselected(ui.ctx()).fill
                         })
-                        .min_size(egui::vec2(TAB, design::TOUCH_MIN)),
+                        .min_size(egui::vec2(tab, design::TOUCH_MIN)),
                     );
                 if r.clicked() {
                     self.view = v;
@@ -536,26 +541,21 @@ impl MachinePage {
         allow: &Allowed,
         out: &mut Vec<(String, Vec<Command>)>,
     ) {
-        let gap = space::M;
         // room on the right for the scroll bar, which floats over the content
-        let total =
-            ui.available_width() - 2.0 * gap - ui.spacing().scroll.allocated_width().max(space::S);
-        let widths = [total * 0.36, total * 0.32, total * 0.32];
-        let height = ui.available_height();
+        let bar = ui.spacing().scroll.allocated_width().max(space::S);
+        let mut area = ui.available_rect_before_wrap();
+        let whole = area;
+        area.max.x -= bar;
+        let upright = layout::upright(ui.ctx());
         let mut cols: Vec<Ui> = Vec::new();
-        let top = ui.cursor().min;
-        let mut x = top.x;
-        for (i, w) in widths.iter().enumerate() {
-            let rect = egui::Rect::from_min_size(egui::pos2(x, top.y), egui::vec2(*w, height));
-            cols.push(
-                ui.new_child(
-                    egui::UiBuilder::new()
-                        .id_salt(("column", i))
-                        .max_rect(rect)
-                        .layout(Layout::top_down(Align::Min)),
-                ),
-            );
-            x += w + gap;
+        let places = if upright {
+            // the row of jog steps needs the wider one
+            layout::columns(area, [0.52, 0.48]).to_vec()
+        } else {
+            layout::columns(area, [0.36, 0.32, 0.32]).to_vec()
+        };
+        for (i, rect) in places.into_iter().enumerate() {
+            cols.push(layout::part(ui, ("column", i), rect));
         }
         {
             // Left: where the tool is, and moving it.
@@ -574,15 +574,24 @@ impl MachinePage {
             self.jog_held = held;
 
             // Middle: the next step, the spindle, coolant and overrides.
+            let page = &mut *ui;
             let ui = &mut cols[1];
             if let Some(a) = next_step(status) {
-                if motion_button(ui, a.label, Role::Mandatory).clicked() {
+                let r = motion_button(ui, a.label, Role::Mandatory);
+                if a.commands == [Command::Pause] {
+                    pad::keep_clear(ui.ctx(), r.rect, Clear::Stops);
+                }
+                if r.clicked() {
                     out.push((a.label.into(), a.commands));
                 }
                 ui.add_space(space::S);
             }
             for a in other_actions(status) {
-                if plain_button(ui, a.label, true).clicked() {
+                let r = plain_button(ui, a.label, true);
+                if a.commands == [Command::Abort] {
+                    pad::keep_clear(ui.ctx(), r.rect, Clear::Stops);
+                }
+                if r.clicked() {
                     out.push((a.label.into(), a.commands));
                 }
             }
@@ -600,6 +609,14 @@ impl MachinePage {
             // Right: standing warnings about the machine's setup (not its state, so not in
             // the banner), typed commands and messages. The warnings sit here so that the
             // jog buttons on the left stay where they are.
+            if upright {
+                // under the other two, over the full width
+                let under = cols.iter().map(|c| c.min_rect().bottom());
+                let mut rect = area;
+                rect.min.y = under.fold(area.top(), f32::max) + space::M;
+                rect.max.y = rect.max.y.max(rect.min.y);
+                cols.push(layout::part(page, ("column", 2), rect));
+            }
             for w in self.controller.warnings() {
                 let ui = &mut cols[2];
                 design::marked(ui, Role::Abnormal, space::S, |ui, ink| {
@@ -625,9 +642,9 @@ impl MachinePage {
         let bottom = cols
             .iter()
             .map(|c| c.min_rect().bottom())
-            .fold(top.y, f32::max);
+            .fold(whole.top(), f32::max);
         ui.allocate_rect(
-            egui::Rect::from_min_max(top, egui::pos2(top.x + ui.available_width(), bottom)),
+            egui::Rect::from_min_max(whole.min, egui::pos2(whole.right(), bottom)),
             egui::Sense::hover(),
         );
     }
@@ -647,7 +664,7 @@ impl MachinePage {
         };
         card(ui, &title, |ui| {
             ui.horizontal(|ui| {
-                ui.spacing_mut().button_padding = egui::vec2(space::S, space::S);
+                ui.spacing_mut().button_padding = egui::vec2(4.0, space::S);
                 for step in JOG_STEPS {
                     let label = match step {
                         None => "Hold".to_string(),
@@ -660,7 +677,7 @@ impl MachinePage {
                 ui.label(RichText::new("mm").color(design::palette(ui.ctx()).ink_muted));
             });
             ui.horizontal(|ui| {
-                ui.spacing_mut().button_padding = egui::vec2(space::S, space::S);
+                ui.spacing_mut().button_padding = egui::vec2(4.0, space::S);
                 for v in JOG_SPEEDS {
                     if choice(ui, &format!("{v}"), self.jog_speed == v).clicked() {
                         self.jog_speed = v;
@@ -737,17 +754,17 @@ impl MachinePage {
             (Ok(()), _) => "Spindle".to_string(),
         };
         card(ui, &title, |ui| {
-            ui.horizontal(|ui| {
+            // the top speed goes under the field where it has no room beside it
+            ui.horizontal_wrapped(|ui| {
                 let l = ui.label(RichText::new("Speed").color(design::palette(ui.ctx()).ink_muted));
                 // over the typed commands, clear of Stop
                 pad::field(ui, "Speed", &mut self.rpm, 100.0, Keys::Number, Side::Right)
                     .labelled_by(l.id);
                 ui.label("rpm");
                 if let Some(top) = &top {
-                    ui.label(
-                        RichText::new(top_speed_words(top))
-                            .color(design::palette(ui.ctx()).ink_muted),
-                    );
+                    let words = RichText::new(top_speed_words(top))
+                        .color(design::palette(ui.ctx()).ink_muted);
+                    ui.add(egui::Label::new(words).extend());
                 }
             });
             let enabled = allow.commands.is_ok();
@@ -757,6 +774,7 @@ impl MachinePage {
                 .is_some_and(|s| s.direction != SpindleDirection::Stopped);
             ui.horizontal(|ui| {
                 let w = (ui.available_width() - 2.0 * space::S) / 3.0;
+                ui.spacing_mut().button_padding.x = 4.0;
                 for (label, word, ok) in [
                     ("Forward", "M3", forward),
                     ("Reverse", "M4", reverse),
@@ -764,7 +782,11 @@ impl MachinePage {
                 ] {
                     let b = Button::new(RichText::new(label))
                         .min_size(egui::vec2(w, design::TOUCH_MIN));
-                    if ui.add_enabled(enabled && ok, b).clicked() {
+                    let r = ui.add_enabled(enabled && ok, b);
+                    if word == "M5" {
+                        pad::keep_clear(ui.ctx(), r.rect, Clear::Stops);
+                    }
+                    if r.clicked() {
                         let block = match (word, rpm) {
                             ("M5", _) => "M5".to_string(),
                             (_, Some(r)) => format!("S{r} {word}"),
@@ -942,17 +964,18 @@ fn banner(ui: &mut Ui, h: &Headline, asks: Option<&str>, right: &str) {
             });
         });
     };
-    if h.role == Role::Emergency {
-        design::alarm(ui, space::M, show);
+    let shown = if h.role == Role::Emergency {
+        design::alarm(ui, space::M, show)
     } else {
-        design::marked(ui, h.role, space::M, show);
-    }
+        design::marked(ui, h.role, space::M, show)
+    };
+    pad::keep_clear(ui.ctx(), shown.response.rect, Clear::Shows);
 }
 
 /// Tool position in work coordinates; X as a diameter (ISO 841 axes; lathe G-code X is a
 /// diameter, LinuxCNC "Lathe user information", G7).
 fn positions(ui: &mut Ui, s: &MachineStatus) {
-    Frame::new()
+    let shown = Frame::new()
         .fill(design::palette(ui.ctx()).surface)
         .stroke(egui::Stroke::new(1.0, design::palette(ui.ctx()).line))
         .inner_margin(space::M)
@@ -990,6 +1013,7 @@ fn positions(ui: &mut Ui, s: &MachineStatus) {
                 });
             }
         });
+    pad::keep_clear(ui.ctx(), shown.response.rect, Clear::Shows);
 }
 
 fn axis_name(a: Axis) -> &'static str {
