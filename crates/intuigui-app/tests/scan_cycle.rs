@@ -381,6 +381,32 @@ fn the_report_is_the_one_intuicam_writes() {
     assert!(dir.join("scans/showcase_shaft-0007.json").exists());
 }
 
+// Reference: as in `lid.rs`, nothing turns or moves while the lid is open (ISO 14119,
+// clause **unverified**), so a scan cannot start either.
+#[test]
+fn a_scan_waits_for_the_lid_to_be_shut() {
+    let dir = folder(&["steps/showcase_shaft.step"]);
+    let config = MockConfig {
+        lid: true,
+        ..MockConfig::modulathe_v2()
+    };
+    let (mut h, lathe) = page(config, &dir, Scanner::simulated(), 60.0);
+    second_side(&mut h, &lathe);
+    press(&mut h, "Scan the finished part");
+    lathe.wait(0.5);
+    h.step();
+    enter(&mut h, "Serial number", "0007");
+    assert!(enabled(&h, "Start the scan"));
+    lathe.send(Command::UnlockLid);
+    lathe.wait(0.5);
+    h.step();
+    assert!(!enabled(&h, "Start the scan"));
+    h.get_by_label("Shut the lid first.");
+    lathe.get().shut_lid();
+    h.step();
+    assert!(enabled(&h, "Start the scan"));
+}
+
 // Reference: the closed form of the way, and ISO 286-2 for the fit. The simulated part is as
 // planned, so no size may be outside its limits.
 #[test]
