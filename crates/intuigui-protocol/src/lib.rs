@@ -167,6 +167,28 @@ pub struct SpindleStatus {
     pub load_percent: Option<f64>,
 }
 
+/// The lid (guard) of a machine whose control watches it and holds its latch: interlocking
+/// with guard locking after ISO 14119.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lid {
+    /// Shut and held by its latch: the machine may work.
+    Locked,
+    /// Shut and held; it was asked to open and waits until nothing turns or moves.
+    WaitsForStandstill,
+    /// Not quite shut: the latch is open.
+    Unlocked,
+    /// Open.
+    Open,
+    /// Shut and held, but its sensors have to be tried once before the machine switches on:
+    /// unlock the lid and shut it again.
+    TestNeeded,
+    /// A sensor still says shut although the latch was opened. The machine stays off until
+    /// the lid was unlocked again and every sensor changed.
+    Fault,
+    /// The lid came open, or a sensor lost its signal, without being asked.
+    CameOpen,
+}
+
 /// A snapshot of the machine, as one controller reports it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MachineStatus {
@@ -197,6 +219,8 @@ pub struct MachineStatus {
     pub flood: bool,
     /// Mist coolant on.
     pub mist: bool,
+    /// The lid, if the controller watches one.
+    pub lid: Option<Lid>,
     /// Tool number in use, `None` for no tool.
     pub tool: Option<u32>,
     /// Loaded program file, if any.
@@ -217,6 +241,11 @@ impl MachineStatus {
                 .position(|w| w.eq_ignore_ascii_case(c))?;
             u8::try_from(i + 1).ok()
         })
+    }
+
+    /// Whether the lid lets the machine work: shut and locked, or none that is watched.
+    pub fn lid_shut(&self) -> bool {
+        matches!(self.lid, None | Some(Lid::Locked | Lid::WaitsForStandstill))
     }
 
     /// Whether nothing moves or turns and no program is under way. A spindle that still
@@ -312,6 +341,9 @@ pub enum Command {
     Flood(bool),
     /// Mist coolant on or off.
     Mist(bool),
+    /// Open the latch of the lid, for a machine that has one ([`MachineStatus::lid`]). The
+    /// controller does it once nothing turns or moves; it holds a shut lid by itself again.
+    UnlockLid,
     /// The operator has put this tool in place (0: none): the controller takes it as the
     /// tool in use and applies its offsets. Nothing moves and no tool change runs.
     ///
@@ -621,6 +653,7 @@ mod tests {
             }],
             flood: false,
             mist: false,
+            lid: None,
             tool: None,
             program: None,
             program_line: 0,

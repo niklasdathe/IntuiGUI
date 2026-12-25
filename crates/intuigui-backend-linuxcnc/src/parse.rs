@@ -5,7 +5,7 @@
 //! Pure functions, no I/O, so they are tested without LinuxCNC.
 
 use intuigui_protocol::{
-    Axis, AxisValues, MachineState, OperatingMode, ProgramState, SpindleDirection,
+    Axis, AxisValues, Lid, MachineState, OperatingMode, ProgramState, SpindleDirection,
 };
 
 /// The axis order of `linuxcncrsh` position replies: nine values, `X Y Z A B C U V W`
@@ -65,6 +65,24 @@ pub fn machine_state(estop_on: bool, machine_on: bool) -> MachineState {
     } else {
         MachineState::Off
     }
+}
+
+/// `lid.state` of the Intui lathe's lid component, as the README of `linuxcnc-lathe-sim`
+/// lists it. With the stop button pressed (6) the state says nothing about the lid itself.
+pub fn lid(state: f64, shut: bool) -> Option<Lid> {
+    #[allow(clippy::cast_possible_truncation)]
+    Some(match state as i64 {
+        0 => Lid::Locked,
+        1 => Lid::WaitsForStandstill,
+        2 => Lid::Unlocked,
+        3 => Lid::Open,
+        4 => Lid::TestNeeded,
+        5 => Lid::Fault,
+        6 if shut => Lid::Locked,
+        6 => Lid::Open,
+        7 => Lid::CameOpen,
+        _ => return None,
+    })
 }
 
 /// `MODE MANUAL|AUTO|MDI` (`linuxcncrsh(1)`, `set mode`).
