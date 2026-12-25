@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod closing;
+pub mod cycles;
 pub mod demo;
 pub mod log;
 pub mod machine;

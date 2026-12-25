@@ -436,6 +436,34 @@ impl ProgramPage {
         self.load(&dir.join(program));
     }
 
+    /// Takes a program made on another page, first in `files`, with its job file, and picks
+    /// it. As for a planned part, the files go into a folder named after their content, in
+    /// `under` in the temporary folder; where there are no files they are handed over.
+    /// `false` when that failed.
+    pub fn take_files(&mut self, under: &str, files: &[(String, String)]) -> bool {
+        let all: String = files.iter().map(|(_, t)| t.as_str()).collect();
+        let base = match (&self.hand_over, &self.dir) {
+            (Some(_), Some(d)) => d.clone(),
+            _ => std::env::temp_dir(),
+        };
+        let dir = base
+            .join(under)
+            .join(&intuicam_job::sha256_hex(all.as_bytes())[..12]);
+        for (name, text) in files {
+            let path = dir.join(name);
+            if let Err(e) = self.write(&path, text) {
+                self.error = Some(format!("{}: {e}", path.display()));
+                return false;
+            }
+            if let Some(give) = &mut self.hand_over {
+                give(&path.display().to_string(), text);
+            }
+        }
+        files
+            .first()
+            .is_some_and(|(name, _)| self.select(&dir.join(name)))
+    }
+
     /// The part being planned, if one was picked.
     pub fn part(&self) -> Option<&OpenPart> {
         self.part.as_ref()

@@ -136,7 +136,9 @@ fn the_demo_notice_never_covers_a_tab() {
             let tab = h.get_by_label("3D twin").rect();
             assert!(note.top() < tab.bottom(), "{width}: {note:?} under {tab:?}");
         }
-        for tab in ["Machine", "Program", "Tools", "Messages", "3D twin"] {
+        for tab in [
+            "Machine", "Program", "Cycles", "Tools", "Messages", "3D twin",
+        ] {
             let r = h.get_by_label(tab).rect();
             assert!(!r.intersects(note), "{width}: {tab} {r:?} under {note:?}");
         }

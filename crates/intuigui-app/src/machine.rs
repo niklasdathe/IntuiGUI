@@ -134,6 +134,9 @@ pub fn jog_hold(was: Option<(Axis, f64)>, now: Option<(Axis, f64)>) -> Vec<Comma
     }
 }
 
+/// Width of a page tab, px: all of them and the demo's notice fit beside each other at 1280.
+const TAB: f32 = 120.0;
+
 /// The machine page and the controller it drives.
 pub struct MachinePage {
     controller: Box<dyn Controller>,
@@ -152,6 +155,7 @@ pub struct MachinePage {
     view: View,
     twin: crate::twin::Twin,
     program: crate::program::ProgramPage,
+    cycles: crate::cycles::CyclesPage,
     tools: crate::tools::ToolsPage,
     stop: crate::stop::StopWatch,
     /// A note at the end of the page tabs on every page, such as the browser demo's
@@ -166,6 +170,8 @@ pub enum View {
     Machine,
     /// Open and run a program.
     Program,
+    /// Make a program from a form.
+    Cycles,
     /// The tool table, touch-off and the zero point.
     Tools,
     /// Every error and message, newest first.
@@ -192,6 +198,7 @@ impl MachinePage {
             view: View::Machine,
             twin: crate::twin::Twin::of(controller.capabilities().machine.as_deref()),
             program: crate::program::ProgramPage::new(None),
+            cycles: crate::cycles::CyclesPage::default(),
             tools: crate::tools::ToolsPage::default(),
             stop: crate::stop::StopWatch::default(),
             controller,
@@ -257,6 +264,8 @@ impl MachinePage {
         self.status = self.controller.status().map_err(|e| e.to_string());
         self.program
             .set_machine(self.controller.capabilities().machine.as_deref());
+        self.cycles
+            .set_machine(self.controller.capabilities().machine.as_deref());
         if let Ok(s) = &self.status {
             self.program.observe(s);
             self.stop.observe(s);
@@ -269,12 +278,15 @@ impl MachinePage {
         } else {
             TOOL_TABLE_EVERY
         };
-        if matches!(self.view, View::Program | View::Tools)
+        if matches!(self.view, View::Program | View::Cycles | View::Tools)
             && self.tools_read.is_none_or(|t| t.elapsed() >= every)
         {
             self.tools_read = Some(web_time::Instant::now());
             let table = self.controller.tool_table().map_err(|e| e.to_string());
             self.program.set_tool_table(table.clone());
+            if let Ok(t) = &table {
+                self.cycles.set_tool_table(t);
+            }
             self.tools.set_tool_table(table);
         }
         if let Ok(events) = self.controller.events() {
@@ -374,6 +386,7 @@ impl MachinePage {
             for (v, label) in [
                 (View::Machine, "Machine"),
                 (View::Program, "Program"),
+                (View::Cycles, "Cycles"),
                 (View::Tools, "Tools"),
                 (View::Messages, "Messages"),
                 (View::Twin, "3D twin"),
@@ -392,7 +405,7 @@ impl MachinePage {
                         } else {
                             design::unselected(ui.ctx()).fill
                         })
-                        .min_size(egui::vec2(160.0, design::TOUCH_MIN)),
+                        .min_size(egui::vec2(TAB, design::TOUCH_MIN)),
                     );
                 if r.clicked() {
                     self.view = v;
@@ -439,6 +452,13 @@ impl MachinePage {
         } else if self.view == View::Program {
             let mode = self.in_mode(OperatingMode::Automatic, Vec::new());
             self.program.ui(ui, &status, mode, &mut out);
+        } else if self.view == View::Cycles {
+            let idle = status.program_state == ProgramState::Idle;
+            if let Some(files) = self.cycles.ui(ui, idle)
+                && self.program.take_files("intuigui-cycles", &files)
+            {
+                self.view = View::Program;
+            }
         } else if self.view == View::Tools {
             let mode = self.in_mode(OperatingMode::ManualDataInput, Vec::new());
             let why_not = allow.commands.err();
