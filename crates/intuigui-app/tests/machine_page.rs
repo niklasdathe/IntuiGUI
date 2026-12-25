@@ -292,3 +292,83 @@ fn the_3d_model_is_the_one_of_this_machine() {
         shot(&mut h, &format!("issues/83/{picture}"));
     }
 }
+
+/// As [`harness_with`], with the 3D views on the graphics card, as in the app's window.
+fn on_a_card(config: MockConfig) -> Harness<'static, IntuiGui> {
+    use eframe::egui_wgpu;
+    use egui_kittest::wgpu::{WgpuTestRenderer, create_render_state, default_wgpu_setup};
+    let mut options = egui_wgpu::WgpuConfiguration {
+        wgpu_setup: default_wgpu_setup(),
+        ..Default::default()
+    };
+    intuicam_view::gpu::ask_for(&mut options);
+    let card = create_render_state(options.wgpu_setup, egui_wgpu::RendererOptions::PREDICTABLE);
+    Harness::builder()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_theme(egui::Theme::Light)
+        .with_render_cursor(false)
+        .with_context_setup({
+            let card = card.clone();
+            move |ctx: &egui::Context| {
+                design::install(ctx);
+                intuicam_view::gpu::install(ctx, &card);
+            }
+        })
+        .renderer(WgpuTestRenderer::from_render_state(card))
+        .build_ui_state(
+            |ui, app: &mut IntuiGui| app.ui(ui),
+            IntuiGui::new(Box::new(MockLathe::new(config))),
+        )
+}
+
+/// Waits until the lathe's own 3D model is read.
+fn read_model(h: &mut Harness<'static, IntuiGui>) {
+    let t0 = std::time::Instant::now();
+    while h.state().machine.reading_model() {
+        assert!(t0.elapsed() < Duration::from_secs(120), "reading the model");
+        sleep(Duration::from_millis(50));
+        h.step();
+    }
+    h.step();
+}
+
+// Reference: the model is the one `linuxcnc-lathe-sim` names for this machine in its
+// `machines.json`; where its parts stand is checked against Vismach in `twin.rs`. That the
+// page shows it, says so, and follows a tool change and a move: regression test (issue #139).
+// Needs the model (`INTUIGUI_MODELS_DIR`, a `linuxcnc-lathe-sim` checkout); skips otherwise.
+#[test]
+fn the_lathes_own_model_is_drawn_and_moves() {
+    let Some(folder) = std::env::var_os("INTUIGUI_MODELS_DIR") else {
+        eprintln!("skipped: set INTUIGUI_MODELS_DIR");
+        return;
+    };
+    let mut config = MockConfig::intui_lathe();
+    config.tools = vec![intuigui_protocol::ToolEntry {
+        number: 3,
+        pocket: Some(3),
+        ..config.tools[0].clone()
+    }];
+    let mut h = on_a_card(config);
+    h.state_mut().machine.set_model_folder(folder.into());
+    h.step();
+    for label in ["Reset emergency stop", "Switch on", "Home all axes"] {
+        press(&mut h, label);
+    }
+    sleep(Duration::from_millis(500));
+    press(&mut h, "3D twin");
+    read_model(&mut h);
+    h.get_by_label_contains("lid left out");
+    shot(&mut h, "issues/139/home");
+    for cmd in [
+        Command::SetMode(OperatingMode::ManualDataInput),
+        Command::ManualDataInput("T3 M6".into()),
+        Command::ManualDataInput("G53 G0 X40 Z-60".into()),
+    ] {
+        let sent = h.state_mut().machine.controller_mut().command(&cmd);
+        sent.unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
+    }
+    sleep(Duration::from_secs(4));
+    h.step();
+    h.get_by_label("Turret at station 3");
+    shot(&mut h, "issues/139/at-the-work");
+}

@@ -182,6 +182,7 @@ cargo run -p intuigui-app              # on the mock controller
 cargo run -p intuigui-app -- --linuxcnc   # on a running LinuxCNC (linuxcncrsh on port 5007)
 cargo run -p intuigui-app -- --linuxcnc --ini lathe.ini   # port and passwords from LinuxCNC's INI file
 cargo run -p intuigui-app -- --programs ~/nc_files   # folder listed on the program page
+cargo run -p intuigui-app -- --models ../linuxcnc-lathe-sim   # the lathe's own 3D model on the 3D twin page
 cargo run -p intuigui-app -- --linuxcnc --scans ~/scans   # folder the scanner writes its profiles to
 cargo run -p intuigui-app -- --linuxcnc --simulated-scanner   # try the scan without a scanner
 ```

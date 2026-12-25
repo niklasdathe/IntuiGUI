@@ -33,13 +33,18 @@ pub fn start() {
             status("IntuiGUI failed to start: the page has no canvas.");
             return;
         };
+        let mut options = eframe::WebOptions::default();
+        intuicam_view::gpu::ask_for(&mut options.wgpu_options);
         let result = eframe::WebRunner::new()
             .start(
                 canvas,
-                eframe::WebOptions::default(),
+                options,
                 Box::new(|cc| {
                     // The shared Intui theme, touch density; the browser has no theme file.
                     intuigui_app::design::install(&cc.egui_ctx);
+                    if let Some(state) = &cc.wgpu_render_state {
+                        intuicam_view::gpu::install(&cc.egui_ctx, state);
+                    }
                     Ok(Box::new(App(intuigui_app::demo::demo_app())))
                 }),
             )
