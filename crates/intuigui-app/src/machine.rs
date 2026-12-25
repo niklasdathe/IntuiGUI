@@ -238,6 +238,7 @@ impl MachinePage {
         // absolute, so that the controller finds the programs written there
         let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
         self.tools.set_dir(dir.clone());
+        self.cycles.set_dir(&dir);
         self.program = crate::program::ProgramPage::new(Some(dir));
     }
 
