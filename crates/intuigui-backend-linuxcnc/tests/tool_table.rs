@@ -24,7 +24,9 @@ use common::{compare, env_dirs, python_env, start_sim};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
 use intuigui_controller::Controller;
 use intuigui_controller::conformance::{self, Scenario, SetupCheckpoint};
-use intuigui_protocol::{Axis, Command, MachineState, OperatingMode, ProgramState, ToolEntry};
+use intuigui_protocol::{
+    Axis, Command, MachineState, OperatingMode, ProgramState, ToolEntry, ToolValues,
+};
 
 /// One LinuxCNC at a time.
 static ONE: Mutex<()> = Mutex::new(());
@@ -151,6 +153,102 @@ fn tool_table_matches_linuxcnc_stat() {
     let _ = c.shutdown();
 }
 
+/// Wear (issue #137): LinuxCNC's own table and active offset hold the tool's own offset and
+/// its wear together, and the share that is wear lasts until the tool is set anew.
+fn wear_on_linuxcnc(
+    c: &mut LinuxCnc,
+    lcnc: &Path,
+    work: &Path,
+    check: &dyn Fn(&mut LinuxCnc, &str),
+) {
+    let send = |c: &mut LinuxCnc, cmd: Command| {
+        c.command(&cmd).unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
+    };
+    let t1 = |c: &mut LinuxCnc| {
+        let table = c.tool_table().unwrap_or_else(|e| panic!("{e}"));
+        table
+            .into_iter()
+            .find(|t| t.number == 1)
+            .unwrap_or_else(|| panic!("no T1"))
+    };
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+    let worn = ToolValues {
+        number: 1,
+        x_offset: 6.1 - 0.04,
+        z_offset: 3.0 + 0.05,
+        x_wear: -0.04,
+        z_wear: 0.05,
+        nose_radius: 0.4,
+        orientation: 2,
+    };
+    send(c, Command::ToolInPlace(1));
+    // inch and diameter modes change how the block is written, not what it means
+    for mode in ["G20 G7", "G21 G8", "G21 G7"] {
+        send(c, Command::ManualDataInput(mode.into()));
+        send(c, Command::SetTool(worn));
+        // straight away, without waiting for a later look
+        let t = t1(c);
+        assert!(near(t.x_wear, -0.04) && near(t.z_wear, 0.05), "{t:?}");
+        assert!(near(t.own_offset(Axis::X), 6.1), "{t:?}");
+        assert!(near(t.own_offset(Axis::Z), 3.0), "{t:?}");
+        // in `G20` the zero point comes back in rounded inches, so only the table is compared
+        if mode.starts_with("G20") {
+            wait_idle(c);
+            same(mode, &c.tool_table().unwrap_or_default(), &oracle(lcnc));
+        } else {
+            check(c, mode);
+        }
+    }
+    // what LinuxCNC says it uses: the sum
+    let stat = oracle(lcnc);
+    let Some(theirs) = stat.iter().find(|t| t["number"] == 1) else {
+        panic!("no T1 in {stat:?}")
+    };
+    assert!(near(theirs["x_offset"].as_f64().unwrap_or(f64::NAN), 6.06));
+    assert!(near(theirs["z_offset"].as_f64().unwrap_or(f64::NAN), 3.05));
+
+    // The next connection finds the wear again.
+    let mut again = LinuxCnc::connect(&LinuxCncConfig {
+        linuxcnc_bin: Some(lcnc.join("bin")),
+        ..LinuxCncConfig::default()
+    })
+    .unwrap_or_else(|e| panic!("connect: {e}"));
+    assert!(near(t1(&mut again).x_wear, -0.04));
+    drop(again);
+
+    // A refused tool leaves the wear file as it was.
+    let refused = c.command(&Command::SetTool(ToolValues { number: 40, ..worn }));
+    assert!(refused.is_err(), "{refused:?}");
+    let _ = c.events();
+    let file = std::fs::read_dir(work)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| Some(e.ok()?.path()))
+        .find(|p| p.to_string_lossy().ends_with(".wear"));
+    let Some(file) = file else {
+        panic!("no wear file in {}", work.display())
+    };
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    assert!(text.contains("T1 ") && !text.contains("T40"), "{text}");
+
+    // Set by something else, here a typed block: that axis has no wear any more.
+    send(c, Command::ManualDataInput("G10 L1 P1 X13".into()));
+    wait_idle(c);
+    sleep(Duration::from_millis(300));
+    let t = t1(c);
+    assert!(near(t.x_offset, 6.5) && t.x_wear == 0.0, "{t:?}");
+    assert!(near(t.z_wear, 0.05), "{t:?}");
+    send(
+        c,
+        Command::TouchOffTool {
+            axis: Axis::Z,
+            position: 1.0,
+        },
+    );
+    check(c, "touch-off of a worn tool");
+    assert_eq!(t1(c).z_wear, 0.0);
+}
+
 #[test]
 fn setting_up_tools_and_zero_points_matches_linuxcnc_stat() {
     let Some((lcnc, sim)) = env_dirs() else {
@@ -218,6 +316,7 @@ fn setting_up_tools_and_zero_points_matches_linuxcnc_stat() {
     // Position 28 for T1 and 29 for T2, at the same place.
     let between = x(&mut c, 1) - x(&mut c, 2);
     assert!((between - 1.0).abs() < 1e-6, "{between}");
+    wear_on_linuxcnc(&mut c, &lcnc, &work, &check);
     let _ = c.shutdown();
 
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))

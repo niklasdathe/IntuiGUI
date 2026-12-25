@@ -161,6 +161,17 @@ fn touching_off_on_the_page_sets_what_linuxcnc_uses() {
     sleep(Duration::from_millis(300));
     h.step();
     h.get_by_label("In the toolpost, its offsets are in use");
+
+    // a part 0.08 mm too thick: LinuxCNC's offset takes the wear, 0.04 mm (issue #137)
+    enter(&mut h, "Wanted Ø", "20");
+    enter(&mut h, "Part's Ø", "20.08");
+    press(&mut h, "Correct the tool");
+    settle(&mut h, "wear", |s| near(s.work_position[0].1, 12.44));
+    check(&mut h, "wear");
+    let worn = oracle(&lcnc, "tool_table.py")[0]["x_offset"].as_f64();
+    assert!(near(worn.unwrap_or(f64::NAN), got - 0.04), "{worn:?}");
+    h.step();
+    assert!(h.query_all_by_label_contains("X wear: -0.040 now").count() > 0);
     if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
         h.step();
         let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));

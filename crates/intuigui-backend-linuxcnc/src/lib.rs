@@ -20,6 +20,7 @@ pub mod queue;
 pub mod rsh;
 #[cfg(unix)]
 pub mod setup;
+pub mod wear;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -34,6 +35,7 @@ use intuigui_protocol::{
 use hal::HalCmd;
 use queue::{Kind, Queue};
 use rsh::{Rsh, RshConfig, RshError};
+use wear::Wear;
 
 /// Settings for the LinuxCNC backend.
 #[derive(Debug, Clone)]
@@ -509,6 +511,50 @@ impl LinuxCnc {
         Ok(())
     }
 
+    /// Set a tool's wear in the file beside the tool table: `new` gives it from the wear the
+    /// file holds now. Returns the wear from before, to put back if the table is not written.
+    fn change_wear(
+        &mut self,
+        number: u32,
+        new: impl FnOnce(Wear) -> Wear,
+    ) -> Result<Wear, CommandError> {
+        let path = wear::path(&self.table_file()?.0);
+        let failed = |e: std::io::Error| CommandError::Refused(format!("{}: {e}", path.display()));
+        let mut all = match std::fs::read(&path) {
+            Ok(b) => wear::parse(&String::from_utf8_lossy(&b)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
+            Err(e) => return Err(failed(e)),
+        };
+        let before = wear::text(&all);
+        let old = all.get(&number).copied().unwrap_or_default();
+        all.insert(number, new(old));
+        let after = wear::text(&all);
+        if after != before {
+            if !path.exists() {
+                std::fs::write(&path, "").map_err(failed)?;
+            }
+            file::replace(&path, &after, None).map_err(failed)?;
+        }
+        Ok(old)
+    }
+
+    /// Send a `G10` block that changes a tool's offsets, and its wear with it. The wear is
+    /// written first: if the block then never runs, the wear does not belong to the table's
+    /// offset and does not count ([`wear`]).
+    fn mdi_with_wear(
+        &mut self,
+        block: &str,
+        number: u32,
+        new: impl FnOnce(Wear) -> Wear,
+    ) -> Result<(), CommandError> {
+        let old = self.change_wear(number, new)?;
+        let sent = self.mdi(block);
+        if sent.is_err() {
+            self.change_wear(number, |_| old)?;
+        }
+        sent
+    }
+
     /// `get error`, `get operator_display` or `get operator_text`: `OK` when there is none.
     fn next_event(&mut self, sub: &str) -> Result<Option<String>, CommandError> {
         let text = self.rsh.get_text(sub).map_err(rsh_err)?;
@@ -803,14 +849,15 @@ impl Controller for LinuxCnc {
             Command::ToolInPlace(tool) => self.mdi(&format!("M61 Q{tool} G43")),
             Command::SetTool(t) => {
                 let w = self.words()?;
-                self.mdi(&format!(
+                let block = format!(
                     "G10 L1 P{} {} {} R{} Q{}",
                     t.number,
                     w.word(Axis::X, t.x_offset),
                     w.word(Axis::Z, t.z_offset),
                     w.length(t.nose_radius),
                     t.orientation
-                ))?;
+                );
+                self.mdi_with_wear(&block, t.number, |_| Wear::of(t))?;
                 if self.tool_in_use()? == t.number {
                     self.mdi("G43")?;
                 }
@@ -823,7 +870,8 @@ impl Controller for LinuxCnc {
                     return Err(CommandError::NotAllowed("no tool is in place".into()));
                 }
                 let word = self.words()?.word(axis, *position);
-                self.mdi(&format!("G10 L10 P{tool} {word}"))?;
+                let block = format!("G10 L10 P{tool} {word}");
+                self.mdi_with_wear(&block, tool, |w| w.without(axis))?;
                 self.mdi("G43")
             }
             Command::SelectWorkOffset(n) => {
@@ -857,7 +905,11 @@ impl Controller for LinuxCnc {
                 self.change_table(|text, table| {
                     known(table, *number)?;
                     Ok(parse::without_tool(text, *number))
-                })
+                })?;
+                // A new tool of this number starts without wear. A line that stays belongs to
+                // the old offsets and does not count.
+                let _ = self.change_wear(*number, |_| Wear::default());
+                Ok(())
             }
             Command::RenameTool { number, name } => {
                 let name = one_line(name)?;
@@ -966,6 +1018,13 @@ impl Controller for LinuxCnc {
         let (path, _) = self.table_file()?;
         let text = read_table(&path)?;
         let mut table = parse::tool_table(&text);
+        let worn = std::fs::read(wear::path(&path)).unwrap_or_default();
+        let worn = wear::parse(&String::from_utf8_lossy(&worn));
+        for t in &mut table {
+            if let Some(w) = worn.get(&t.number) {
+                w.put(t);
+            }
+        }
         let mut cut = false;
         for t in &mut table {
             match self.names.get(&t.number) {

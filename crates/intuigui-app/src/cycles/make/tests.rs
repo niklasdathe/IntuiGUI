@@ -1,0 +1,461 @@
+//! The cycles compared with LinuxCNC's own on the same inputs, and with closed forms.
+//!
+//! The `.canon` files are what LinuxCNC's interpreter makes of the `.ngc` files beside them
+//! (`tests/reference/cycles/SOURCE.md`).
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::f64::consts::PI;
+
+use geo::Area;
+use intuicam_cam::MoveKind;
+use intuicam_tooling::builtin_materials;
+
+use super::*;
+
+const G71: &str = include_str!("../../../tests/reference/cycles/g71_g70_shoulder.canon");
+const G76: &str = include_str!("../../../tests/reference/cycles/g76_m10.canon");
+const G76_NGC: &str = include_str!("../../../tests/reference/cycles/g76_m10.ngc");
+const G83: &str = include_str!("../../../tests/reference/cycles/g83_peck.canon");
+
+/// One straight move of the reference: whether it feeds, and where to.
+fn canon(text: &str) -> Vec<(bool, Zr)> {
+    text.lines()
+        .filter_map(|l| {
+            let (name, rest) = l.split_once('(')?;
+            let feed = match name {
+                "STRAIGHT_FEED" => true,
+                "STRAIGHT_TRAVERSE" => false,
+                _ => return None,
+            };
+            let v: Vec<f64> = rest
+                .split(',')
+                .map_while(|n| n.trim().parse().ok())
+                .collect();
+            Some((feed, Zr::new(v[2], v[0])))
+        })
+        .collect()
+}
+
+fn setup() -> Setup {
+    let machines = MachineProfile::builtin();
+    let sets = ToolLibrary::builtin();
+    let steel = builtin_materials();
+    Setup {
+        material: steel[0].clone(),
+        machine: by(machines, |m| m.id == "modulathe-v2"),
+        tools: by(sets, |l| l.id == "paulimot-12mm-drills"),
+        bar: 32.0,
+        out: 60.0,
+        front: 0.0,
+    }
+}
+
+fn step(shape: Shape) -> Result<Step, String> {
+    Ok(Step {
+        shape,
+        tool: None,
+        numbers: Numbers::default(),
+    })
+}
+
+fn deep(shape: Shape, depth: f64) -> Result<Step, String> {
+    let mut s = step(shape)?;
+    s.numbers.depth = Some(depth);
+    Ok(s)
+}
+
+fn m10(length: f64) -> Shape {
+    Shape::Thread {
+        thread: MetricThread::parse("M10", false).unwrap(),
+        length,
+    }
+}
+
+/// Feed moves of the operations of a plan, in order.
+fn feeds(ops: &[Operation]) -> Vec<(Zr, Zr)> {
+    let all = ops.iter().flat_map(|o| o.path.segments());
+    all.filter(|(_, m)| matches!(m.kind, MoveKind::Feed { .. }))
+        .map(|(from, m)| (from, m.to))
+        .collect()
+}
+
+/// Volume of what stands, by Pappus: each ring's area times the way of its centroid.
+fn volume(m: &Region) -> f64 {
+    use geo::Centroid;
+    m.0.iter()
+        .map(|p| p.unsigned_area() * 2.0 * PI * p.centroid().unwrap().y())
+        .sum()
+}
+
+/// In front of the jaws only.
+fn in_front(plan: &Plan) -> Region {
+    let left = plan.remaining_material();
+    left.intersection(&rect(plan.workpiece.chuck_face, 1e3, 0.0, 1e3))
+}
+
+fn ok(made: &Made) -> &Plan {
+    assert_eq!(made.problem, None);
+    assert!(made.critical.is_empty(), "{:?}", made.critical);
+    assert_eq!(made.files.len(), 2);
+    made.plan.as_ref().unwrap()
+}
+
+// Reference: LinuxCNC's G71 (roughing) and G70 (finishing) on the same shoulder, Ø20 x 20
+// from a Ø32 bar, D 0.2, I 2.9. The interpreter moves a point; our tool has a nose, whose
+// lowest point is compared.
+#[test]
+fn turning_cuts_at_the_diameters_of_g71_and_g70() {
+    let shape = Shape::Turn {
+        diameter: 20.0,
+        length: 20.0,
+    };
+    let made = make(&setup(), &[deep(shape, 2.9)]);
+    let plan = ok(&made);
+    let rn = plan.operations[0].nose_radius;
+    let along = |v: &[(Zr, Zr)], less: f64| -> Vec<f64> {
+        let v = v
+            .iter()
+            .filter(|(a, b)| a.z - b.z > 5.0 && (a.r - b.r).abs() < 1e-9);
+        v.map(|(_, b)| b.r - less).collect()
+    };
+    let ours = feeds(&plan.operations);
+    let theirs: Vec<(Zr, Zr)> = canon(G71)
+        .windows(2)
+        .filter(|w| w[1].0)
+        .map(|w| (w[0].1, w[1].1))
+        .collect();
+    let (a, mut b) = (along(&ours, rn), along(&theirs, 0.0));
+    // G71 first runs along the bar's own surface and cuts nothing there
+    assert!((b.remove(0) - 16.0).abs() < 1e-9);
+    assert_eq!(a.len(), b.len(), "{a:?} {b:?}");
+    for (a, b) in a.iter().zip(&b) {
+        assert!((a - b).abs() < 1e-9, "{a} {b}");
+    }
+    // the finished shoulder stands at the same place
+    let ends = |v: &[(Zr, Zr)]| v.iter().map(|(_, b)| b.z).fold(0.0, f64::min);
+    assert!((ends(&ours) - rn - ends(&theirs)).abs() < 1e-9);
+}
+
+// Reference: closed form. The cylinder turned off, less the ring a round nose leaves in the
+// corner of the shoulder: area rε²(1 − π/4) on the radius r + rε(1 − (10 − 3π)/(12 − 3π))
+// (Pappus; centroid of the corner between a square and its inscribed quarter circle).
+#[test]
+fn turning_leaves_the_volume_of_the_part() {
+    let shape = Shape::Turn {
+        diameter: 20.0,
+        length: 20.0,
+    };
+    let s = setup();
+    let made = make(&s, &[step(shape)]);
+    let plan = ok(&made);
+    let rn = plan.operations[0].nose_radius;
+    let whole = PI * (100.0 * 20.0 + 256.0 * (s.out - 20.0));
+    // distance of the corner's centroid from the corner itself
+    let c = rn * (10.0 - 3.0 * PI) / (12.0 - 3.0 * PI);
+    let corner = rn * rn * (1.0 - PI / 4.0) * 2.0 * PI * (10.0 + c);
+    let got = volume(&in_front(plan));
+    // the nose is a polygon that reaches out of its circle by 0.5 µm at most, along the
+    // cylinder and the shoulder
+    let reach = intuicam_cam::shape::ARC_TOLERANCE;
+    let slack = reach * (2.0 * PI * 10.0 * 20.0 + PI * (256.0 - 100.0));
+    assert!(
+        (got - whole - corner).abs() < slack,
+        "{got} {whole} {corner}"
+    );
+}
+
+// Reference: LinuxCNC's G76 for M10 x 15 with the words of the program made here. The words
+// themselves: P the pitch and the crest Ø9.968 (d + es) of ISO 965-1, K the depth h3 of
+// DIN 13-1 on the diameter.
+#[test]
+fn threading_makes_the_passes_of_g76() {
+    let turn = Shape::Turn {
+        diameter: 9.968,
+        length: 18.0,
+    };
+    let made = make(&setup(), &[step(turn), step(m10(15.0))]);
+    let plan = ok(&made);
+    let word = |t: &str| {
+        t.lines()
+            .find(|l| l.starts_with("G76"))
+            .unwrap()
+            .to_string()
+    };
+    // (E and L, no taper, are what LinuxCNC takes without them)
+    assert_eq!(word(&made.files[0].1), word(G76_NGC));
+    let op = plan.operations.last().unwrap();
+    let cycle = op.thread.unwrap();
+    assert!((2.0 * cycle.root_r() - 2.0 * op.nose_radius - 8.1278).abs() < 2e-4);
+    let ours: Vec<Zr> = op
+        .path
+        .segments()
+        .filter(|(_, m)| matches!(m.kind, MoveKind::Thread { .. }))
+        .map(|(_, m)| Zr::new(m.to.z - op.nose_radius, m.to.r - op.nose_radius))
+        .collect();
+    let theirs: Vec<Zr> = canon(G76).iter().filter(|m| m.0).map(|m| m.1).collect();
+    assert_eq!(ours.len(), theirs.len());
+    for (a, b) in ours.iter().zip(&theirs) {
+        // the words are written to 0.1 µm on the diameter
+        assert!(a.distance(*b) < 3e-4, "{a:?} {b:?}");
+    }
+}
+
+// Reference: LinuxCNC's G83, 30 deep, 12.75 each time: where the drill turns back.
+#[test]
+fn drilling_turns_back_where_g83_does() {
+    let mut s = step(Shape::Drill { depth: 30.0 }).unwrap();
+    s.tool = drill(&setup(), 8.5);
+    assert!(s.tool.is_some());
+    let made = make(&setup(), &[Ok(s)]);
+    let ours: Vec<f64> = feeds(&ok(&made).operations).iter().map(|m| m.1.z).collect();
+    let theirs: Vec<f64> = canon(G83).iter().filter(|m| m.0).map(|m| m.1.z).collect();
+    assert_eq!(ours.len(), theirs.len(), "{ours:?} {theirs:?}");
+    for (a, b) in ours.iter().zip(&theirs) {
+        assert!((a - b).abs() < 1e-9);
+    }
+}
+
+fn drill(s: &Setup, d: f64) -> Option<String> {
+    let all = s.tools.tools.iter();
+    all.filter(
+        |t| matches!(t.kind, ToolKind::Drill { diameter, .. } if (diameter - d).abs() < 1e-9),
+    )
+    .map(|t| t.id.clone())
+    .next()
+}
+
+// Reference: ISO 965-1, crest diameter tolerances of class 6 as tabulated there and in the
+// free tables of thread makers: Td(6) 236 µm for pitch 1.5, 335 µm for 2.5; TD1(6) 300 µm for
+// 1.5, 450 µm for 2.5, 180 µm for 0.7 (the tables round to a preferred number).
+#[test]
+fn crest_tolerances_are_those_of_iso_965() {
+    for (name, inside, um) in [
+        ("M10", false, 236.0),
+        ("M20", false, 335.0),
+        ("M10", true, 300.0),
+        ("M20", true, 450.0),
+        ("M4", true, 180.0),
+    ] {
+        let t = MetricThread::parse(name, inside).unwrap();
+        let got = 1000.0 * crest_tolerance(&t);
+        assert!((got - um).abs() < 0.03 * um, "{name} {inside}: {got}");
+    }
+}
+
+// Reference: closed forms (Pappus) of a turned, bored, chamfered, grooved, threaded part; the
+// thread is left out of the volume, IntuiCAM draws it as its cylinder.
+#[test]
+fn a_whole_part_is_what_was_asked() {
+    let mut s = setup();
+    s.front = 1.0;
+    s.out = 61.0;
+    let steps = [
+        step(Shape::Face),
+        step(Shape::Turn {
+            diameter: 20.0,
+            length: 40.0,
+        }),
+        step(Shape::Turn {
+            diameter: 9.968,
+            length: 18.0,
+        }),
+        step(Shape::Chamfer {
+            inside: false,
+            size: 1.0,
+            at: 0.0,
+        }),
+        step(Shape::Groove {
+            diameter: 14.0,
+            from: 25.0,
+            width: 4.0,
+        }),
+        step(m10(15.0)),
+        step(Shape::PartOff { length: 35.0 }),
+    ];
+    let made = make(&s, &steps);
+    let plan = ok(&made);
+    assert_eq!(made.used.len(), steps.len());
+    // no operation cuts more than was asked, nothing is hit
+    let v = &plan.verification;
+    assert!(
+        v.gouge_depth < 1e-3 && v.rapid_collision_depth < 1e-3,
+        "{v:?}"
+    );
+    assert!(v.holder_collision_depth < 1e-3 && v.fixture_collision_depth < 1e-3);
+    let ring = |z: f64, r: f64| PI * r * r * z;
+    let r = 4.984;
+    // frustum of the chamfer
+    let tip = PI / 3.0 * (r * r + r * (r - 1.0) + (r - 1.0) * (r - 1.0));
+    let want = tip + ring(17.0, r) + ring(7.0, 10.0) + ring(4.0, 7.0) + ring(6.0, 10.0);
+    let part = Plan::part_volume(plan);
+    assert!((part - want).abs() < 1e-6 * want, "{part} {want}");
+}
+
+/// The part's volume as asked, from the section the plan was given.
+trait PartVolume {
+    fn part_volume(plan: &Plan) -> f64;
+}
+
+impl PartVolume for Plan {
+    fn part_volume(plan: &Plan) -> f64 {
+        volume(&plan.workpiece.part())
+    }
+}
+
+fn bench() -> Setup {
+    let mut s = setup();
+    s.machine = by(MachineProfile::builtin(), |m| m.id == "bench-linuxcnc");
+    s.tools = by(ToolLibrary::builtin(), |l| l.id == "generic-25mm");
+    s.bar = 40.0;
+    s.out = 50.0;
+    s
+}
+
+fn by<T>(all: Vec<T>, is: impl Fn(&T) -> bool) -> T {
+    all.into_iter().find(is).unwrap()
+}
+
+fn m24(length: f64) -> Shape {
+    Shape::Thread {
+        thread: MetricThread::parse("M24x1.5", true).unwrap(),
+        length,
+    }
+}
+
+// Reference: closed forms. D1 = D − 5/4·H of ISO 68-1 for the bore; the volumes of the hole, a
+// drill's cone (118°) and the chamfer's frustum. The tools stay off the wall on their way.
+#[test]
+fn an_inside_thread_goes_in_and_comes_out_of_its_hole() {
+    let s = bench();
+    let mut d = step(Shape::Drill { depth: 30.0 }).unwrap();
+    d.tool = drill(&s, 20.0);
+    let d1 = 24.0 - 1.25 * (3f64.sqrt() / 2.0 * 1.5);
+    let steps = [
+        Ok(d),
+        step(Shape::Bore {
+            diameter: 22.376,
+            depth: 20.0,
+        }),
+        step(Shape::Chamfer {
+            inside: true,
+            size: 1.0,
+            at: 0.0,
+        }),
+        step(m24(15.0)),
+    ];
+    assert!((22.376 - d1).abs() < 1e-3);
+    let made = make(&s, &steps);
+    let plan = ok(&made);
+    let v = &plan.verification;
+    assert!(
+        v.gouge_depth < 1e-3 && v.rapid_collision_depth < 1e-3,
+        "{v:?}"
+    );
+    let r = 11.188;
+    let cone = 10.0 / 59f64.to_radians().tan();
+    let hole = PI * r * r * 20.0
+        + PI * 100.0 * (10.0 - cone)
+        + PI * 100.0 * cone / 3.0
+        // beyond the wall, the ring of the chamfer: ½·1·1 on the radius r + ⅓
+        + PI * (r + 1.0 / 3.0);
+    let want = PI * 400.0 * 50.0 - hole;
+    let got = Plan::part_volume(plan);
+    assert!((got - want).abs() < 1e-6 * want, "{got} {want}");
+}
+
+// Reference: ISO 965-1, fundamental deviation es = −32 µm of M10-6g: the thread's outside is
+// 9.968, not 10.
+#[test]
+fn the_outside_of_a_thread_is_put_right() {
+    let turn = |diameter| {
+        step(Shape::Turn {
+            diameter,
+            length: 18.0,
+        })
+    };
+    let made = make(&setup(), &[turn(10.0), step(m10(15.0))]);
+    let p = made.problem.unwrap();
+    assert_eq!(p.step, Some(1));
+    assert_eq!(
+        p.fix,
+        Some(Fix::Diameter {
+            step: 0,
+            diameter: 9.968
+        })
+    );
+    assert!(made.files.is_empty());
+    // the plan up to there can still be looked at
+    assert!(made.plan.unwrap().operations.len() == 2);
+
+    // on the bare bar, a turning step is missing
+    let made = make(&setup(), &[step(m10(15.0))]);
+    let Some(Fix::Insert { before: 0, shape }) = made.problem.unwrap().fix else {
+        panic!("no step offered")
+    };
+    ok(&make(&setup(), &[step(shape), step(m10(15.0))]));
+}
+
+// Reference: closed form, the 60° flank (ISO 68-1): at the crest an insert h3 deep reaches
+// (h3 + rε)·tan 30° past the middle of its nose. Beside a shoulder its holder counts too, as
+// drawn in IntuiCAM's set.
+#[test]
+fn a_thread_keeps_off_the_shoulder_behind_it() {
+    let turned = |length| {
+        step(Shape::Turn {
+            diameter: 9.968,
+            length,
+        })
+    };
+    let mut s = setup();
+    let made = make(&s, &[turned(15.5), step(m10(15.0))]);
+    let p = made.problem.unwrap();
+    assert!(p.text.contains("shoulder"), "{}", p.text);
+    // as far away as it asks for, nothing is touched
+    let Some(room) = p.text.split(' ').find_map(|w| w.parse::<f64>().ok()) else {
+        panic!("{}", p.text)
+    };
+    ok(&make(&s, &[turned(15.0 + room), step(m10(15.0))]));
+
+    // without a shoulder only the flank counts
+    s.bar = 9.968;
+    let made = make(&s, &[step(m10(15.0))]);
+    let zone = ok(&made).thread_zones[0];
+    let flank = (0.92015 + 0.05) * 30f64.to_radians().tan();
+    // (IntuiCAM draws the insert's edges 2° further open)
+    assert!((-15.0 - zone[0] - flank).abs() < 0.04, "{zone:?} {flank}");
+}
+
+// Regression tests from here on: what the page says is our choice, no outside reference.
+#[test]
+fn what_cannot_be_made_is_said_at_its_step() {
+    let s = setup();
+    let says = |steps: &[Result<Step, String>], at: usize, what: &str| {
+        let made = make(&s, steps);
+        let p = made.problem.unwrap();
+        assert_eq!(p.step, Some(at), "{}", p.text);
+        assert!(p.text.contains(what), "{}", p.text);
+        assert!(made.files.is_empty());
+    };
+    let bore = Shape::Bore {
+        diameter: 20.0,
+        depth: 10.0,
+    };
+    says(&[step(Shape::Face)], 0, "nothing to face");
+    says(&[step(bore)], 0, "Drill one");
+    says(&[step(Shape::PartOff { length: 30.0 })], 0, "blade reaches");
+    says(&[step(Shape::Drill { depth: 58.0 })], 0, "jaws");
+    says(&[Err("Type the depth.".into())], 0, "Type the depth");
+    let turn = |diameter, length| step(Shape::Turn { diameter, length });
+    says(&[turn(20.0, 20.0), turn(25.0, 10.0)], 1, "already is Ø20");
+    let off = step(Shape::PartOff { length: 20.0 });
+    let after = [turn(15.0, 30.0), off, turn(10.0, 10.0)];
+    says(&after, 2, "off already");
+}
+
+#[test]
+fn a_bar_that_does_not_fit_is_said() {
+    let mut s = setup();
+    s.bar = 300.0;
+    let p = make(&s, &[step(Shape::Face)]).problem.unwrap();
+    assert_eq!(p.step, None);
+}

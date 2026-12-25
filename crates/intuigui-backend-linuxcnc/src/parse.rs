@@ -169,6 +169,9 @@ pub fn tool_table(text: &str) -> Vec<intuigui_protocol::ToolEntry> {
             pocket: None,
             x_offset: 0.0,
             z_offset: 0.0,
+            // not in LinuxCNC's table, see `crate::wear`
+            x_wear: 0.0,
+            z_wear: 0.0,
             nose_radius: 0.0,
             // LinuxCNC leaves out `Q0` when it writes the file and reads a line without Q as 0
             // (observed against `linuxcnc.stat.tool_table`, `tests/tool_table.rs`).

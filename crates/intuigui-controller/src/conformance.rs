@@ -216,6 +216,8 @@ fn setup_steps() -> Vec<(&'static str, Command)> {
         number: 2,
         x_offset: 1.25,
         z_offset: -3.5,
+        x_wear: 0.0,
+        z_wear: 0.0,
         nose_radius: 0.2,
         orientation: 3,
     };
@@ -233,6 +235,17 @@ fn setup_steps() -> Vec<(&'static str, Command)> {
                 ..tool_2
             }),
         ),
+        (
+            "wear on the tool in place",
+            Command::SetTool(ToolValues {
+                x_offset: 1.52,
+                x_wear: 0.02,
+                z_offset: -3.55,
+                z_wear: -0.05,
+                ..tool_2
+            }),
+        ),
+        ("touch-off clears its wear", touch_tool(Axis::X, 8.0)),
         ("second zero point", Command::SelectWorkOffset(2)),
         ("zero on the face", touch_work(Axis::Z, 1.5)),
         ("zero across", touch_work(Axis::X, 10.0)),
@@ -322,6 +335,8 @@ pub fn run_setup(c: &mut dyn Controller, sc: &Scenario) -> Result<Vec<SetupCheck
                     number: t.number,
                     x_offset: micron(t.x_offset),
                     z_offset: micron(t.z_offset),
+                    x_wear: micron(t.x_wear),
+                    z_wear: micron(t.z_wear),
                     nose_radius: micron(t.nose_radius),
                     orientation: t.orientation.unwrap_or(0),
                 })

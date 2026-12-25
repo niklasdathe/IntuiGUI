@@ -11,6 +11,7 @@ on:
     paths:
       - "packaging/**"
       - "crates/**/src/**"
+      - "crates/intuigui-viewer/**"
       - "**/Cargo.toml"
       - Cargo.lock
       - about.toml
@@ -20,7 +21,29 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  viewer:
+    name: page for phones
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: |
+          curl -fsSL --retry 3 -o trunk.tar.gz https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-unknown-linux-gnu.tar.gz
+          echo "f2b4680cd239693a646a2795e4633c625328d7b2a044fbe749fa3a2fe9e7036b  trunk.tar.gz" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/trunk" && tar xzf trunk.tar.gz -C "$RUNNER_TEMP/trunk"
+          cd crates/intuigui-viewer && "$RUNNER_TEMP/trunk/trunk" build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: viewer-page
+          path: crates/intuigui-viewer/dist
+          if-no-files-found: error
+
   build:
+    needs: viewer
     strategy:
       matrix:
         include:
@@ -43,6 +66,10 @@ jobs:
         run: |
           cargo install --locked cargo-deb@3.8.0
           cargo install --locked cargo-about --features cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: viewer-page
+          path: crates/intuigui-viewer/dist
       - name: Build
         run: |
           git config --global --add safe.directory "$PWD"
@@ -53,6 +80,8 @@ jobs:
           dpkg-deb --contents dist/*.deb
           apt-get install -y --no-install-recommends ./dist/*.deb
           intuigui --version
+          test -s /usr/share/intuigui/viewer/index.html
+          test -s /usr/share/intuigui/viewer/intuigui-viewer_bg.wasm
       - uses: actions/upload-artifact@v4
         with:
           name: intuigui-${{ matrix.arch }}

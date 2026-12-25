@@ -32,9 +32,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
-          path: docs/images/machine-page-*.png
+          path: |
+            docs/images/machine-page-*.png
+            docs/images/viewer-*.png
       - name: Protocol builds for wasm32 (phone and browser viewer)
         run: cargo build -p intuigui-protocol --target wasm32-unknown-unknown
+      - name: The viewer for phones builds for wasm32 and has no way to the machine
+        run: |
+          cargo clippy -p intuigui-viewer --target wasm32-unknown-unknown -- -D warnings
+          scripts/viewer_is_read_only.sh
       - name: The browser demo builds and passes clippy for wasm32 (pages.yml deploys it)
         run: cargo clippy -p intuigui-app --target wasm32-unknown-unknown -- -D warnings
 
