@@ -85,6 +85,17 @@ impl Files {
         self.root.as_deref()
     }
 
+    /// A file was just written to the program folder: it is listed at once.
+    pub fn added(&mut self, file: &Path) {
+        if !self.fixed {
+            self.read();
+        } else if !self.files.iter().any(|f| f == file) {
+            self.files.push(file.to_path_buf());
+            self.files.sort();
+            self.latest.insert(0, file.to_path_buf());
+        }
+    }
+
     fn read(&mut self) {
         let Some(root) = self.root.clone().filter(|_| !self.fixed) else {
             return;

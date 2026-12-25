@@ -640,6 +640,30 @@ impl OpenPart {
         }
     }
 
+    /// The part as the program of the side shown leaves it in the chuck, for a scan.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot be scanned there.
+    pub fn as_made(&self) -> Result<crate::scan_cycle::Made, &'static str> {
+        let (Some(r), Some(p)) = (&self.read, &self.planned) else {
+            return Err("The part is not planned.");
+        };
+        let side = p.sides.get(self.side).ok_or("The part is not planned.")?;
+        crate::scan_cycle::Made::of(&r.job, &side.plan, self.side > 0)
+    }
+
+    /// The name of the part's file without its extension.
+    pub fn stem(&self) -> &str {
+        &self.stem
+    }
+
+    /// The work offset of the side shown, where the plan gives it one.
+    pub fn offset(&self) -> Option<u8> {
+        let two = self.planned.as_ref().is_some_and(|p| p.sides.len() > 1);
+        two.then(|| u8::try_from(self.side + 1).unwrap_or(1))
+    }
+
     /// What the part is made of and on, once planned.
     pub fn material(&self) -> Option<String> {
         self.planned.as_ref()?;

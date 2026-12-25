@@ -9,7 +9,7 @@
   ```
 
 - `collar_shaft.ngc` is what the CLI posts from that project at the current pin, IntuiCAM
-  commit `05dbce5`: `intuicam plan collar_shaft.intuicam -o collar_shaft.ngc`.
+  commit `09b7faf`: `intuicam plan collar_shaft.intuicam -o collar_shaft.ngc`.
 
 After a move to another IntuiCAM commit, post `collar_shaft.ngc` again and record its
 LinuxCNC moves again (`tests/reference/backplot/record.py`).

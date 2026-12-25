@@ -315,7 +315,7 @@ fn a_changed_operation_is_planned_as_intuicam_plans_it() {
     plan(&mut h, "collar_shaft.step", "Carbon steel C45");
     wait_for(&mut h, "It is held like this");
     press(&mut h, "Operations");
-    press(&mut h, "3  Rough turning");
+    press(&mut h, "2  Rough turning");
     enter(&mut h, "Speed", "150");
     picture(&mut h, "operation");
     press(&mut h, "Plan it like this");
