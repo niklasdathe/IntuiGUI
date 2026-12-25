@@ -242,6 +242,11 @@ impl MachinePage {
         self.program = crate::program::ProgramPage::new(Some(dir));
     }
 
+    /// The lathe has a profile scanner; without one the program page offers no scan.
+    pub fn set_scanner(&mut self, scanner: crate::scan_cycle::Scanner) {
+        self.program.set_scanner(scanner);
+    }
+
     /// List programs held in memory on the program page, as the folder `dir` (see
     /// [`crate::program::ProgramPage::in_memory`]).
     pub fn set_programs_in_memory(

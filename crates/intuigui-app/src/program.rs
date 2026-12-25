@@ -19,13 +19,14 @@ use intuigui_core::job::{self, JobCheck, ToolProblem};
 use intuigui_core::readback::{self, Plain};
 use intuigui_protocol::{
     Axis, Capabilities, Command, Lid, MachineState, MachineStatus, OperatingMode, ProgramState,
-    ToolEntry,
+    ToolEntry, WORK_OFFSETS,
 };
 
 use crate::design::{self, Role, space, text};
 use crate::files::Files;
 use crate::part::{self, OpenPart};
 use crate::scan::{self, CutEnd, Made, OpenScan};
+use crate::scan_cycle::{self, Ask, ScanCycle, Scanner, Subject};
 use crate::tools;
 
 /// Program files the page lists (ISO 6983 programs by their usual extensions).
@@ -106,6 +107,20 @@ pub struct ProgramPage {
     show_notes: bool,
     /// The program that is cutting the scanned part now.
     cutting: Option<PathBuf>,
+    /// The lathe's profile scanner, if it has one (issue #75).
+    scanner: Option<Scanner>,
+    /// The scan under way or being looked at.
+    cycle: Option<ScanCycle>,
+    /// The picked program runs, or ran to its last move.
+    ran: Ran,
+}
+
+/// What the picked program has done since it was picked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ran {
+    No,
+    Now,
+    ToItsEnd,
 }
 
 /// List the program files, IntuiCAM projects, parts and scans of a folder, sorted by name.
@@ -216,6 +231,9 @@ impl ProgramPage {
             machine: None,
             show_notes: false,
             cutting: None,
+            scanner: None,
+            cycle: None,
+            ran: Ran::No,
         }
     }
 
@@ -255,6 +273,11 @@ impl ProgramPage {
             self.memory.push((path.to_path_buf(), text.to_string()));
             return Ok(());
         }
+        Self::replace(path, text.as_bytes())
+    }
+
+    /// Writes a file to the disk: the old one stays whole until the new one is.
+    fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -264,7 +287,7 @@ impl ProgramPage {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         part.push(format!(".{}-{n}.part", std::process::id()));
-        std::fs::write(&part, text)?;
+        std::fs::write(&part, bytes)?;
         std::fs::rename(&part, path)
     }
 
@@ -275,6 +298,8 @@ impl ProgramPage {
             self.show_notes = false;
         }
         self.picked = Some(path.to_path_buf());
+        self.cycle = None;
+        self.ran = Ran::No;
         self.plain = None;
         self.project = None;
         if let Some((s, _)) = self.scan.take() {
@@ -487,6 +512,7 @@ impl ProgramPage {
     }
 
     fn no_program(&mut self) {
+        self.ran = Ran::No;
         self.plain = None;
         self.selected = None;
         self.check = JobCheck::NotChecked;
@@ -499,11 +525,7 @@ impl ProgramPage {
     fn take_made(&mut self, made: Option<Made>) {
         self.no_program();
         let Some(m) = made else { return };
-        let dir = match (&self.hand_over, self.files.root()) {
-            (Some(_), Some(d)) => d.to_path_buf(),
-            _ => std::env::temp_dir().join("intuigui-scans"),
-        };
-        let path = dir.join(&m.file);
+        let path = self.made_dir().join(&m.file);
         if let Err(e) = self.write(&path, &m.text) {
             self.error = Some(format!("{}: {e}", path.display()));
             return;
@@ -749,6 +771,10 @@ impl ProgramPage {
             b.observe(status);
         }
         self.observe_cut(status);
+        self.observe_end(status);
+        if let Some(c) = &mut self.cycle {
+            c.observe(status);
+        }
         if picked.is_some()
             && status.program == picked
             && let Some(p) = &mut self.part
@@ -800,6 +826,203 @@ impl ProgramPage {
                 s.show_part = true;
                 self.save_changes();
             }
+        }
+    }
+
+    /// Notes when the picked program has run to its last move, as [`Self::observe_cut`] does.
+    fn observe_end(&mut self, status: &MachineStatus) {
+        let picked = self.selected.as_ref().map(|(p, _)| p.display().to_string());
+        let here = picked.is_some() && status.program == picked;
+        let runs = status.program_state != ProgramState::Idle;
+        if here && runs && status.mode == OperatingMode::Automatic {
+            self.ran = Ran::Now;
+        } else if !runs && self.ran == Ran::Now {
+            let last = self.backplot.as_ref().and_then(|b| b.cutting_lines());
+            let whole = here && last.is_some_and(|(_, l)| status.program_line as usize >= l);
+            self.ran = if whole { Ran::ToItsEnd } else { Ran::No };
+        }
+    }
+
+    /// The lathe has a profile scanner.
+    pub fn set_scanner(&mut self, scanner: Scanner) {
+        self.scanner = Some(scanner);
+    }
+
+    /// The scan under way or being looked at.
+    pub fn cycle(&self) -> Option<&ScanCycle> {
+        self.cycle.as_ref()
+    }
+
+    /// What can be scanned now, with the words for the button or why it cannot; `None` when
+    /// there is nothing to say.
+    fn scannable(&mut self) -> Option<Result<(&'static str, Subject), &'static str>> {
+        self.scanner.as_ref()?;
+        let ended = self.ran == Ran::ToItsEnd;
+        let made = |m: Result<_, _>| m.map(|m| ("Scan the finished part", Subject::Made(m)));
+        if let Some((s, _)) = &self.scan {
+            if ended && let Some(w) = s.wanted() {
+                return Some(Ok(("Scan it again", Subject::Changed(Box::new(w)))));
+            }
+            return (s.edits().is_empty() || s.is_outdated())
+                .then_some(Ok(("Scan a part", Subject::Unknown)));
+        }
+        if let Some(p) = &self.part {
+            return ended.then(|| made(p.as_made()));
+        }
+        if let Some(p) = &mut self.project {
+            if !ended {
+                return None;
+            }
+            let plan = p.job.plan().ok()?.clone();
+            return Some(made(scan_cycle::Made::of(&p.job, &plan, false)));
+        }
+        self.selected
+            .is_none()
+            .then_some(Ok(("Scan a part", Subject::Unknown)))
+    }
+
+    /// Opens the set-up of a scan. Returns the work offset the part has, if it is not the
+    /// active one.
+    fn open_scan(&mut self, subject: Subject, status: &MachineStatus) -> Option<u8> {
+        let now = status.work_offset_number().unwrap_or(1);
+        let of_job = match &self.check {
+            JobCheck::Clear { work_offset, .. } => work_offset.as_deref().and_then(|w| {
+                let i = WORK_OFFSETS.iter().position(|o| *o == w)?;
+                u8::try_from(i + 1).ok()
+            }),
+            _ => None,
+        };
+        let offset = self
+            .part
+            .as_ref()
+            .and_then(OpenPart::offset)
+            .or(of_job)
+            .unwrap_or(now);
+        let name = match (&self.part, &mut self.project, &self.picked) {
+            (Some(p), ..) => p.stem().to_string(),
+            (_, Some(p), _) => p.job.part_name().to_string(),
+            (.., Some(p)) => p
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("part")
+                .to_string(),
+            _ => "part".into(),
+        };
+        let scanner = self.scanner.clone()?;
+        let header = match self.report_header() {
+            Ok(h) => h,
+            Err(e) => {
+                self.error = Some(e);
+                return None;
+            }
+        };
+        let lathe = self.machine.clone();
+        match ScanCycle::new(scanner, subject, &name, lathe.as_deref(), offset, header) {
+            Ok(c) => {
+                self.error = None;
+                self.show_notes = false;
+                self.cycle = Some(c);
+                (offset != now).then_some(offset)
+            }
+            Err(e) => {
+                self.error = Some(e);
+                None
+            }
+        }
+    }
+
+    /// Who, when and where for the measurement report: `report.toml` beside the programs, as
+    /// IntuiCAM's `measurement-report --header` reads it. Without the file nothing is given.
+    fn report_header(&self) -> Result<intuicam_report::Header, String> {
+        let Some(path) = self.files.root().map(|d| d.join("report.toml")) else {
+            return Ok(intuicam_report::Header::default());
+        };
+        match self.read_text(&path) {
+            Ok(t) => toml::from_str(&t).map_err(|e| format!("report.toml: {e}")),
+            Err(_) => Ok(intuicam_report::Header::default()),
+        }
+    }
+
+    /// Does what the scan asks for. Returns the commands to run its program.
+    fn scan_asks(&mut self, ask: Ask, to_auto: &[Command]) -> Option<Vec<Command>> {
+        match ask {
+            Ask::None => {}
+            Ask::Close => self.cycle = None,
+            Ask::Run { file, text } => {
+                let path = self.made_dir().join(file);
+                let written = self.write(&path, &text);
+                let name = path.display().to_string();
+                let c = self.cycle.as_mut()?;
+                if let Err(e) = written {
+                    c.failed(format!("{name}: {e}"));
+                    return None;
+                }
+                if let Some(give) = &mut self.hand_over {
+                    give(&name, &text);
+                }
+                c.started(name.clone());
+                let mut v = to_auto.to_vec();
+                v.extend([Command::OpenProgram(name), Command::Run { from_line: None }]);
+                return Some(v);
+            }
+            Ask::Save {
+                stem,
+                json,
+                pdf,
+                open,
+            } => {
+                let dir = self.files.root().unwrap_or(Path::new("")).to_path_buf();
+                // a scan to change is listed with the programs, a report has its own folder
+                let dir = if open { dir } else { dir.join("scans") };
+                let free = |n: u32| {
+                    let name = if n == 1 {
+                        format!("{stem}.json")
+                    } else {
+                        format!("{stem}-{n}.json")
+                    };
+                    let p = dir.join(name);
+                    let held = self.memory.iter().any(|(m, _)| *m == p);
+                    (!held && !p.exists()).then_some(p)
+                };
+                let path = (1..1000).find_map(free)?;
+                let saved = self.write(&path, &json).and_then(|()| match &pdf {
+                    Some(b) => Self::replace(&path.with_extension("pdf"), b),
+                    None => Ok(()),
+                });
+                let c = self.cycle.as_mut()?;
+                if let Err(e) = saved {
+                    c.failed(format!("The scan is not saved: {}: {e}.", path.display()));
+                    return None;
+                }
+                c.saved = Some(path.clone());
+                if open {
+                    let jaws = c.stands_out();
+                    self.files.added(&path);
+                    self.select(&path);
+                    if let (Some((s, _)), Some(j)) = (&mut self.scan, jaws) {
+                        s.stands_out(j);
+                    }
+                }
+            }
+            Ask::ShowReport => {
+                let c = self.cycle.as_mut()?;
+                let pdf = c.saved.as_ref()?.with_extension("pdf");
+                if let Err(e) = show_file(&pdf) {
+                    c.failed(format!(
+                        "{} is saved. It does not open: {e}.",
+                        pdf.display()
+                    ));
+                }
+            }
+        }
+        None
+    }
+
+    /// Where programs made here go: the controller reads files, or is handed the text.
+    fn made_dir(&self) -> PathBuf {
+        match (&self.hand_over, self.files.root()) {
+            (Some(_), Some(d)) => d.to_path_buf(),
+            _ => std::env::temp_dir().join("intuigui-scans"),
         }
     }
 
@@ -868,6 +1091,10 @@ impl ProgramPage {
                 controls.why_not = Some(p.next_step().to_string());
             }
         }
+        if self.cycle.is_some() {
+            (controls.run, controls.step) = (false, false);
+            controls.why_not = None;
+        }
         let gap = space::M;
         let total = ui.available_width() - 2.0 * gap;
         let widths = [total * 0.24, total * 0.50, total * 0.26];
@@ -898,7 +1125,10 @@ impl ProgramPage {
         let list_h = if changes { height * 0.45 } else { height } - 120.0;
         card(&mut cols[0], "Programs", |ui| {
             let pick = self.files.ui(ui, list_h.max(96.0), self.picked.as_deref());
-            if let Some(f) = pick {
+            // the list waits while the scanner moves
+            if let Some(f) = pick
+                && !self.cycle.as_ref().is_some_and(ScanCycle::is_running)
+            {
                 self.select(&f);
             }
         });
@@ -939,7 +1169,14 @@ impl ProgramPage {
         } else {
             title
         };
+        let cycle = &mut self.cycle;
+        let title = if cycle.is_some() { "Scan" } else { title };
+        let mut ask = Ask::None;
         card(&mut cols[1], title, |ui| {
+            if let Some(c) = cycle {
+                ask = c.ui(ui, status);
+                return;
+            }
             if *show_notes {
                 if notes_page(ui, &check, tools, &problems) {
                     *show_notes = false;
@@ -1077,7 +1314,12 @@ impl ProgramPage {
                 });
         });
 
+        if let Some(commands) = self.scan_asks(ask, &to_auto) {
+            out.push(("Scan".into(), commands));
+        }
+
         if let Some(m) = made {
+            self.cycle = None;
             self.take_made(m);
             self.save_changes();
         }
@@ -1159,6 +1401,23 @@ impl ProgramPage {
                 out.push((a.label.into(), a.commands));
             }
         }
+        if idle
+            && self.cycle.is_none()
+            && let Some(what) = self.scannable()
+        {
+            ui.add_space(space::S);
+            let label = what.as_ref().map(|(l, _)| *l).map_err(|e| *e);
+            if scan_cycle::offer(ui, label)
+                && let Ok((_, subject)) = what
+                && let Some(n) = self.open_scan(subject, status)
+            {
+                let mut v = vec![Command::SelectWorkOffset(n)];
+                if status.mode != OperatingMode::ManualDataInput {
+                    v.insert(0, Command::SetMode(OperatingMode::ManualDataInput));
+                }
+                out.push(("Scan".into(), v));
+            }
+        }
         if let Some(load) = status.spindles.first().and_then(|s| s.load_percent)
             && !idle
         {
@@ -1175,6 +1434,30 @@ impl ProgramPage {
             check_card(ui, &check, tools, &problems, &mut self.show_notes);
         }
     }
+}
+
+/// Opens a file with the program the computer has for it.
+#[cfg(not(target_arch = "wasm32"))]
+fn show_file(path: &Path) -> std::io::Result<()> {
+    let program = if cfg!(target_os = "windows") {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(program)
+        .arg(path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn show_file(_: &Path) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 /// IntuiCAM's check of a program made from a scan, against its own manifest.
