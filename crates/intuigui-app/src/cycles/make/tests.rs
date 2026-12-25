@@ -15,6 +15,8 @@ use super::*;
 const G71: &str = include_str!("../../../tests/reference/cycles/g71_g70_shoulder.canon");
 const G76: &str = include_str!("../../../tests/reference/cycles/g76_m10.canon");
 const G76_NGC: &str = include_str!("../../../tests/reference/cycles/g76_m10.ngc");
+const G76_LEFT: &str = include_str!("../../../tests/reference/cycles/g76_m10_left.canon");
+const G76_LEFT_NGC: &str = include_str!("../../../tests/reference/cycles/g76_m10_left.ngc");
 const G83: &str = include_str!("../../../tests/reference/cycles/g83_peck.canon");
 
 /// One straight move of the reference: whether it feeds, and where to.
@@ -265,6 +267,7 @@ fn a_whole_part_is_what_was_asked() {
             at: 0.0,
         }),
         step(Shape::Groove {
+            inside: false,
             diameter: 14.0,
             from: 25.0,
             width: 4.0,
@@ -425,6 +428,146 @@ fn a_thread_keeps_off_the_shoulder_behind_it() {
     assert!((-15.0 - zone[0] - flank).abs() < 0.04, "{zone:?} {flank}");
 }
 
+fn left(name: &str, inside: bool, length: f64) -> Shape {
+    let thread = MetricThread::parse(name, inside).unwrap();
+    assert!(thread.left_hand);
+    Shape::Thread { thread, length }
+}
+
+// Reference: LinuxCNC's G76 for the words of the program made here, whose Z lies in front of
+// where it starts. ISO 6983 / ISO 841: M03 turns so that a right-hand screw goes into the bar,
+// so a cut away from the chuck is a left-hand thread. ISO 965-1 writes it M10-6g-LH.
+#[test]
+fn a_left_hand_thread_makes_the_passes_of_g76_towards_the_front() {
+    let turn = step(Shape::Turn {
+        diameter: 9.968,
+        length: 24.0,
+    });
+    let thread = left("M10-LH", false, 10.0);
+    // the groove it starts in is offered
+    let made = make(&setup(), &[turn.clone(), step(thread)]);
+    let Some(Fix::Insert { before: 1, shape }) = made.problem.unwrap().fix else {
+        panic!("no groove offered")
+    };
+    let made = make(&setup(), &[turn, step(shape), step(thread)]);
+    let plan = ok(&made);
+    let program = &made.files[0].1;
+    if let Ok(to) = std::env::var("INTUIGUI_WRITE_G76") {
+        std::fs::write(to, program).unwrap();
+    }
+    let word = |t: &str| {
+        let l = t.lines().find(|l| l.starts_with("G76"));
+        l.unwrap().to_string()
+    };
+    assert_eq!(word(program), word(G76_LEFT_NGC));
+    assert!(program.contains("M10-6g-LH"), "{program}");
+    assert!(program.contains("M03") && !program.contains("M04"));
+    let v = &plan.verification;
+    assert!(v.rapid_collision_depth < 1e-3 && v.gouge_depth < 1e-3);
+    let op = plan.operations.last().unwrap();
+    let ours: Vec<(Zr, Zr)> = op
+        .path
+        .segments()
+        .filter(|(_, m)| matches!(m.kind, MoveKind::Thread { .. }))
+        .map(|(from, m)| (from, m.to))
+        .collect();
+    let theirs: Vec<(Zr, Zr)> = canon(G76_LEFT)
+        .windows(2)
+        .filter(|w| w[1].0)
+        .map(|w| (w[0].1, w[1].1))
+        .collect();
+    assert_eq!(ours.len(), theirs.len());
+    let tip = |q: Zr| Zr::new(q.z - op.nose_radius, q.r - op.nose_radius);
+    for ((a, b), (c, d)) in ours.iter().zip(&theirs) {
+        assert!(b.z > a.z, "towards the front");
+        assert!(tip(*a).distance(*c) < 6e-4 && tip(*b).distance(*d) < 6e-4);
+    }
+}
+
+// Reference: closed forms (Pappus) of the bore and the grooves; ISO 68-1 for the thread's
+// root, which is D. The blade enters and leaves along the hole: no rapid touches its wall.
+#[test]
+fn a_left_hand_thread_inside_starts_in_an_inside_groove() {
+    let s = bench();
+    let mut d = step(Shape::Drill { depth: 42.0 }).unwrap();
+    d.tool = drill(&s, 20.0);
+    let bore = step(Shape::Bore {
+        diameter: 22.376,
+        depth: 30.0,
+    });
+    let thread = left("M24x1.5-LH", true, 12.0);
+    let before = [Ok(d), bore];
+    let made = make(&s, &[&before[..], &[step(thread)]].concat());
+    let Some(Fix::Insert { shape, .. }) = made.problem.unwrap().fix else {
+        panic!("no groove offered")
+    };
+    let Shape::Groove {
+        inside: true,
+        diameter,
+        width,
+        ..
+    } = shape
+    else {
+        panic!("{shape:?}")
+    };
+    assert!(diameter > 24.0);
+    let without = Plan::part_volume(ok(&make(&s, &before)));
+    let made = make(&s, &[&before[..], &[step(shape), step(thread)]].concat());
+    let plan = ok(&made);
+    let v = &plan.verification;
+    assert!(
+        v.gouge_depth < 1e-3 && v.rapid_collision_depth < 1e-3,
+        "{v:?}"
+    );
+    let ring = PI / 4.0 * (diameter * diameter - 22.376 * 22.376) * width;
+    let got = without - Plan::part_volume(plan);
+    assert!((got - ring).abs() < 1e-6 * ring, "{got} {ring}");
+    // and it is cut, but for the blade's round corners: (1 − π/4)·r² each, at the floor
+    let cut = make(&s, &[&before[..], &[step(shape)]].concat());
+    let left = volume(&in_front(ok(&cut))) - Plan::part_volume(ok(&cut));
+    let bare = make(&s, &before);
+    let bare = volume(&in_front(ok(&bare))) - Plan::part_volume(ok(&bare));
+    let corners = 2.0 * (1.0 - PI / 4.0) * 0.2 * 0.2 * PI * diameter;
+    // the blade's outline reaches out of its true corner by 0.5 µm at most, along the floor and
+    // the walls
+    let walls = PI / 2.0 * (diameter * diameter - 22.376 * 22.376);
+    let slack = intuicam_cam::shape::ARC_TOLERANCE * (PI * diameter * width + walls);
+    assert!(
+        (left - bare - corners).abs() < slack,
+        "{left} {bare} {corners} {slack}"
+    );
+}
+
+// Reference: IS 2473:1975 clause 2.1 (the sizes ISO 6411 gives form A) for A2.5: Ø2.5, cone of
+// 60° up to Ø5.3, 4.6 deep; the pilot's point of 118°.
+#[test]
+fn a_centre_hole_has_the_sizes_of_its_standard() {
+    let mut s = setup();
+    s.front = 1.0;
+    let mut centre = step(Shape::Centre).unwrap();
+    let all = s.tools.tools.iter();
+    let a25 = all.filter(|t| {
+        matches!(t.kind, ToolKind::CentreDrill { hole, .. } if (hole.pilot_diameter - 2.5).abs() < 1e-9)
+    });
+    centre.tool = a25.map(|t| t.id.clone()).next();
+    assert!(centre.tool.is_some());
+    let mut hole = step(Shape::Drill { depth: 20.0 }).unwrap();
+    hole.tool = drill(&s, 8.5);
+    let made = make(&s, &[step(Shape::Face), Ok(centre.clone())]);
+    let plan = ok(&made);
+    let (r, big) = (1.25, 2.65);
+    let cone = (big - r) / 30f64.to_radians().tan();
+    let point = r / 59f64.to_radians().tan();
+    let want = PI / 3.0 * cone * (big * big + big * r + r * r)
+        + PI * r * r * (4.6 - cone - point)
+        + PI / 3.0 * r * r * point;
+    let whole = PI * 256.0 * (s.out - s.front);
+    let got = whole - volume(&in_front(plan));
+    assert!((got - want).abs() < 2e-3 * want, "{got} {want}");
+    // a drill follows it
+    ok(&make(&s, &[step(Shape::Face), Ok(centre), Ok(hole)]));
+}
+
 // Regression tests from here on: what the page says is our choice, no outside reference.
 #[test]
 fn what_cannot_be_made_is_said_at_its_step() {
@@ -444,6 +587,21 @@ fn what_cannot_be_made_is_said_at_its_step() {
     says(&[step(bore)], 0, "Drill one");
     says(&[step(Shape::PartOff { length: 30.0 })], 0, "blade reaches");
     says(&[step(Shape::Drill { depth: 58.0 })], 0, "jaws");
+    says(
+        &[step(Shape::Centre), step(Shape::Centre)],
+        1,
+        "already is a hole",
+    );
+    let groove = Shape::Groove {
+        inside: true,
+        diameter: 20.0,
+        from: 5.0,
+        width: 4.0,
+    };
+    // the Paulimot set has no tool for it
+    says(&[step(groove)], 0, "grooves in a hole");
+    let made = make(&bench(), &[step(groove)]);
+    assert!(made.problem.unwrap().text.contains("There is no hole"));
     says(&[Err("Type the depth.".into())], 0, "Type the depth");
     let turn = |diameter, length| step(Shape::Turn { diameter, length });
     says(&[turn(20.0, 20.0), turn(25.0, 10.0)], 1, "already is Ø20");

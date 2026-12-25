@@ -42,6 +42,7 @@ const NOTE: f32 = 28.0;
 enum Kind {
     Face,
     Turn,
+    Centre,
     Drill,
     Bore,
     Chamfer,
@@ -51,9 +52,10 @@ enum Kind {
 }
 
 impl Kind {
-    const ALL: [Kind; 8] = [
+    const ALL: [Kind; 9] = [
         Kind::Face,
         Kind::Turn,
+        Kind::Centre,
         Kind::Drill,
         Kind::Bore,
         Kind::Chamfer,
@@ -66,6 +68,7 @@ impl Kind {
         match self {
             Kind::Face => "Face",
             Kind::Turn => "Turn",
+            Kind::Centre => "Centre drill",
             Kind::Drill => "Drill",
             Kind::Bore => "Bore",
             Kind::Chamfer => "Chamfer",
@@ -80,10 +83,11 @@ impl Kind {
         match self {
             Kind::Face => "the front, down to the zero",
             Kind::Turn => "the outside to a diameter",
+            Kind::Centre => "before a drill or a centre",
             Kind::Drill => "a hole on the axis",
             Kind::Bore => "a hole to a diameter",
             Kind::Chamfer => "an edge, outside or inside",
-            Kind::Groove => "a square groove outside",
+            Kind::Groove => "square, outside or inside",
             Kind::Thread => "outside or inside",
             Kind::PartOff => "cut the part off the bar",
         }
@@ -113,6 +117,9 @@ impl Own {
 struct Typed {
     kind: Kind,
     inside: bool,
+    /// A left-hand thread.
+    #[serde(default)]
+    left: bool,
     diameter: String,
     /// Length, depth, or where an edge or a groove stands.
     length: String,
@@ -134,6 +141,7 @@ impl Typed {
         Typed {
             kind,
             inside: false,
+            left: false,
             diameter: String::new(),
             length: if kind == Kind::Chamfer { "0" } else { "" }.into(),
             size: String::new(),
@@ -158,6 +166,7 @@ impl Typed {
             Shape::Turn { diameter, length } => with(Kind::Turn, diameter, length),
             Shape::Bore { diameter, depth } => with(Kind::Bore, diameter, depth),
             Shape::Face => Typed::new(Kind::Face),
+            Shape::Centre => Typed::new(Kind::Centre),
             Shape::Drill { depth } => with(Kind::Drill, 0.0, depth),
             Shape::PartOff { length } => with(Kind::PartOff, 0.0, length),
             Shape::Chamfer { inside, size, at } => Typed {
@@ -166,15 +175,18 @@ impl Typed {
                 ..with(Kind::Chamfer, 0.0, at)
             },
             Shape::Groove {
+                inside,
                 diameter,
                 from,
                 width,
             } => Typed {
+                inside,
                 size: mm(width),
                 ..with(Kind::Groove, diameter, from)
             },
             Shape::Thread { thread, length } => Typed {
                 inside: thread.internal,
+                left: thread.left_hand,
                 thread: Some(thread),
                 ..with(Kind::Thread, 0.0, length)
             },
@@ -188,6 +200,7 @@ impl Typed {
         let diameter = || get(&self.diameter, "diameter");
         Ok(match self.kind {
             Kind::Face => Shape::Face,
+            Kind::Centre => Shape::Centre,
             Kind::Turn => Shape::Turn {
                 diameter: diameter()?,
                 length: get(&self.length, "length")?,
@@ -205,6 +218,7 @@ impl Typed {
                 at: get(&self.length, "place of the edge")?,
             },
             Kind::Groove => Shape::Groove {
+                inside: self.inside,
                 diameter: diameter()?,
                 from: get(&self.length, "place where it starts")?,
                 width: get(&self.size, "width")?,
@@ -236,15 +250,21 @@ impl Typed {
     fn sizes(&self) -> String {
         match self.shape() {
             Err(_) => "…".into(),
-            Ok(Shape::Face) => String::new(),
+            Ok(Shape::Face | Shape::Centre) => String::new(),
             Ok(Shape::Turn { diameter, length }) => format!("Ø{} × {}", mm(diameter), mm(length)),
             Ok(Shape::Bore { diameter, depth }) => format!("Ø{} × {}", mm(diameter), mm(depth)),
             Ok(Shape::Chamfer { inside, size, .. }) => {
                 format!("{} × 45°{}", mm(size), if inside { " inside" } else { "" })
             }
             Ok(Shape::Groove {
-                diameter, width, ..
-            }) => format!("Ø{} × {}", mm(diameter), mm(width)),
+                inside,
+                diameter,
+                width,
+                ..
+            }) => {
+                let side = if inside { " inside" } else { "" };
+                format!("Ø{} × {}{side}", mm(diameter), mm(width))
+            }
             Ok(Shape::Drill { depth }) => format!("{} deep", mm(depth)),
             Ok(Shape::Thread { thread, length }) => {
                 format!("{} × {}", thread.designation(), mm(length))
@@ -736,6 +756,8 @@ impl CyclesPage {
     }
 
     fn add(&mut self, ui: &mut Ui) {
+        // so that all of them show at once on the usual panel
+        ui.spacing_mut().item_spacing.y = space::S / 2.0;
         for kind in Kind::ALL {
             if entry(ui, kind.name(), kind.about(), false, false) {
                 let last = self.steps.last().map(|s| s.kind);
@@ -755,7 +777,7 @@ impl CyclesPage {
             return;
         };
         let used = s.last.clone();
-        if matches!(s.kind, Kind::Chamfer | Kind::Thread) {
+        if matches!(s.kind, Kind::Chamfer | Kind::Groove | Kind::Thread) {
             ui.horizontal(|ui| {
                 for (inside, label) in [(false, "Outside"), (true, "Inside")] {
                     if choice_of(ui, label, s.inside == inside, 120.0) && s.inside != inside {
@@ -767,7 +789,25 @@ impl CyclesPage {
                 }
             });
         }
+        if s.kind == Kind::Thread {
+            ui.horizontal(|ui| {
+                for (left, label) in [(false, "Right-hand"), (true, "Left-hand")] {
+                    if choice_of(ui, label, s.left == left, 120.0) {
+                        s.left = left;
+                        if let Some(t) = &mut s.thread {
+                            t.left_hand = left;
+                        }
+                    }
+                }
+            });
+        }
         match s.kind {
+            Kind::Centre => {
+                muted(
+                    ui,
+                    "A centre hole of ISO 6411. The tool decides its size and depth.",
+                );
+            }
             Kind::Face => {
                 muted(ui, "Cuts the bar's end down to the zero.");
             }
@@ -790,9 +830,16 @@ impl CyclesPage {
                 size(ui, "Floor Ø", &mut s.diameter, "mm");
                 size(ui, "Starts at", &mut s.length, "mm");
                 size(ui, "Width", &mut s.size, "mm");
+                if s.inside {
+                    muted(
+                        ui,
+                        "How thick the tool's bar is, is not known here. Try whether it goes into \
+                         the hole.",
+                    );
+                }
             }
             Kind::Thread => {
-                let all = threads(&library, s.inside, bar);
+                let all = threads(&library, s.inside, s.left, bar);
                 let names: Vec<String> = all.iter().map(MetricThread::designation).collect();
                 let now = s.thread.map_or("Choose it".into(), |t| t.designation());
                 let on = all.iter().position(|t| Some(*t) == s.thread);
@@ -800,6 +847,13 @@ impl CyclesPage {
                     s.thread = Some(all[n]);
                 }
                 size(ui, "Length", &mut s.length, "mm");
+                if s.left {
+                    muted(
+                        ui,
+                        "Cut from a groove behind the thread to the front, the spindle turning \
+                         forward. Use a shim for left-hand threads under the insert.",
+                    );
+                }
             }
             Kind::PartOff => {
                 size(ui, "Part's length", &mut s.length, "mm");
@@ -818,7 +872,9 @@ impl CyclesPage {
                 size: 1.0,
                 at: 0.0,
             },
+            Kind::Centre => Shape::Centre,
             Kind::Groove => Shape::Groove {
+                inside: s.inside,
                 diameter: 1.0,
                 from: 1.0,
                 width: 1.0,
@@ -904,11 +960,14 @@ impl CyclesPage {
 }
 
 /// The threads of ISO 261 that a tool of the set cuts and that fit on (or in) the bar.
-fn threads(tools: &ToolLibrary, inside: bool, bar: f64) -> Vec<MetricThread> {
+fn threads(tools: &ToolLibrary, inside: bool, left: bool, bar: f64) -> Vec<MetricThread> {
     let fine = FINE.iter().flat_map(|(d, ps)| ps.iter().map(|p| (*d, *p)));
     let all = COARSE.iter().copied().chain(fine);
     let mut v: Vec<MetricThread> = all
-        .map(|(d, p)| MetricThread::new(d, p, inside))
+        .map(|(d, p)| MetricThread {
+            left_hand: left,
+            ..MetricThread::new(d, p, inside)
+        })
         .filter(|t| t.diameter <= bar)
         .filter(|t| {
             let shape = Shape::Thread {

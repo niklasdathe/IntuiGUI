@@ -31,11 +31,12 @@ use std::time::{Duration, Instant};
 use common::{env_dirs, start_sim};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
+use intuicam_tooling::{ToolKind, ToolLibrary};
 use intuigui_app::log::Kind;
 use intuigui_app::scan_cycle::{INTUI_AHEAD, ScanPath, Scanner};
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
-use intuigui_protocol::{Axis, Command, MachineStatus, OperatingMode, ProgramState};
+use intuigui_protocol::{Axis, Command, MachineStatus, OperatingMode, ProgramState, ToolValues};
 
 type H = Harness<'static, IntuiGui>;
 
@@ -277,18 +278,71 @@ fn a_step_part_covers_what_the_runner_covers() {
     });
 }
 
-// Reference: the same runner, on the program the cycles page makes (issue #136).
+// Reference: the same runner, on the programs the cycles page makes (issue #136).
 #[test]
 fn a_program_from_the_form_covers_what_the_runner_covers() {
-    let programs = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/cycles");
     // the form says: 40 mm out of the jaws, the zero 1 mm behind the front end
-    let g54_z = intuicam_nc::MachineKinematics::MODULATHE_V2_SIM.jaw_face_z_mm + 39.0;
-    let expected = programs.join("pin.ngc.expected");
+    form_program("pin", 39.0, cycles_form::pin);
+}
+
+// Left-hand threads outside and inside, and the grooves they start in (issue #144).
+#[test]
+fn left_hand_threads_from_the_form_cover_what_the_runner_covers() {
+    form_program("left", 49.0, |h| {
+        put_in_place(h, "generic-25mm");
+        cycles_form::left(h);
+    });
+}
+
+/// Puts a set of IntuiCAM into LinuxCNC's tool table, under the numbers that are there: the program
+/// page starts no program for tools that are not in the machine.
+fn put_in_place(h: &mut H, set: &str) {
+    let sets = ToolLibrary::builtin();
+    let set = sets.into_iter().find(|l| l.id == set);
+    let send = |h: &mut H, cmd: Command| {
+        let c = h.state_mut().machine.controller_mut();
+        c.command(&cmd).unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
+        sleep(Duration::from_millis(300));
+    };
+    send(h, Command::SetMode(OperatingMode::ManualDataInput));
+    for t in set.unwrap_or_else(|| panic!("no such set")).tools {
+        let plain = t.name.replace('Ø', "D").replace('(', "<").replace(')', ">");
+        // (a table's remark may be cut short, and the degree sign is no character for it)
+        let name = plain.split('°').next().unwrap_or_default().to_string();
+        let number = t.number;
+        send(h, Command::RenameTool { number, name });
+        // LinuxCNC's documentation, "Lathe Tool Orientation": 2 cuts the outside, 3 a hole's
+        // wall, both towards the chuck; a drill has none
+        let orientation = match t.kind {
+            ToolKind::Drill { .. } | ToolKind::CentreDrill { .. } => 0,
+            _ if t.is_internal() => 3,
+            _ => 2,
+        };
+        let values = ToolValues {
+            number,
+            x_offset: 0.0,
+            z_offset: 0.0,
+            x_wear: 0.0,
+            z_wear: 0.0,
+            nose_radius: t.nose_radius(),
+            orientation,
+        };
+        send(h, Command::SetTool(values));
+    }
+}
+
+/// Fills in the form with `fill` and runs the program, `tests/programs/cycles/NAME.ngc.expected`,
+/// with the zero `out` mm in front of the jaws.
+fn form_program(name: &str, out: f64, fill: fn(&mut H)) {
+    let programs = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/cycles");
+    let g54_z = intuicam_nc::MachineKinematics::MODULATHE_V2_SIM.jaw_face_z_mm + out;
+    let expected = programs.join(format!("{name}.ngc.expected"));
     // the page keeps the steps beside the programs
-    let dir = std::env::temp_dir().join(format!("intuigui-run-form-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("intuigui-run-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
     differential(&dir, &expected, g54_z, |h| {
-        cycles_form::pin(h);
+        fill(h);
+        cycles_form::press(h, cycles_form::TAKE);
         let page = h.state().machine.program_page();
         let program = page
             .selected_program()
@@ -427,6 +481,11 @@ fn differential_from(
     }
     press(&mut h, "Program");
     pick(&mut h);
+    // said at once, not after the time for the run
+    let may_run = !h.get_by_label(start).accesskit_node().is_disabled();
+    let problems = h.state().machine.program_page().tool_problems();
+    let problems: Vec<String> = problems.iter().map(ToString::to_string).collect();
+    assert!(may_run, "the page does not start it: {problems:#?}");
     // the runner counts the place it starts from; a program whose first block moves has left it
     // before the page's first look
     let s = status(&mut h);

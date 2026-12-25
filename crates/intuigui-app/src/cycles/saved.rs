@@ -1,7 +1,7 @@
 //! Lists of steps kept in files (issue #143): the one on the screen comes back after a
 //! restart, and a list can be saved under a name for the next batch.
 //!
-//! They are in the folder `cycles` beside the programs. A saved list says which lathe, tools
+//! They are in the folder `.cycles` beside the programs. A saved list says which lathe, tools
 //! and program it was made with, so that a part made again a year later is either the same
 //! program, byte for byte, or the page says what is different.
 //!
@@ -178,10 +178,10 @@ fn about(l: &List) -> String {
 }
 
 impl CyclesPage {
-    /// Keeps the lists in the folder `cycles` of `programs`, and takes up the one that was on
+    /// Keeps the lists in the folder `.cycles` of `programs`, and takes up the one that was on
     /// the screen last.
     pub fn set_dir(&mut self, programs: &Path) {
-        let dir = programs.join("cycles");
+        let dir = programs.join(".cycles");
         let current = dir.join(CURRENT);
         self.shelf = Shelf {
             dir: Some(dir),
