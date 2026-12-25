@@ -1,0 +1,7 @@
+; A slip of the finger: X400 for X40.
+G21 G18 G90 G7 G94
+S900 M3
+G0 X34 Z5
+G1 Z-3 F600
+G0 X400
+M30

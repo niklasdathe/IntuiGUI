@@ -263,7 +263,7 @@ impl MachinePage {
     pub fn poll(&mut self) {
         self.status = self.controller.status().map_err(|e| e.to_string());
         self.program
-            .set_machine(self.controller.capabilities().machine.as_deref());
+            .set_capabilities(self.controller.capabilities());
         self.cycles
             .set_machine(self.controller.capabilities().machine.as_deref());
         if let Ok(s) = &self.status {

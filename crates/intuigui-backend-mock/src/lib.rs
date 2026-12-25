@@ -26,9 +26,9 @@ use web_time::Instant;
 
 use intuigui_controller::Controller;
 use intuigui_protocol::{
-    Axis, Capabilities, Command, CommandError, Event, HIGHEST_TOOL, IoValue, MachineState,
-    MachineStatus, OperatingMode, ProgramState, SpindleDirection, SpindleStatus, ToolChanger,
-    ToolEntry, TopSpeed, WORK_OFFSETS,
+    Axis, AxisLimit, Capabilities, Command, CommandError, Event, HIGHEST_TOOL, IoValue,
+    MachineState, MachineStatus, OperatingMode, ProgramState, SpindleDirection, SpindleStatus,
+    ToolChanger, ToolEntry, TopSpeed, WORK_OFFSETS,
 };
 
 /// One configured axis.
@@ -300,6 +300,15 @@ impl MockLathe {
             controller: format!("intuigui-backend-mock {}", env!("CARGO_PKG_VERSION")),
             machine: Some(cfg.name.clone()),
             axes: cfg.axes.iter().map(|a| a.axis).collect(),
+            limits: cfg
+                .axes
+                .iter()
+                .map(|a| AxisLimit {
+                    axis: a.axis,
+                    min: a.min,
+                    max: a.max,
+                })
+                .collect(),
             spindles: 1,
             top_speed: cfg.top_speed,
             rapid_override: false,

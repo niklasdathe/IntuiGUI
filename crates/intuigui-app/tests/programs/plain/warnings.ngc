@@ -1,0 +1,9 @@
+; Nothing here stops the machine, but it may not be meant.
+G21 G18 G90 G7 G94
+G0 X34 Z5
+G1 Z2 F600
+G96 S200 M3
+G1 X10
+G97 S5000
+G0 X34 Z5
+M30
