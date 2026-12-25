@@ -68,7 +68,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       LINUXCNC_COMMIT: f6d2c4efbe7be7a5d8fd3aef4f9cd42fc2ee022f
-      LATHE_SIM_COMMIT: a8b436040b17b8b80461de802f3fca735871a679
+      LATHE_SIM_COMMIT: 8fb6fef202553bc6c5c465be6daadbdc91bdf8f7
       LINUXCNC_GRPC_VERSION: 1.1.0
     steps:
       - uses: actions/checkout@v4
@@ -124,7 +124,7 @@ jobs:
           export LINUXCNC_LATHE_SIM_DIR="$GITHUB_WORKSPACE/lathe-sim"
           cargo test -p intuigui-backend-linuxcnc --test live_sim --test conformance_reference \
             --test latency --test grpc_oracle --test jog --test tool_table --test events --test setup \
-            --test top_speed --test tool_names --test spindle_load -- --nocapture
+            --test top_speed --test tool_names --test spindle_load --test lid -- --nocapture
           INTUIGUI_NETWORK_TEST=1 cargo test -p intuigui-backend-linuxcnc --test network -- --nocapture
       - name: Software renderer for the screen test (Mesa lavapipe)
         run: sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libegl1

@@ -18,7 +18,7 @@ use egui::{Button, Frame, RichText, ScrollArea, Ui};
 use intuigui_core::job::{self, JobCheck, ToolProblem};
 use intuigui_core::readback::{self, Plain};
 use intuigui_protocol::{
-    Axis, Capabilities, Command, MachineState, MachineStatus, OperatingMode, ProgramState,
+    Axis, Capabilities, Command, Lid, MachineState, MachineStatus, OperatingMode, ProgramState,
     ToolEntry, WORK_OFFSETS,
 };
 
@@ -176,7 +176,10 @@ pub fn run_controls(s: &MachineStatus, has_program: bool, check: &JobCheck) -> R
     let on = s.state == MachineState::On;
     let homed = !s.homed.is_empty() && s.homed.iter().all(|(_, h)| *h);
     let idle = s.program_state == ProgramState::Idle;
-    let machine_not = if !on {
+    let shut = s.lid_shut();
+    let machine_not = if !shut {
+        Some("Shut the lid first.")
+    } else if !on {
         Some("Switch the machine on first.")
     } else if !homed {
         Some("Home the machine first.")
@@ -191,7 +194,7 @@ pub fn run_controls(s: &MachineStatus, has_program: bool, check: &JobCheck) -> R
     RunControls {
         run: idle && why_not.is_none(),
         pause: s.program_state == ProgramState::Running,
-        resume: s.program_state == ProgramState::Paused,
+        resume: s.program_state == ProgramState::Paused && shut,
         // A running program can be switched to single block too (LinuxCNC accepts
         // `set step` while running, observed); from idle, One line starts it.
         step: machine_not.is_none() && (!idle || check.may_start()),
@@ -1412,8 +1415,8 @@ impl ProgramPage {
                 .color(design::palette(ui.ctx()).ink);
             ui.add(egui::Label::new(m).truncate());
         }
-        if controls.resume {
-            if big(ui, "Continue", Role::Mandatory, true).clicked() {
+        if status.program_state == ProgramState::Paused {
+            if big(ui, "Continue", Role::Mandatory, controls.resume).clicked() {
                 out.push(("Continue".into(), vec![Command::Resume]));
             }
         } else if controls.pause {
@@ -1443,6 +1446,14 @@ impl ProgramPage {
         ui.add_space(space::S);
         if big(ui, "Stop program", Role::Neutral, controls.stop).clicked() {
             out.push(("Stop program".into(), vec![Command::Abort]));
+        }
+        // At a stop of the program the operator changes a tool or turns the part around.
+        if status.lid == Some(Lid::Locked) && !controls.pause {
+            ui.add_space(space::S);
+            let a = crate::machine::unlock_lid();
+            if big(ui, a.label, Role::Neutral, true).clicked() {
+                out.push((a.label.into(), a.commands));
+            }
         }
         // not while the next step is to scan
         let over = |c: &ScanCycle| c.report().is_some();
@@ -1887,6 +1898,7 @@ mod tests {
             spindles: Vec::new(),
             flood: false,
             mist: false,
+            lid: None,
             tool: None,
             program: None,
             program_line: 0,

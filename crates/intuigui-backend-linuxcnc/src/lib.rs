@@ -94,15 +94,21 @@ const MESSAGE_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 ///
 /// The last one is no pin of LinuxCNC: a machine that knows the load on its spindle motor
 /// gives it as `spindle-load.percent`, as the Intui lathe of `linuxcnc-lathe-sim` does (its
-/// README, "Spindle load"). Without such a pin there is no load to show.
-const STATUS_PINS: [&str; 6] = [
+/// README, "Spindle load"). Without such a pin there is no load to show. The same goes for the
+/// lid with its latch, `lid.state` and `lid.shut` (its README, "Lid of the Intui lathe").
+const STATUS_PINS: [&str; 8] = [
     "motion.current-vel",
     "spindle.0.speed-out",
     "spindle.0.speed-in",
     "spindle.0.revs",
     "motion.program-line",
     "spindle-load.percent",
+    "lid.state",
+    "lid.shut",
 ];
+
+/// How long the button of the lid is held.
+const LID_PRESS: std::time::Duration = std::time::Duration::from_millis(50);
 
 /// The HAL pins with the tool offset in use, one per axis (`motion(9)`).
 fn tool_offset_pins(axes: &[Axis]) -> Vec<String> {
@@ -446,6 +452,23 @@ impl LinuxCnc {
         back
     }
 
+    /// Presses the button that opens the lid's latch: `lid.ask` for a moment, longer than the
+    /// 5 ms at which the lathe's lid component looks (`linuxcnc-lathe-sim`, "Lid of the Intui
+    /// lathe").
+    fn unlock_lid(&mut self) -> Result<(), CommandError> {
+        let known = self.hal.getp(&["lid.ask"]).map_err(io_err)?;
+        if known.first().is_none_or(Option::is_none) {
+            return Err(CommandError::Unsupported);
+        }
+        for (value, hold) in [("1", LID_PRESS), ("0", std::time::Duration::ZERO)] {
+            self.hal
+                .setp("lid.ask", value)
+                .map_err(CommandError::Refused)?;
+            std::thread::sleep(hold);
+        }
+        Ok(())
+    }
+
     fn set(&mut self, sub: &str) -> Result<(), CommandError> {
         self.rsh.set(sub).map_err(rsh_err)
     }
@@ -782,6 +805,10 @@ impl Controller for LinuxCnc {
             }],
             flood,
             mist,
+            lid: pin(6).and_then(|state| {
+                let shut = pins.get(7).and_then(Option::as_deref) == Some("TRUE");
+                parse::lid(state, shut)
+            }),
             tool: (tool != 0).then_some(tool),
             program: (!program.eq_ignore_ascii_case("NONE")).then_some(program),
             program_line,
@@ -876,6 +903,7 @@ impl Controller for LinuxCnc {
                 self.set(&format!("spindle {w} {spindle}"))
             }
             Command::Flood(on) => self.set(&format!("flood {}", if *on { "on" } else { "off" })),
+            Command::UnlockLid => self.unlock_lid(),
             Command::Mist(on) => self.set(&format!("mist {}", if *on { "on" } else { "off" })),
             // LinuxCNC G-code and M-code references: "M61 Set Current Tool" (no tool change;
             // the offsets need a `G43` after it), "G10 L1", "G10 L10" and "G10 L20". `G43`
