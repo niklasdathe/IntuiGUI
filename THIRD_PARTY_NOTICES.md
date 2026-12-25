@@ -172,6 +172,7 @@ Windows or macOS).
 | intuicam-nc v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-post v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-project v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
+| intuicam-report v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-theme v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-tips v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-tooling v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
@@ -358,6 +359,7 @@ Windows or macOS).
 | tracing v0.1.44 | MIT | https://github.com/tokio-rs/tracing | built in |
 | tracing-attributes v0.1.32 | MIT | https://github.com/tokio-rs/tracing | built in |
 | tracing-core v0.1.37 | MIT | https://github.com/tokio-rs/tracing | built in |
+| ttf-parser v0.25.1 | MIT OR Apache-2.0 | https://github.com/harfbuzz/ttf-parser | built in |
 | type-map v0.5.1 | MIT/Apache-2.0 | https://github.com/kardeiz/type-map | built in |
 | typenum v1.20.1 | MIT OR Apache-2.0 | https://github.com/paholg/typenum | built in |
 | uds_windows v1.2.1 | MIT | https://github.com/haraldh/rust_uds_windows | built in |

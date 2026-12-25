@@ -183,7 +183,14 @@ cargo run -p intuigui-app -- --linuxcnc   # on a running LinuxCNC (linuxcncrsh o
 cargo run -p intuigui-app -- --linuxcnc --ini lathe.ini   # port and passwords from LinuxCNC's INI file
 cargo run -p intuigui-app -- --programs ~/nc_files   # folder listed on the program page
 cargo run -p intuigui-app -- --models ../linuxcnc-lathe-sim   # the lathe's own 3D model on the 3D twin page
+cargo run -p intuigui-app -- --linuxcnc --scans ~/scans   # folder the scanner writes its profiles to
+cargo run -p intuigui-app -- --linuxcnc --simulated-scanner   # try the scan without a scanner
 ```
+
+With a scanner, the program page scans the finished part and makes its measurement report
+([how it works](docs/roadmap.md#backlog-8-scan-edit-machine)). `--beam-ahead` is the distance
+from the tools to the scanner's beam in mm; 109 is the design value of the Intui lathe and has to
+be measured on a real one.
 
 The browser demo is the same app built for WebAssembly with
 [trunk](https://trunkrs.dev): `cd crates/intuigui-app && trunk serve` (needs

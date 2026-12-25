@@ -15,7 +15,9 @@ pub mod part;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod phone;
 pub mod program;
+pub mod report;
 pub mod scan;
+pub mod scan_cycle;
 mod set_tools;
 pub mod stop;
 pub mod tools;

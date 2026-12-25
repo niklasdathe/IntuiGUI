@@ -1,0 +1,586 @@
+//! The scan cycle and its report on the program page (issue #75, roadmap backlog 8, steps
+//! 8.1 and 8.5): the path is shown, the operator starts it, the profile arrives, and each
+//! size gets its decision.
+//!
+//! References:
+//! - the true diameters behind IntuiSCAN's simulated scan (`tests/programs/scans/SOURCE.md`);
+//! - IntuiCAM's own command line at the pinned commit (`intuicam measurement-report`,
+//!   `tests/programs/reports/SOURCE.md`);
+//! - closed forms for the path: the beam runs a fixed distance in front of the tools.
+//!
+//! No scanner has been built: every profile here is simulated. The controller is the mock
+//! with a clock the test turns. With `INTUIGUI_SCREENSHOTS=1` it also writes
+//! `docs/images/cycle-*.png`.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use intuicam_geom::lathe::Zr;
+use intuicam_project::Decision;
+use intuigui_app::report::Report;
+use intuigui_app::scan_cycle::{INTUI_AHEAD, ScanPath, Scanner, Source, simulate};
+use intuigui_app::{IntuiGui, design};
+use intuigui_backend_mock::{MockConfig, MockLathe};
+use intuigui_controller::Controller;
+use intuigui_protocol::{
+    Axis, Capabilities, Command, CommandError, Event, IoValue, MachineStatus, OperatingMode,
+    ProgramState, ToolEntry,
+};
+
+type H = Harness<'static, IntuiGui>;
+
+/// The mock lathe, shared with the test so that it can turn the clock.
+#[derive(Clone)]
+struct Lathe(Arc<Mutex<MockLathe>>, Capabilities);
+
+impl Lathe {
+    fn new(c: MockConfig) -> Lathe {
+        let m = MockLathe::with_manual_clock(c);
+        let caps = m.capabilities().clone();
+        Lathe(Arc::new(Mutex::new(m)), caps)
+    }
+
+    fn get(&self) -> MutexGuard<'_, MockLathe> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn send(&self, c: Command) {
+        let sent = self.get().command(&c);
+        sent.unwrap_or_else(|e| panic!("{c:?}: {e}"));
+    }
+
+    fn wait(&self, s: f64) {
+        self.get().advance(Duration::from_secs_f64(s));
+    }
+}
+
+impl Controller for Lathe {
+    fn capabilities(&self) -> &Capabilities {
+        &self.1
+    }
+    fn status(&mut self) -> Result<MachineStatus, CommandError> {
+        self.get().status()
+    }
+    fn command(&mut self, c: &Command) -> Result<(), CommandError> {
+        self.get().command(c)
+    }
+    fn events(&mut self) -> Result<Vec<Event>, CommandError> {
+        self.get().events()
+    }
+    fn read_io(&mut self, n: &[&str]) -> Result<Vec<IoValue>, CommandError> {
+        self.get().read_io(n)
+    }
+    fn write_io(&mut self, n: &str, v: &IoValue) -> Result<(), CommandError> {
+        self.get().write_io(n, v)
+    }
+    fn tool_table(&mut self) -> Result<Vec<ToolEntry>, CommandError> {
+        self.get().tool_table()
+    }
+}
+
+fn programs() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs")
+}
+
+fn read(p: &Path) -> String {
+    std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+/// A folder of its own with copies of `files`.
+fn folder(files: &[&str]) -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("intuigui-cycle-{}-{n}", std::process::id()));
+    std::fs::remove_dir_all(&dir).unwrap_or(());
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    for f in files {
+        let from = programs().join(f);
+        let name = from.file_name().unwrap_or_else(|| panic!("{f}"));
+        std::fs::copy(&from, dir.join(name)).unwrap_or_else(|e| panic!("{f}: {e}"));
+    }
+    dir
+}
+
+/// The program page on a lathe that is on and homed, with a scanner. The part's front face
+/// is at machine Z `zero`.
+fn page(c: MockConfig, dir: &Path, scanner: Scanner, zero: f64) -> (H, Lathe) {
+    let lathe = Lathe::new(c);
+    lathe.send(Command::ResetEmergencyStop);
+    lathe.send(Command::PowerOn);
+    lathe.send(Command::HomeAll);
+    lathe.wait(2.0);
+    lathe.send(Command::SetMode(OperatingMode::ManualDataInput));
+    // the second offset first, so that the first one is active at the end
+    for offset in [2, 1] {
+        lathe.send(Command::SelectWorkOffset(offset));
+        lathe.wait(0.1);
+        lathe.send(Command::TouchOffWork {
+            axis: Axis::Z,
+            position: -zero,
+        });
+        lathe.wait(0.1);
+    }
+    let mut gui = IntuiGui::new(Box::new(lathe.clone()));
+    gui.machine.set_program_dir(dir.to_path_buf());
+    gui.machine.set_scanner(scanner);
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_context_setup(design::install)
+        .with_theme(egui::Theme::Light)
+        .with_render_cursor(false)
+        .build_ui_state(|ui, app: &mut IntuiGui| app.ui(ui), gui);
+    h.step();
+    press(&mut h, "Program");
+    (h, lathe)
+}
+
+fn press(h: &mut H, label: &str) {
+    h.get_by_label(label).click();
+    for _ in 0..3 {
+        h.step();
+    }
+}
+
+fn enter(h: &mut H, label: &str, value: &str) {
+    h.get_by_label(label).focus();
+    h.step();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.step();
+    h.get_by_label(label).type_text(value);
+    h.step();
+    // the pad closes over the buttons
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+}
+
+fn choose(h: &mut H, menu: &str, entry: &str) {
+    press(h, menu);
+    h.get_by_label_contains(entry).scroll_to_me();
+    for _ in 0..4 {
+        h.step();
+    }
+    h.get_by_label_contains(entry).click();
+    for _ in 0..3 {
+        h.step();
+    }
+}
+
+/// Steps until IntuiCAM has finished and `label` is there.
+fn wait_for(h: &mut H, label: &str) {
+    let t0 = Instant::now();
+    while h.query_by_label_contains(label).is_none() {
+        assert!(t0.elapsed() < Duration::from_secs(120), "no \"{label}\"");
+        std::thread::sleep(Duration::from_millis(20));
+        h.step();
+    }
+    h.step();
+    h.step();
+}
+
+fn enabled(h: &H, label: &str) -> bool {
+    !h.get_by_label(label).accesskit_node().is_disabled()
+}
+
+/// Turns the clock until the program has ended. Returns the machine positions on the way.
+fn run_out(h: &mut H, lathe: &Lathe, dt: f64) -> Vec<MachineStatus> {
+    let mut seen = Vec::new();
+    for _ in 0..40_000 {
+        let s = lathe.get().status().unwrap_or_else(|e| panic!("{e}"));
+        let state = s.program_state;
+        seen.push(s);
+        match state {
+            ProgramState::Idle => break,
+            ProgramState::Paused => lathe.send(Command::Resume),
+            ProgramState::Running => {}
+        }
+        lathe.wait(dt);
+        h.state_mut().machine.poll();
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    seen
+}
+
+fn at(s: &MachineStatus, a: Axis) -> f64 {
+    let v = s.machine_position.iter().find(|(x, _)| *x == a);
+    v.map_or(f64::NAN, |(_, v)| *v)
+}
+
+fn picture(h: &mut H, name: &str) {
+    if std::env::var_os("INTUIGUI_SCREENSHOTS").is_none() {
+        return;
+    }
+    let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
+    let to = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/images");
+    img.save(to.join(format!("cycle-{name}.png")))
+        .unwrap_or_else(|e| panic!("save: {e}"));
+}
+
+fn report(h: &H) -> &Report {
+    let cycle = h.state().machine.program_page().cycle();
+    cycle
+        .and_then(|c| c.report())
+        .unwrap_or_else(|| panic!("no result"))
+}
+
+/// Plans the two-sided sample part and runs its second side.
+fn second_side(h: &mut H, lathe: &Lathe) {
+    press(h, "showcase_shaft.step");
+    wait_for(h, "Plan the part");
+    choose(h, "Material", "42CrMo4");
+    choose(h, "Threads", "M24x1.5-6g");
+    enter(h, "Bar Ø", "36");
+    enter(h, "Finish Ra", "0.8");
+    press(h, "Plan the part");
+    wait_for(h, "It is held like this");
+    press(h, "Side 2");
+    press(h, "It is held like this and the zero is set");
+    press(h, "Run program");
+    run_out(h, lathe, 0.2);
+}
+
+fn path() -> ScanPath {
+    ScanPath {
+        back: -49.0,
+        front: 2.0,
+        stops: vec![-40.0, -10.0],
+        dwell: 2.0,
+        rpm: 571.8,
+        max_gap: 0.06,
+        ahead: 109.0,
+        tools_x: 60.0,
+        offset: "G54",
+    }
+}
+
+// Reference: closed form. 51 mm at IntuiSCAN's 1 mm/s take 51 s, two stops 2 s each; the
+// slide stands 109 mm behind the beam, so the way is Z60 to Z111. `G53` and the diameter
+// words of `G7`: LinuxCNC's G-code reference.
+#[test]
+fn the_path_is_a_program_that_moves_the_beam_along_the_part() {
+    let p = path();
+    assert!((p.seconds_from(-49.0) - 55.0).abs() < 1e-9);
+    assert!((p.seconds_from(-20.0) - 24.0).abs() < 1e-9);
+    let text = p.program();
+    let lines: Vec<&str> = text.lines().collect();
+    let place = |l: &str| {
+        lines
+            .iter()
+            .position(|x| *x == l)
+            .unwrap_or_else(|| panic!("no {l} in {text}"))
+    };
+    // the tools are out before the slide moves, and the spindle turns before the scan
+    assert!(place("G00 G53 X120") < place("G54 G00 Z60"));
+    assert!(place("G54 G00 Z60") < place("G97 S571.8 M03"));
+    assert!(place("G97 S571.8 M03") < place("G01 Z69 F60"));
+    assert!(place("G01 Z69 F60") < place("G01 Z99 F60"));
+    assert!(place("G01 Z99 F60") < place("G01 Z111 F60"));
+}
+
+// Reference: closed form: a cylinder of Ø20 in front of one of Ø30 with the step at z -20. A
+// sample 0.2 mm long that has the step in it shows two radii and is flagged, every other one
+// has the radius of its cylinder to 0.3 µm.
+#[test]
+fn a_simulated_scan_shows_the_part_and_says_that_it_is_simulated() {
+    let part = [
+        (0.0, 0.0),
+        (0.0, 10.0),
+        (-20.0, 10.0),
+        (-20.0, 15.0),
+        (-50.0, 15.0),
+    ];
+    let part = part.map(|(z, r)| Zr::new(z, r));
+    let p = simulate(&part, &path());
+    assert_eq!(p.source.as_deref(), Some("sim"));
+    let mut flagged = 0;
+    for s in &p.samples {
+        let (z, r) = (s.z.unwrap_or(f64::NAN), s.r_mean.unwrap_or(f64::NAN));
+        if s.flags != 0 {
+            flagged += 1;
+            assert!((z + 20.0).abs() < 0.11, "flagged at {z}");
+        } else {
+            let want = if z > -20.0 { 10.0 } else { 15.0 };
+            assert!((r - want).abs() <= 0.0003 + 1e-9, "{r} at {z}");
+        }
+    }
+    assert!((1..=2).contains(&flagged), "{flagged}");
+    assert!(p.samples.len() > 200);
+}
+
+// Reference: IntuiCAM's `measurement-report --data` for the same part and scan
+// (`tests/programs/reports/SOURCE.md`). The page has to say the same of every size. The
+// profile stands in the frame of the second set-up here, so the page turns it back.
+#[test]
+fn the_report_is_the_one_intuicam_writes() {
+    let dir = folder(&["steps/showcase_shaft.step"]);
+    let scans = folder(&[]);
+    // an old scan in the folder is not taken for the new one
+    let old = programs().join("scans/collar_shaft.json");
+    std::fs::copy(old, scans.join("old.json")).unwrap_or_else(|e| panic!("{e}"));
+    let scanner = Scanner {
+        ahead: INTUI_AHEAD,
+        source: Source::Folder(scans.clone()),
+    };
+    let (mut h, lathe) = page(MockConfig::modulathe_v2(), &dir, scanner, 60.0);
+    second_side(&mut h, &lathe);
+    press(&mut h, "Scan the finished part");
+    assert!(!enabled(&h, "Start the scan"), "no serial number yet");
+    enter(&mut h, "Serial number", "0007");
+    press(&mut h, "Start the scan");
+    run_out(&mut h, &lathe, 0.2);
+    h.get_by_label("The scanner works out the profile.");
+    std::thread::sleep(Duration::from_millis(600));
+    h.step();
+    assert!(
+        h.state()
+            .machine
+            .program_page()
+            .cycle()
+            .is_some_and(|c| c.report().is_none())
+    );
+
+    let profile = programs().join("reports/showcase_side_2.json");
+    std::fs::copy(profile, scans.join("new.json")).unwrap_or_else(|e| panic!("{e}"));
+    wait_for(&mut h, "Open the report");
+    let want: serde_json::Value =
+        serde_json::from_str(&read(&programs().join("reports/showcase.expected.json")))
+            .unwrap_or_else(|e| panic!("{e}"));
+    let items = want["items"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no items"));
+    let r = report(&h);
+    assert_eq!(r.rows.len() + r.not_seen, items.len());
+    let mut measured = 0;
+    for row in &r.rows {
+        let of = |i: &&serde_json::Value| {
+            i["label"] == row.label.as_str()
+                && i["value"].is_null() == row.measured.is_none()
+                && row.measured.is_none_or(|(v, _)| {
+                    i["value"]["mean"]
+                        .as_f64()
+                        .is_some_and(|w| (v - w).abs() < 1e-6)
+                })
+        };
+        let i = items.iter().find(of);
+        let i = i.unwrap_or_else(|| panic!("IntuiCAM has no {row:?}"));
+        let decision = serde_json::to_value(row.decision).unwrap_or_default();
+        assert_eq!(i["decision"], decision, "{}", row.label);
+        measured += usize::from(row.measured.is_some());
+    }
+    assert!(measured >= 3, "{measured} sizes measured");
+    // both files are kept, under the part's name and its number
+    let pdf = dir.join("scans/showcase_shaft-0007.pdf");
+    let pdf = std::fs::read(&pdf).unwrap_or_else(|e| panic!("{}: {e}", pdf.display()));
+    assert!(pdf.starts_with(b"%PDF-"));
+    assert!(dir.join("scans/showcase_shaft-0007.json").exists());
+}
+
+// Reference: the closed form of the way, and ISO 286-2 for the fit. The simulated part is as
+// planned, so no size may be outside its limits.
+#[test]
+fn a_finished_part_is_scanned_and_reported() {
+    let dir = folder(&["steps/showcase_shaft.step"]);
+    let (mut h, lathe) = page(MockConfig::modulathe_v2(), &dir, Scanner::simulated(), 60.0);
+    second_side(&mut h, &lathe);
+    picture(&mut h, "offer");
+    press(&mut h, "Scan the finished part");
+    // LinuxCNC goes back to G54 at the end of a program (M02): the page picks G55 again
+    lathe.wait(0.5);
+    h.step();
+    enter(&mut h, "Serial number", "0007");
+    picture(&mut h, "path");
+    assert!(!enabled(&h, "Run program"));
+    let before = lathe.get().status().unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        before.program_state,
+        ProgramState::Idle,
+        "nothing moved yet"
+    );
+    press(&mut h, "Start the scan");
+    for _ in 0..100 {
+        lathe.wait(0.2);
+        h.step();
+    }
+    picture(&mut h, "running");
+    let seen = run_out(&mut h, &lathe, 0.2);
+    // the tools stay out all the time
+    assert!(seen.iter().all(|s| (at(s, Axis::X) - 66.0).abs() < 1e-6));
+    let last = seen.last().map_or(f64::NAN, |s| at(s, Axis::Z));
+    assert!(
+        (last - (60.0 + INTUI_AHEAD + 2.0)).abs() < 1e-6,
+        "ends at {last}"
+    );
+    wait_for(&mut h, "Open the report");
+    picture(&mut h, "report");
+    let r = report(&h);
+    assert!(r.simulated);
+    assert!(r.rows.iter().all(|r| r.decision != Decision::NonConform));
+    // k5 of 18 to 30 mm is +11 / +2 µm (ISO 286-2), machined to its middle
+    let k5 = r.rows.iter().find(|r| r.label == "Ø20 k5");
+    let k5 = k5.and_then(|r| r.measured).map_or(f64::NAN, |m| m.0);
+    assert!((k5 - 20.0065).abs() < 0.0003, "{k5}");
+    // the same number again does not overwrite the first scan
+    press(&mut h, "Scan again");
+    press(&mut h, "Start the scan");
+    lathe.wait(0.2);
+    h.step();
+    run_out(&mut h, &lathe, 0.2);
+    wait_for(&mut h, "Open the report");
+    assert!(dir.join("scans/showcase_shaft-0007-2.pdf").exists());
+    press(&mut h, "Done");
+    assert!(h.state().machine.program_page().cycle().is_none());
+}
+
+// Reference: IntuiCAM's finding for this part: the blade leaves a web of Ø2 or so, so
+// nothing holds it true after the program (bending of a round bar, `Made::of`).
+#[test]
+fn a_part_that_was_cut_off_is_not_scanned() {
+    let dir = folder(&["steps/collar_shaft.step"]);
+    let (mut h, lathe) = page(MockConfig::modulathe_v2(), &dir, Scanner::simulated(), 60.0);
+    press(&mut h, "collar_shaft.step");
+    wait_for(&mut h, "Plan the part");
+    choose(&mut h, "Material", "Carbon steel C45");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "It is held like this");
+    press(&mut h, "It is held like this and the zero is set");
+    assert!(h.query_by_label_contains("No scan").is_none());
+    press(&mut h, "Run program");
+    run_out(&mut h, &lathe, 0.2);
+    h.get_by_label_contains("No scan: the program cuts the part off");
+    assert!(h.query_by_label("Scan the finished part").is_none());
+    picture(&mut h, "cut-off");
+}
+
+/// Scans the unknown part on the page.
+fn scan_unknown(h: &mut H, lathe: &Lathe) {
+    press(h, "Scan a part");
+    enter(h, "Front face to jaws", "50");
+    enter(h, "Name of the part", "old shaft");
+    press(h, "Start the scan");
+    lathe.wait(0.2);
+    h.step();
+    run_out(h, lathe, 0.2);
+}
+
+// Reference: the true diameters the simulated scan started from (Ø19.993 is the one behind
+// the groove), and ISO 14253-1 for the decision: a size typed without a fit has the general
+// tolerance of ISO 2768-1 m, ±0.2 mm from 6 to 30 mm.
+#[test]
+fn a_part_is_scanned_changed_and_scanned_again() {
+    let dir = folder(&[]);
+    let (mut h, lathe) = page(MockConfig::modulathe_v2(), &dir, Scanner::simulated(), 20.0);
+    scan_unknown(&mut h, &lathe);
+    // it opens as a part to change, and how far it stands out is not asked again
+    assert!(dir.join("old_shaft.json").exists());
+    h.get_by_label_contains("Diameter Ø20.0");
+    enter(&mut h, "In the jaws", "25");
+    press(&mut h, "Solid");
+    choose(&mut h, "Material", "Carbon steel C45");
+    press(&mut h, "Held like this");
+    for (surface, size) in [("Diameter Ø20.0", "19.6"), ("Diameter Ø19.99", "19 h6")] {
+        h.get_by_label_contains(surface).click();
+        h.step();
+        h.step();
+        enter(&mut h, "New diameter", size);
+        press(&mut h, "Change it");
+    }
+    press(&mut h, "Run program");
+    run_out(&mut h, &lathe, 0.2);
+    press(&mut h, "Scan it again");
+    enter(&mut h, "Serial number", "1");
+    press(&mut h, "Start the scan");
+    lathe.wait(0.2);
+    h.step();
+    run_out(&mut h, &lathe, 0.2);
+    wait_for(&mut h, "Change it further");
+    picture(&mut h, "compared");
+    let r = report(&h);
+    assert_eq!(r.rows.len(), 2, "{:?}", r.rows);
+    assert_eq!(r.rows[0].label, "Ø19.6 ±0.2");
+    assert_eq!(r.rows[1].label, "Ø19 h6");
+    // h6 of 18 to 30 mm: 0 / -13 µm (ISO 286-2)
+    let limits = r.rows[1].limits.map(|l| l.unwrap_or(f64::NAN));
+    assert!((limits[0] - 18.987).abs() < 1e-9 && (limits[1] - 19.0).abs() < 1e-9);
+    assert!(r.rows.iter().all(|r| r.decision == Decision::Conform));
+    press(&mut h, "Change it further");
+    assert!(dir.join("old_shaft-1.json").exists());
+    let page = h.state().machine.program_page();
+    let part = page.scan().unwrap_or_else(|| panic!("no scan")).part();
+    let measured = part.features.iter().filter_map(|f| f.measured);
+    assert!(
+        measured
+            .into_iter()
+            .any(|m| (m.diameter_mm - 19.6).abs() < 0.002)
+    );
+}
+
+// Reference: LinuxCNC reports line 0 after a stop (`docs/bridge/linuxcnc-observed.md`), and
+// the mock does the same.
+#[test]
+fn a_scan_that_is_stopped_gives_no_result() {
+    let dir = folder(&[]);
+    let (mut h, lathe) = page(MockConfig::modulathe_v2(), &dir, Scanner::simulated(), 20.0);
+    press(&mut h, "Scan a part");
+    enter(&mut h, "Front face to jaws", "50");
+    enter(&mut h, "Name of the part", "x");
+    // the path the LinuxCNC test runs (`program_run_live.rs`)
+    let status = lathe.get().status().unwrap_or_else(|e| panic!("{e}"));
+    let shown = h.state().machine.program_page().cycle();
+    let want = ScanPath {
+        stops: Vec::new(),
+        dwell: 0.0,
+        max_gap: 0.0,
+        tools_x: 66.0,
+        ..path()
+    };
+    assert_eq!(shown.map(|c| c.path(&status)), Some(Ok(want)));
+    press(&mut h, "Start the scan");
+    lathe.wait(10.0);
+    h.step();
+    h.get_by_label("The scanner runs along the part.");
+    press(&mut h, "Stop program");
+    h.step();
+    h.get_by_label("The scan was stopped before its end.");
+    assert!(enabled(&h, "Start the scan"));
+    assert!(!dir.join("x.json").exists());
+}
+
+// Reference: the soft limits of the Intui lathe in IntuiCAM (Z -97.5 to 160.5): with the zero at
+// machine Z 60 the slide ends with the beam on 160.5 - 60 - 109 = -8.5 mm.
+#[test]
+fn the_scan_ends_where_the_slide_ends_and_says_so() {
+    let dir = folder(&[]);
+    let (mut h, lathe) = page(MockConfig::intui_lathe(), &dir, Scanner::simulated(), 60.0);
+    press(&mut h, "Scan a part");
+    enter(&mut h, "Front face to jaws", "50");
+    let status = lathe.get().status().unwrap_or_else(|e| panic!("{e}"));
+    let page = h.state().machine.program_page();
+    let cycle = page.cycle().unwrap_or_else(|| panic!("no scan"));
+    let p = cycle.path(&status).unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        (p.front + 8.5).abs() < 1e-9 && (p.back + 49.0).abs() < 1e-9,
+        "{p:?}"
+    );
+}
+
+// No outside reference: a regression test. Nothing on the page promises a scanner that the
+// lathe does not have.
+#[test]
+fn a_page_without_a_scanner_offers_no_scan() {
+    let dir = folder(&[]);
+    let lathe = Lathe::new(MockConfig::modulathe_v2());
+    let mut gui = IntuiGui::new(Box::new(lathe));
+    gui.machine.set_program_dir(dir);
+    let mut h = Harness::builder()
+        .with_context_setup(design::install)
+        .build_ui_state(|ui, app: &mut IntuiGui| app.ui(ui), gui);
+    h.step();
+    press(&mut h, "Program");
+    assert!(h.query_by_label("Scan a part").is_none());
+}
