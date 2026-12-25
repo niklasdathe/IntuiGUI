@@ -830,7 +830,9 @@ impl CyclesPage {
                 size(ui, "Floor Ø", &mut s.diameter, "mm");
                 size(ui, "Starts at", &mut s.length, "mm");
                 size(ui, "Width", &mut s.size, "mm");
-                if s.inside {
+                let taken = s.tool.as_ref().or(used.as_ref().map(|u| &u.tool));
+                let tool = taken.and_then(|id| library.get(id));
+                if s.inside && tool.is_some_and(|t| !make::hole_known(t)) {
                     muted(
                         ui,
                         "How thick the tool's bar is, is not known here. Try whether it goes into \
