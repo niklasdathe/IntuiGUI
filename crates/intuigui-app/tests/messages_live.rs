@@ -22,11 +22,11 @@ use std::time::{Duration, Instant};
 
 use common::{env_dirs, start_sim};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use intuigui_app::log::Kind;
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
-use intuigui_protocol::{Command, MachineStatus, ProgramState};
+use intuigui_protocol::{Command, MachineStatus, OperatingMode, ProgramState};
 
 type H = Harness<'static, IntuiGui>;
 
@@ -157,7 +157,22 @@ fn every_error_the_runner_reports_is_in_the_log() {
     for (p, (errors, messages, pauses)) in &refs {
         let before = h.state().machine.log().entries().len();
         press(&mut h, &format!("{p}.ngc"));
-        press(&mut h, "Run program");
+        if h.get_by_label("Run program").accesskit_node().is_disabled() {
+            // the page sees this fault itself (issue #148, `readback_live.rs`); the log must
+            // still show it when it comes from elsewhere
+            let file = std::fs::canonicalize(faults().join(format!("{p}.ngc")))
+                .unwrap_or_else(|e| panic!("{e}"));
+            for cmd in [
+                Command::SetMode(OperatingMode::Automatic),
+                Command::OpenProgram(file.display().to_string()),
+                Command::Run { from_line: None },
+            ] {
+                let c = h.state_mut().machine.controller_mut();
+                c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
+            }
+        } else {
+            press(&mut h, "Run program");
+        }
         for _ in 0..*pauses {
             wait(&mut h, "M0 pause", |s| {
                 s.program_state == ProgramState::Paused

@@ -1,0 +1,11 @@
+; A pin turned to 24 mm, written by hand with the words run together.
+G21G18G90G7G94
+T1M6G43
+S900M3
+G0X34Z5
+G0X24
+G1Z-6F600
+G0X34
+G0Z5
+M5
+M30

@@ -323,3 +323,17 @@ Observed on LinuxCNC 2.10 (`f6d2c4e`), ModuLathe v2, against `linuxcnc.stat.tool
   idle and the file has not changed between two looks. A name is still lost if LinuxCNC writes
   the table while IntuiGUI is not running.
 - `set jog_incr` is refused in MDI mode, so the page changes to manual first (issue #100).
+
+## Programs LinuxCNC stops part-way (issue #148, `readback_live.rs`)
+
+Observed on the ModuLathe v2 with the programs in `crates/intuigui-app/tests/programs/plain/`:
+
+- A straight move whose end is past a limit is refused before it starts, with the line:
+  `Linear move on line 6 would exceed X's positive limit`, the same for the joint, and
+  `invalid params in linear command`. The moves before it have run by then.
+- An arc whose ends are inside the limits but whose top is not **starts**, and stops at the
+  limit: `Exceeded POSITIVE soft limit (67.00000) on joint 0`, then `Joint must be unhomed,
+  jogged into limits, rehomed`. The messages name no line.
+- `T77` without such a tool in the table: `Requested tool 77 not found in the tool table`,
+  also without a line.
+- `[AXIS_X]` and `[JOINT_0]` both have `MIN_LIMIT` and `MAX_LIMIT`, and both are held.

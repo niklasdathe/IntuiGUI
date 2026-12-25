@@ -5,6 +5,7 @@
 pub mod closing;
 pub mod cycles;
 pub mod demo;
+mod files;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod lathe_model;
 pub mod log;

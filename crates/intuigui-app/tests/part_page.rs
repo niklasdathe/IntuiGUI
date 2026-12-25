@@ -311,7 +311,7 @@ fn a_changed_operation_is_planned_as_intuicam_plans_it() {
     plan(&mut h, "collar_shaft.step", "Carbon steel C45");
     wait_for(&mut h, "It is held like this");
     press(&mut h, "Operations");
-    press(&mut h, "3  Rough turning");
+    press(&mut h, "2  Rough turning");
     enter(&mut h, "Speed", "150");
     picture(&mut h, "operation");
     press(&mut h, "Plan it like this");
@@ -401,14 +401,19 @@ fn a_tool_the_lathe_does_not_have_is_named_and_holds_the_program_back() {
     assert!(!enabled(&h, "Run program"));
 }
 
-// Reference: IntuiCAM's release gate: its command line refuses this part with this set of
-// tools, because two drills share a turret station (tests/programs/steps/SOURCE.md). Without
-// the drilling there is nothing to refuse.
+// Reference: IntuiCAM's release gate: its command line refuses this part when rough turning
+// takes 6 mm at once (`depth_of_cut` in the project's `settings.overrides`), because the jaws
+// do not hold it. With the depth it chooses itself there is nothing to refuse.
 #[test]
 fn a_plan_that_is_not_released_gives_no_program_until_it_is_changed() {
     let mut h = page(PANEL, table("collar_shaft.tbl"));
-    plan(&mut h, "showcase_shaft.step", "Carbon steel C45");
-    wait_for(&mut h, "share station 6");
+    plan(&mut h, "collar_shaft.step", "Carbon steel C45");
+    wait_for(&mut h, "It is held like this");
+    press(&mut h, "Operations");
+    press(&mut h, "2  Rough turning");
+    enter(&mut h, "Depth", "6");
+    press(&mut h, "Plan it like this");
+    wait_for(&mut h, "slips or tips in the jaws");
     assert!(
         h.state()
             .machine
@@ -418,8 +423,9 @@ fn a_plan_that_is_not_released_gives_no_program_until_it_is_changed() {
     );
     assert!(!enabled(&h, "Run program"));
     picture(&mut h, "refused");
-    press(&mut h, "2  Drilling");
-    press(&mut h, "Leave it out");
+    press(&mut h, "2  Rough turning");
+    enter(&mut h, "Depth", "0.78");
+    press(&mut h, "Plan it like this");
     wait_for(&mut h, "It is held like this");
     assert!(
         h.state()
