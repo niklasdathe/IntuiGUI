@@ -284,7 +284,10 @@ fn a_program_from_the_form_covers_what_the_runner_covers() {
     // the form says: 40 mm out of the jaws, the zero 1 mm behind the front end
     let g54_z = intuicam_nc::MachineKinematics::MODULATHE_V2_SIM.jaw_face_z_mm + 39.0;
     let expected = programs.join("pin.ngc.expected");
-    differential(&programs, &expected, g54_z, |h| {
+    // the page keeps the steps beside the programs
+    let dir = std::env::temp_dir().join(format!("intuigui-run-form-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    differential(&dir, &expected, g54_z, |h| {
         cycles_form::pin(h);
         let page = h.state().machine.program_page();
         let program = page
