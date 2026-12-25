@@ -7,6 +7,7 @@
 //! that the list makes. Nothing here talks to the controller.
 
 pub mod make;
+mod saved;
 
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
@@ -16,6 +17,7 @@ use intuicam_tooling::thread::{COARSE, FINE, MetricThread};
 use intuicam_tooling::{MachineProfile, Material, Tool, ToolLibrary, builtin_materials};
 use intuicam_view::lathe::{MaterialCache, Scene, View2};
 use intuigui_protocol::ToolEntry;
+use serde::{Deserialize, Serialize};
 
 use crate::design::{self, Role, space, text};
 use crate::pad::{self, Keys, Side};
@@ -30,10 +32,13 @@ const LABEL: f32 = 126.0;
 const NUMBER: f32 = 96.0;
 
 /// Height kept for the verdict and the button under the drawing, px.
-const VERDICT: f32 = 150.0;
+const VERDICT: f32 = 164.0;
+
+/// Height of a line about the saved list there, px.
+const NOTE: f32 = 28.0;
 
 /// The steps on offer, in the order a part is usually made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Kind {
     Face,
     Turn,
@@ -86,7 +91,7 @@ impl Kind {
 }
 
 /// A number that follows IntuiCAM's suggestion until the operator types another one.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Own {
     text: String,
     own: bool,
@@ -104,7 +109,7 @@ impl Own {
 }
 
 /// A step as typed.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Typed {
     kind: Kind,
     inside: bool,
@@ -120,6 +125,7 @@ struct Typed {
     depth: Own,
     finish: Own,
     /// What the step was last made with: its numbers stay in the form while it has a problem.
+    #[serde(skip)]
     last: Option<Used>,
 }
 
@@ -254,6 +260,7 @@ enum Shown {
     Bar,
     Step(usize),
     Add,
+    Lists,
 }
 
 /// The cycles page.
@@ -282,6 +289,7 @@ pub struct CyclesPage {
     working: Option<(String, Receiver<Made>)>,
     view: View2,
     cache: MaterialCache,
+    shelf: saved::Shelf,
 }
 
 impl Default for CyclesPage {
@@ -312,6 +320,7 @@ impl Default for CyclesPage {
             working: None,
             view: View2::default(),
             cache: MaterialCache::default(),
+            shelf: saved::Shelf::default(),
         }
     }
 }
@@ -479,6 +488,7 @@ impl CyclesPage {
         let title = match self.shown {
             Shown::Bar => "The bar".to_string(),
             Shown::Add => "Add a step".to_string(),
+            Shown::Lists => "Saved lists".to_string(),
             Shown::Step(i) => self.steps.get(i).map_or_else(String::new, |s| {
                 format!("Step {}: {}", i + 1, s.kind.name())
             }),
@@ -499,6 +509,7 @@ impl CyclesPage {
                     match self.shown {
                         Shown::Bar => self.bar_form(ui),
                         Shown::Add => self.add(ui),
+                        Shown::Lists => self.lists_form(ui),
                         Shown::Step(i) => self.step_form(ui, i),
                     }
                 });
@@ -507,6 +518,7 @@ impl CyclesPage {
                 self.order(ui, i);
             }
         });
+        self.keep();
         taken
     }
 
@@ -523,7 +535,9 @@ impl CyclesPage {
         ) {
             self.shown = Shown::Bar;
         }
-        let room = ui.available_height() - design::TOUCH_MIN - 2.0 * space::S;
+        // the buttons under the list
+        let below = if self.can_keep() { 2.0 } else { 1.0 };
+        let room = ui.available_height() - below * (design::TOUCH_MIN + space::S) - space::S;
         ScrollArea::vertical()
             .id_salt("cycles-steps")
             .max_height(room.max(design::TOUCH_MIN))
@@ -541,10 +555,16 @@ impl CyclesPage {
         if button(ui, "Add a step", Role::Neutral, w, self.setup().is_ok()) {
             self.shown = Shown::Add;
         }
+        if self.can_keep() {
+            self.shelf_entry(ui);
+        }
     }
 
     fn drawing(&mut self, ui: &mut Ui) {
-        let h = (ui.available_height() - VERDICT - space::S).max(110.0);
+        let note = self
+            .since_saved()
+            .map_or(0.0, |s| if s.is_ok() { NOTE } else { 3.0 * NOTE });
+        let h = (ui.available_height() - VERDICT - note - space::S).max(110.0);
         let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::hover());
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         let Some(plan) = &self.made.plan else {
@@ -586,6 +606,13 @@ impl CyclesPage {
                 ui.label("IntuiCAM works out the program and checks it.");
             });
             return None;
+        }
+        match self.since_saved() {
+            Some(Ok(same)) => {
+                muted(ui, &same);
+            }
+            Some(Err(other)) => error_note(ui, Some(&other), ""),
+            None => {}
         }
         if let Some(p) = self.made.problem.clone() {
             if self.steps.is_empty() && p.step.is_none() && self.made.plan.is_some() {
