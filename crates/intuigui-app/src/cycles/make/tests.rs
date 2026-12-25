@@ -538,6 +538,41 @@ fn a_left_hand_thread_inside_starts_in_an_inside_groove() {
     );
 }
 
+/// The Intui lathe with its own tools and a bar for a bush.
+fn bush_setup() -> Setup {
+    let mut s = setup();
+    s.machine = by(MachineProfile::builtin(), |m| m.id == "intui-lathe");
+    s.tools = by(ToolLibrary::builtin(), |l| l.id == "intui-standard");
+    s.bar = 30.0;
+    s
+}
+
+fn bush_hole(s: &Setup, diameter: f64) -> [Result<Step, String>; 2] {
+    let mut d = step(Shape::Drill { depth: 38.0 }).unwrap();
+    d.tool = drill(s, 10.2);
+    let depth = 30.0;
+    [Ok(d), step(Shape::Bore { diameter, depth })]
+}
+
+// Reference: IntuiLATHE's tool set (`mechanics/params/tools.yaml`): the 10.2 mm drill makes the hole
+// for the boring bar, whose smallest hole is Ø10; so the bar has 0.2 mm to lift off the wall.
+#[test]
+fn the_intui_bar_bores_the_hole_of_the_intui_drill() {
+    let s = bush_setup();
+    let made = make(&s, &bush_hole(&s, 12.0));
+    let plan = ok(&made);
+    let mut n = 0;
+    for o in &plan.operations[1..] {
+        let nose = by(s.tools.tools.clone(), |t| t.id == o.tool_id).nose_radius();
+        let inner = o.path.segments().filter(|(_, m)| m.to.z < 0.0);
+        for (_, m) in inner {
+            assert!(m.to.r + nose >= 5.1 - 0.2 - 1e-9, "{:?}", m.to);
+            n += 1;
+        }
+    }
+    assert!(n > 0);
+}
+
 // Reference: IS 2473:1975 clause 2.1 (the sizes ISO 6411 gives form A) for A2.5: Ø2.5, cone of
 // 60° up to Ø5.3, 4.6 deep; the pilot's point of 118°.
 #[test]
