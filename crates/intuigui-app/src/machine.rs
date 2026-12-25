@@ -256,7 +256,7 @@ impl MachinePage {
     pub fn poll(&mut self) {
         self.status = self.controller.status().map_err(|e| e.to_string());
         self.program
-            .set_machine(self.controller.capabilities().machine.as_deref());
+            .set_capabilities(self.controller.capabilities());
         if let Ok(s) = &self.status {
             self.program.observe(s);
             self.stop.observe(s);

@@ -27,9 +27,9 @@ use std::path::PathBuf;
 
 use intuigui_controller::Controller;
 use intuigui_protocol::{
-    Axis, Capabilities, Command, CommandError, Event, HIGHEST_TOOL, IoValue, MachineState,
-    MachineStatus, ProgramState, SpindleDirection, SpindleStatus, ToolChanger, ToolEntry, TopSpeed,
-    WORK_OFFSETS,
+    Axis, AxisLimit, Capabilities, Command, CommandError, Event, HIGHEST_TOOL, IoValue,
+    MachineState, MachineStatus, ProgramState, SpindleDirection, SpindleStatus, ToolChanger,
+    ToolEntry, TopSpeed, WORK_OFFSETS,
 };
 
 use hal::HalCmd;
@@ -214,6 +214,33 @@ pub struct LinuxCnc {
     table_text: String,
 }
 
+/// The limits of `axis`, driven by `joint`, from the machine's configuration (LinuxCNC
+/// documentation, "INI Configuration", `[AXIS_<letter>]` and `[JOINT_<num>]`: `MIN_LIMIT` and
+/// `MAX_LIMIT`). A move must keep both sections, so the tighter value counts. `None` when a
+/// side has no limit.
+fn axis_limit(
+    axis: Axis,
+    joint: Option<usize>,
+    mut ini: impl FnMut(&str) -> Option<String>,
+) -> Option<AxisLimit> {
+    let mut read = |name: &str| -> Vec<f64> {
+        let joint = joint.map(|j| format!("JOINT_{j}"));
+        [Some(format!("AXIS_{}", axis.letter())), joint]
+            .into_iter()
+            .flatten()
+            .filter_map(|section| {
+                let answer = ini(&format!("{name} {section}"))?;
+                answer.split_once('=')?.1.trim().parse().ok()
+            })
+            .collect()
+    };
+    Some(AxisLimit {
+        axis,
+        min: read("MIN_LIMIT").into_iter().reduce(f64::max)?,
+        max: read("MAX_LIMIT").into_iter().reduce(f64::min)?,
+    })
+}
+
 /// The tool table file's text. LinuxCNC can cut a name inside a letter such as `ü`.
 fn read_table(path: &std::path::Path) -> Result<String, CommandError> {
     std::fs::read(path)
@@ -281,6 +308,13 @@ impl LinuxCnc {
             .ok()
             .and_then(|r| r.split_once('=').and_then(|(_, v)| v.trim().parse().ok()))
             .unwrap_or(1);
+        let limits = axes
+            .iter()
+            .filter_map(|&axis| {
+                let joint = joint_axes.iter().position(|a| *a == axis);
+                axis_limit(axis, joint, |entry| rsh.get(&format!("ini {entry}")).ok())
+            })
+            .collect();
         // "INI Configuration", `[SPINDLE_<num>]`: `MAX_FORWARD_VELOCITY` is in rpm and holds
         // in reverse too, unless `MAX_REVERSE_VELOCITY` (negative) says otherwise.
         let mut speed = |name: &str| -> Option<f64> {
@@ -323,6 +357,7 @@ impl LinuxCnc {
                 controller: "LinuxCNC (linuxcncrsh)".into(),
                 machine,
                 axes,
+                limits,
                 spindles,
                 top_speed,
                 rapid_override: false,

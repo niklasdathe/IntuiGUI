@@ -124,7 +124,7 @@ jobs:
           INTUIGUI_SCREENSHOTS: "1"
         run: |
           export LINUXCNC_LATHE_SIM_DIR="$GITHUB_WORKSPACE/lathe-sim"
-          cargo test -p intuigui-app --test machine_page_live --test program_page_live \
+          cargo test -p intuigui-app --test machine_page_live --test program_page_live --test readback_live \
             --test messages_live --test program_run_live --test backplot_live \
             --test tools_page_live --test set_tools_live --test closing_live \
             -- --nocapture --test-threads=1

@@ -25,7 +25,9 @@ use serde::{Deserialize, Serialize};
 /// 4: tools can be added, removed and renamed ([`Command::AddTool`] and so on).
 ///
 /// 5: tools have wear ([`ToolEntry::x_wear`], [`ToolValues::x_wear`]).
-pub const PROTOCOL_VERSION: u32 = 5;
+///
+/// 6: [`Capabilities`] has the axes' limits.
+pub const PROTOCOL_VERSION: u32 = 6;
 
 /// A machine axis, by its ISO 841 letter.
 ///
@@ -499,6 +501,18 @@ pub struct TopSpeed {
     pub reverse: f64,
 }
 
+/// How far an axis may go, in machine coordinates (mm, degrees for a rotary axis; `X` as a
+/// radius). The controller refuses to move past it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct AxisLimit {
+    /// The axis.
+    pub axis: Axis,
+    /// Lowest position.
+    pub min: f64,
+    /// Highest position.
+    pub max: f64,
+}
+
 /// What a controller can do, so the screen shows only what works.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Capabilities {
@@ -509,6 +523,8 @@ pub struct Capabilities {
     pub machine: Option<String>,
     /// Configured axes, ISO 841 order.
     pub axes: Vec<Axis>,
+    /// Limits of the axes, as far as the controller gives them.
+    pub limits: Vec<AxisLimit>,
     /// Number of spindles.
     pub spindles: u8,
     /// Top speed of the first spindle, if the controller knows one.

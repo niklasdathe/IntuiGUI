@@ -16,11 +16,14 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use egui::{Button, Frame, RichText, ScrollArea, Ui};
 use intuigui_core::job::{self, JobCheck, ToolProblem};
+use intuigui_core::readback::{self, Plain};
 use intuigui_protocol::{
-    Axis, Command, MachineState, MachineStatus, OperatingMode, ProgramState, ToolEntry,
+    Axis, Capabilities, Command, MachineState, MachineStatus, OperatingMode, ProgramState,
+    ToolEntry,
 };
 
 use crate::design::{self, Role, space, text};
+use crate::files::Files;
 use crate::part::{self, OpenPart};
 use crate::scan::{self, CutEnd, Made, OpenScan};
 use crate::tools;
@@ -67,11 +70,14 @@ const LINE_NUMBER_WIDTH: f32 = 40.0;
 
 /// The program page's own state.
 pub struct ProgramPage {
-    dir: Option<PathBuf>,
-    files: Vec<PathBuf>,
+    files: Files,
     selected: Option<(PathBuf, Vec<String>)>,
     /// IntuiCAM's check of the selected program.
     check: JobCheck,
+    /// The selected program, when no job file names it: it is read back here (issue #148).
+    plain: Option<Plain>,
+    /// The machine as it is set up now, which a plain program is held against.
+    setup: readback::Setup,
     /// The file picked in the list (a project's program is run from another path).
     picked: Option<PathBuf>,
     project: Option<OpenProject>,
@@ -179,12 +185,20 @@ impl ProgramPage {
     pub fn new(dir: Option<PathBuf>) -> ProgramPage {
         // Absolute paths, so the file the controller reports can be matched to the list.
         let dir = dir.map(|d| std::fs::canonicalize(&d).unwrap_or(d));
-        let files = dir.as_deref().map(list_programs).unwrap_or_default();
+        ProgramPage::with_files(Files::new(dir), Vec::new(), None)
+    }
+
+    fn with_files(
+        files: Files,
+        memory: Vec<(PathBuf, String)>,
+        hand_over: Option<HandOver>,
+    ) -> ProgramPage {
         ProgramPage {
-            dir,
             files,
             selected: None,
             check: JobCheck::NotChecked,
+            plain: None,
+            setup: readback::Setup::default(),
             picked: None,
             project: None,
             scan: None,
@@ -192,8 +206,8 @@ impl ProgramPage {
             part: None,
             parked_parts: Vec::new(),
             error: None,
-            memory: Vec::new(),
-            hand_over: None,
+            memory,
+            hand_over,
             backplot: None,
             tool_table: None,
             machine: None,
@@ -211,32 +225,12 @@ impl ProgramPage {
         programs: Vec<(PathBuf, String)>,
         hand_over: HandOver,
     ) -> ProgramPage {
-        let mut files: Vec<PathBuf> = programs
+        let files = programs
             .iter()
             .map(|(p, _)| p.clone())
             .filter(|p| !is_job_file(p))
             .collect();
-        files.sort();
-        ProgramPage {
-            dir: Some(dir),
-            files,
-            selected: None,
-            check: JobCheck::NotChecked,
-            picked: None,
-            project: None,
-            scan: None,
-            parked: Vec::new(),
-            part: None,
-            parked_parts: Vec::new(),
-            error: None,
-            memory: programs,
-            hand_over: Some(hand_over),
-            backplot: None,
-            tool_table: None,
-            machine: None,
-            show_notes: false,
-            cutting: None,
-        }
+        ProgramPage::with_files(Files::in_memory(dir, files), programs, Some(hand_over))
     }
 
     fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
@@ -278,6 +272,7 @@ impl ProgramPage {
             self.show_notes = false;
         }
         self.picked = Some(path.to_path_buf());
+        self.plain = None;
         self.project = None;
         if let Some((s, _)) = self.scan.take() {
             self.parked.push(s);
@@ -305,20 +300,39 @@ impl ProgramPage {
         match self.read(path) {
             Ok(bytes) => {
                 let text = String::from_utf8_lossy(&bytes);
-                self.backplot = Some(crate::backplot::Backplot::read(&text));
+                self.backplot = Some(crate::backplot::Backplot::read(&readback::spaced(&text)));
                 self.selected =
                     Some((path.to_path_buf(), text.lines().map(String::from).collect()));
                 let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
                 self.check = job::check_program(name, &bytes, &self.job_files(path));
+                self.plain = (self.check == JobCheck::NotChecked).then(|| Plain::read(&text));
+                self.read_back();
                 self.error = None;
                 true
             }
             Err(e) => {
                 self.selected = None;
+                self.plain = None;
                 self.check = JobCheck::NotChecked;
                 self.error = Some(format!("{}: {e}", path.display()));
                 false
             }
+        }
+    }
+
+    /// Holds a plain program against the machine as it is set up now.
+    fn read_back(&mut self) {
+        if let Some(p) = &self.plain {
+            self.check = JobCheck::ReadBack(p.check(&self.setup));
+        }
+    }
+
+    /// Takes a change of the machine's set-up.
+    fn set_up(&mut self, change: impl FnOnce(&mut readback::Setup)) {
+        let before = self.setup.clone();
+        change(&mut self.setup);
+        if self.setup != before {
+            self.read_back();
         }
     }
 
@@ -442,6 +456,7 @@ impl ProgramPage {
     }
 
     fn no_program(&mut self) {
+        self.plain = None;
         self.selected = None;
         self.check = JobCheck::NotChecked;
         self.backplot = None;
@@ -453,8 +468,8 @@ impl ProgramPage {
     fn take_made(&mut self, made: Option<Made>) {
         self.no_program();
         let Some(m) = made else { return };
-        let dir = match (&self.hand_over, &self.dir) {
-            (Some(_), Some(d)) => d.clone(),
+        let dir = match (&self.hand_over, self.files.root()) {
+            (Some(_), Some(d)) => d.to_path_buf(),
             _ => std::env::temp_dir().join("intuigui-scans"),
         };
         let path = dir.join(&m.file);
@@ -541,15 +556,21 @@ impl ProgramPage {
         true
     }
 
-    /// Takes the machine's name, to plan new parts for it.
-    pub fn set_machine(&mut self, name: Option<&str>) {
-        if self.machine.as_deref() != name {
-            self.machine = name.map(String::from);
+    /// Takes the machine's name, to plan new parts for it, and its limits, to hold plain
+    /// programs against them.
+    pub fn set_capabilities(&mut self, c: &Capabilities) {
+        if self.machine != c.machine {
+            self.machine.clone_from(&c.machine);
         }
+        self.set_up(|s| {
+            s.limits.clone_from(&c.limits);
+            s.top_speed = c.top_speed;
+        });
     }
 
     /// Takes the controller's tool table, read by the machine page.
     pub fn set_tool_table(&mut self, table: Result<Vec<ToolEntry>, String>) {
+        self.set_up(|s| s.take_tools(table.as_deref().ok()));
         self.tool_table = Some(table);
     }
 
@@ -688,6 +709,7 @@ impl ProgramPage {
     /// Feed a status read to the toolpath's trace, while the picked program is the one
     /// the controller has loaded.
     pub fn observe(&mut self, status: &MachineStatus) {
+        self.set_up(|s| s.observe(status));
         let picked = self.selected.as_ref().map(|(p, _)| p.display().to_string());
         if picked.is_some()
             && status.program == picked
@@ -844,43 +866,7 @@ impl ProgramPage {
             .is_some_and(|(s, _)| !s.edits().is_empty());
         let list_h = if changes { height * 0.45 } else { height } - 120.0;
         card(&mut cols[0], "Programs", |ui| {
-            match &self.dir {
-                Some(d) => {
-                    let name = d.file_name().and_then(|n| n.to_str()).unwrap_or("/");
-                    ui.label(
-                        RichText::new(format!("Folder: {name}"))
-                            .font(text::small())
-                            .color(design::palette(ui.ctx()).ink_muted),
-                    );
-                }
-                None => {
-                    ui.label("No program folder set (start with --programs DIR).");
-                }
-            }
-            let mut pick = None;
-            ScrollArea::vertical()
-                .id_salt("program-files")
-                .max_height(list_h.max(96.0))
-                .show(ui, |ui| {
-                    for f in &self.files {
-                        let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("?");
-                        let sel = self.picked.as_ref() == Some(f);
-                        let b = Button::new(RichText::new(name).font(text::body()).color(if sel {
-                            design::selected(ui.ctx()).text
-                        } else {
-                            design::unselected(ui.ctx()).text
-                        }))
-                        .fill(if sel {
-                            design::selected(ui.ctx()).fill
-                        } else {
-                            design::unselected(ui.ctx()).fill
-                        })
-                        .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
-                        if ui.add(b).clicked() {
-                            pick = Some(f.clone());
-                        }
-                    }
-                });
+            let pick = self.files.ui(ui, list_h.max(96.0), self.picked.as_deref());
             if let Some(f) = pick {
                 self.select(&f);
             }
@@ -917,7 +903,11 @@ impl ProgramPage {
         let scan = &mut self.scan;
         let part = &mut self.part;
         let mut orders = Vec::new();
-        let title = if *show_notes { "IntuiCAM check" } else { title };
+        let title = if *show_notes {
+            check_title(&check)
+        } else {
+            title
+        };
         card(&mut cols[1], title, |ui| {
             if *show_notes {
                 if notes_page(ui, &check, tools, &problems) {
@@ -1186,6 +1176,40 @@ fn is_job_file(p: &Path) -> bool {
 /// With less, a button opens them in the middle column (issue #98).
 const NOTES: f32 = 200.0;
 
+/// Whose check the card shows.
+fn check_title(check: &JobCheck) -> &'static str {
+    match check {
+        JobCheck::ReadBack(_) => "Program check",
+        _ => "IntuiCAM check",
+    }
+}
+
+/// What a plain program says when it is read back. Grey when nothing was found: that is less
+/// than IntuiCAM's check, which knows the bar and the tools.
+fn read_back_verdict(c: &readback::Checked) -> (Role, String) {
+    use intuicam_job::Severity;
+    if let Some(why) = c.why_not() {
+        return (Role::Emergency, format!("Blocked: {why}"));
+    }
+    if let Some(why) = &c.unread {
+        return (
+            Role::Abnormal,
+            format!("This program could not be checked. {why}"),
+        );
+    }
+    match c.count(Severity::Quality) {
+        0 => (
+            Role::Neutral,
+            "No problem found. Collisions are not checked.".into(),
+        ),
+        1 => (Role::Abnormal, "1 warning: read it before you start".into()),
+        n => (
+            Role::Abnormal,
+            format!("{n} warnings: read them before you start"),
+        ),
+    }
+}
+
 /// What IntuiCAM's check says, in IEC 60073 colours: red when it blocks the start
 /// (a hazard), yellow when parts of the job will not be as modelled, green when clean,
 /// grey for a program IntuiCAM did not check.
@@ -1193,6 +1217,12 @@ fn verdict(check: &JobCheck) -> (Role, String, &[intuicam_job::Finding]) {
     use intuicam_job::Severity;
     match check {
         JobCheck::NotChecked => (Role::Neutral, "Not checked by IntuiCAM".into(), &[]),
+        JobCheck::ReadBack(c) => {
+            let (role, headline) = read_back_verdict(c);
+            // the headline of a program with nothing found says what the one note says
+            let only_note = role == Role::Neutral && c.findings.len() == 1;
+            (role, headline, if only_note { &[] } else { &c.findings })
+        }
         JobCheck::Blocked {
             reasons, findings, ..
         } => (
@@ -1240,9 +1270,9 @@ fn check_card(
     let nothing = findings.is_empty() && tools.is_empty();
     // the verdict's box and the card's own margins take about 130 px
     if nothing || (ui.available_height() - 130.0 >= NOTES && !*show_notes) {
-        card(ui, "IntuiCAM check", |ui| {
+        card(ui, check_title(check), |ui| {
             marked_verdict(ui, role, &headline, None);
-            notes(ui, findings, tools, problems);
+            notes(ui, check, findings, tools, problems);
         });
         return;
     }
@@ -1279,7 +1309,7 @@ fn notes_page(
     let list = (ui.available_height() - design::TOUCH_MIN - space::M - space::S).max(24.0);
     ui.allocate_ui(egui::vec2(ui.available_width(), list), |ui| {
         ui.set_min_height(list);
-        notes(ui, findings, tools, problems);
+        notes(ui, check, findings, tools, problems);
     });
     let look = design::unselected(ui.ctx());
     let b = Button::new(
@@ -1311,6 +1341,7 @@ fn marked_verdict(ui: &mut Ui, role: Role, headline: &str, rows: Option<usize>) 
 /// they end with the card. Tools that differ from the machine's table come first.
 fn notes(
     ui: &mut Ui,
+    check: &JobCheck,
     findings: &[intuicam_job::Finding],
     tools: &[intuicam_job::Tool],
     problems: &[ToolProblem],
@@ -1337,9 +1368,14 @@ fn notes(
                     Severity::Critical => Role::Emergency.swatch(ui.ctx()).fill,
                     _ => design::palette(ui.ctx()).ink,
                 };
+                // of a plain program nobody knows what the part should be: it has no quality
+                let label = match (check, f.severity) {
+                    (JobCheck::ReadBack(_), Severity::Quality) => "warning",
+                    (_, s) => s.label(),
+                };
                 ui.add_space(space::S);
                 ui.label(
-                    RichText::new(f.severity.label().to_uppercase())
+                    RichText::new(label.to_uppercase())
                         .font(text::small())
                         .color(colour),
                 );

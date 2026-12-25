@@ -1880,7 +1880,9 @@ dependencies = [
 name = "intuigui-core"
 version = "0.0.0"
 dependencies = [
+ "intuicam-geom",
  "intuicam-job",
+ "intuicam-nc",
  "intuigui-protocol",
 ]
 

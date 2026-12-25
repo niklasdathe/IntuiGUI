@@ -4,6 +4,7 @@
 
 pub mod closing;
 pub mod demo;
+mod files;
 pub mod log;
 pub mod machine;
 pub mod pad;

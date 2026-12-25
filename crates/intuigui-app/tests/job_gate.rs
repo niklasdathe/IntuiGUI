@@ -180,7 +180,7 @@ fn a_plain_program_says_it_was_not_checked() {
         .join("../intuigui-controller/tests/reference/conformance");
     let mut h = page(dir);
     press(&mut h, "turn.ngc");
-    h.get_by_label("Not checked by IntuiCAM");
+    h.get_by_label("1 warning: read it before you start");
     assert!(enabled(&h, "Run program"));
 }
 
