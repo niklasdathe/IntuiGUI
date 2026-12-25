@@ -1,0 +1,382 @@
+//! What the phone shows. It is given the feed's events and the time, and gives nothing
+//! back but which program text it needs.
+
+use egui::{Align, Color32, Frame, Label, Layout, RichText, ScrollArea, Ui, vec2};
+use intuigui_bridge::feed::{MessageKind, STALE_S, Snapshot, Update, shown_position};
+use intuigui_protocol::{
+    MachineStatus, OperatingMode, PROTOCOL_VERSION, ProgramState, SpindleDirection,
+};
+
+use crate::backplot::Backplot;
+use crate::design::{self, Role, space, text};
+use crate::progress::{Plan, about};
+use crate::state;
+
+/// From this width on the toolpath stands beside the values: a tablet or a computer.
+pub const WIDE: f32 = 800.0;
+
+/// At the foot of the page.
+pub const ONLY_WATCHING: &str = "Only watching. No control from here.";
+
+/// The program whose text the page has.
+struct Program {
+    revision: u64,
+    backplot: Backplot,
+    text: String,
+    /// For the machine named in the feed when it was made.
+    plan: Option<Plan>,
+    machine: Option<String>,
+}
+
+/// How much the page can say about the machine now.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum News {
+    /// Nothing has come yet.
+    Waiting,
+    /// What is shown is how it is.
+    Live,
+    /// What is shown is this many seconds old; the machine may have changed since.
+    Old(f64),
+    /// The lathe's screen speaks another version of the feed.
+    OtherVersion,
+}
+
+/// The page.
+#[derive(Default)]
+pub struct ViewerPage {
+    /// The last event and when it came, seconds.
+    last: Option<(Update, f64)>,
+    other_version: bool,
+    program: Option<Program>,
+}
+
+impl ViewerPage {
+    /// Takes one event of the feed, received at `now` (seconds, any start).
+    pub fn receive(&mut self, data: &str, now: f64) {
+        match Update::parse(data) {
+            Ok(u) if u.snapshot.version == PROTOCOL_VERSION => {
+                self.other_version = false;
+                if let (Ok(s), Some(p)) = (&u.snapshot.status, &mut self.program)
+                    && u.snapshot.program.map(|f| f.revision) == Some(p.revision)
+                {
+                    p.backplot.observe(s);
+                }
+                self.last = Some((u, now));
+            }
+            // Another version may not even parse.
+            _ => self.other_version = true,
+        }
+    }
+
+    /// The revision of the program text the page needs, if it does not have it.
+    pub fn wants_program(&self) -> Option<u64> {
+        let wanted = self.snapshot()?.program?.revision;
+        (self.program.as_ref().map(|p| p.revision) != Some(wanted)).then_some(wanted)
+    }
+
+    /// The program's text, for the revision asked for.
+    pub fn set_program(&mut self, revision: u64, text: String) {
+        let machine = self.snapshot().and_then(|s| s.machine.clone());
+        self.program = Some(Program {
+            revision,
+            backplot: Backplot::read(&text),
+            plan: Plan::new(&text, machine.as_deref()),
+            text,
+            machine,
+        });
+    }
+
+    /// The last snapshot.
+    pub fn snapshot(&self) -> Option<&Snapshot> {
+        self.last.as_ref().map(|(u, _)| &u.snapshot)
+    }
+
+    /// Whether what is shown can be relied on at `now`.
+    pub fn news(&self, now: f64) -> News {
+        if self.other_version {
+            return News::OtherVersion;
+        }
+        let Some((u, received)) = &self.last else {
+            return News::Waiting;
+        };
+        let age = u.age_s + (now - received).max(0.0);
+        if age > STALE_S {
+            News::Old(age)
+        } else {
+            News::Live
+        }
+    }
+
+    /// Draws the page as it is at `now`.
+    pub fn ui(&mut self, ui: &mut Ui, now: f64) {
+        // Nothing here is touched, so rows need no finger's height.
+        ui.spacing_mut().interact_size.y = 0.0;
+        let news = self.news(now);
+        let Some((update, _)) = &self.last else {
+            state_bar(ui, news, None);
+            return;
+        };
+        let snapshot = update.snapshot.clone();
+        if let Some(p) = &mut self.program
+            && p.machine != snapshot.machine
+        {
+            p.plan = Plan::new(&p.text, snapshot.machine.as_deref());
+            p.machine.clone_from(&snapshot.machine);
+        }
+        egui::Panel::bottom("foot")
+            .show_separator_line(false)
+            .frame(Frame::new())
+            .show(ui, |ui| {
+                if let Some(n) = &snapshot.notice {
+                    ui.label(RichText::new(n).font(text::small()));
+                }
+                ui.label(muted(ui, ONLY_WATCHING));
+            });
+        state_bar(ui, news, Some(&snapshot));
+        ui.add_space(space::S);
+        // What is old is still worth seeing, but must not look like now.
+        if news != News::Live {
+            ui.multiply_opacity(0.45);
+        }
+        let status = match &snapshot.status {
+            Ok(s) => s,
+            Err(_) => {
+                messages(ui, &snapshot);
+                return;
+            }
+        };
+        let shown = snapshot.program.map(|f| f.revision);
+        let program = self
+            .program
+            .as_mut()
+            .filter(|p| Some(p.revision) == shown && shown.is_some());
+        if ui.available_width() >= WIDE {
+            let height = ui.available_height();
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui_with_layout(
+                    vec2(380.0, height),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        ScrollArea::vertical().show(ui, |ui| {
+                            values(ui, status, program.as_deref());
+                            messages(ui, &snapshot);
+                        });
+                    },
+                );
+                ui.add_space(space::S);
+                ui.vertical(|ui| toolpath(ui, status, program));
+            });
+        } else {
+            // The messages lie under the toolpath; a small phone scrolls to them.
+            ScrollArea::vertical().show(ui, |ui| {
+                let room = ui.available_height();
+                let top = ui.cursor().top();
+                values(ui, status, program.as_deref());
+                let left = room - (ui.cursor().top() - top) - space::S;
+                let below = if snapshot.messages.is_empty() {
+                    0.0
+                } else {
+                    110.0
+                };
+                ui.allocate_ui(
+                    vec2(ui.available_width(), (left - below).max(200.0)),
+                    |ui| toolpath(ui, status, program),
+                );
+                ui.add_space(space::S);
+                messages(ui, &snapshot);
+            });
+        }
+    }
+}
+
+fn muted(ui: &Ui, words: &str) -> RichText {
+    RichText::new(words)
+        .font(text::small())
+        .color(design::palette(ui.ctx()).ink_muted)
+}
+
+/// The machine's state, or that it is not known.
+fn state_bar(ui: &mut Ui, news: News, snapshot: Option<&Snapshot>) {
+    let status = snapshot.map(|s| &s.status);
+    let (role, title, detail) = match (news, status) {
+        (News::OtherVersion, _) => (
+            Role::Abnormal,
+            "Load this page again",
+            "IntuiGUI on the lathe has been updated.".to_string(),
+        ),
+        (News::Waiting, _) | (_, None) => (
+            Role::Neutral,
+            "Looking for the lathe",
+            "Is IntuiGUI running, and this phone in the same network?".to_string(),
+        ),
+        (News::Old(age), _) => (
+            Role::Abnormal,
+            "No contact",
+            format!("What you see is {age:.0} s old. The machine may have changed since."),
+        ),
+        (News::Live, Some(Err(e))) => (Role::Emergency, "No contact with the machine", e.clone()),
+        (News::Live, Some(Ok(s))) => {
+            let h = state::headline(s);
+            let machine = snapshot.and_then(|s| s.machine.clone());
+            (h.role, h.title, machine.unwrap_or_default())
+        }
+    };
+    let show = |ui: &mut Ui, ink: Color32| {
+        ui.set_width(ui.available_width());
+        ui.label(RichText::new(title).font(text::title()).color(ink));
+        if !detail.is_empty() {
+            ui.add(Label::new(RichText::new(detail).font(text::small()).color(ink)).wrap());
+        }
+    };
+    if role == Role::Emergency {
+        design::alarm(ui, space::S, show);
+    } else {
+        design::marked(ui, role, space::S, show);
+    }
+}
+
+fn card(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
+    let p = design::palette(ui.ctx());
+    Frame::new()
+        .fill(p.surface)
+        .stroke(egui::Stroke::new(1.0, p.line))
+        .inner_margin(space::S)
+        .corner_radius(6.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            body(ui);
+        });
+    ui.add_space(space::S);
+}
+
+fn row(ui: &mut Ui, name: RichText, value: RichText) {
+    ui.horizontal(|ui| {
+        ui.label(name);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.label(value);
+        });
+    });
+}
+
+fn values(ui: &mut Ui, s: &MachineStatus, program: Option<&Program>) {
+    if let Some(name) = &s.program {
+        card(ui, |ui| program_card(ui, name, s, program));
+    }
+    card(ui, |ui| {
+        ui.label(muted(ui, "Tool position (work, mm)"));
+        for (axis, v) in &s.work_position {
+            let name = if *axis == intuigui_protocol::Axis::X {
+                "X Ø".to_string()
+            } else {
+                axis.letter().to_string()
+            };
+            let homed = s.homed.iter().any(|(a, h)| a == axis && *h);
+            let name = if homed {
+                name
+            } else {
+                format!("{name}, not homed")
+            };
+            let value = format!("{:.3}", shown_position(*axis, *v));
+            let ink = design::palette(ui.ctx()).ink_muted;
+            row(
+                ui,
+                RichText::new(name).font(text::body()).color(ink),
+                RichText::new(value).font(egui::FontId::new(36.0, text::readout().family)),
+            );
+        }
+    });
+    card(ui, |ui| {
+        let spindle = s.spindles.first();
+        let rpm = spindle.and_then(|sp| sp.actual_rpm);
+        let turning = match spindle.map(|sp| sp.direction) {
+            Some(SpindleDirection::Stopped) | None if rpm.unwrap_or(0.0).abs() < 1.0 => {
+                "stopped".into()
+            }
+            _ => rpm.map_or("turning".into(), |r| format!("{:.0} rpm", r.abs())),
+        };
+        row(ui, muted(ui, "Spindle"), RichText::new(turning));
+        let tool = match s.tool {
+            Some(t) if t > 0 => format!("T{t}"),
+            _ => "none".into(),
+        };
+        row(ui, muted(ui, "Tool"), RichText::new(tool));
+        row(
+            ui,
+            muted(ui, "Feed"),
+            RichText::new(format!("{:.0} %", s.feed_override_percent)),
+        );
+        if let Some(load) = spindle.and_then(|sp| sp.load_percent) {
+            state::spindle_load(ui, load);
+        }
+    });
+}
+
+fn program_card(ui: &mut Ui, name: &str, s: &MachineStatus, program: Option<&Program>) {
+    ui.add(Label::new(name).truncate());
+    if s.program_state == ProgramState::Idle || s.mode != OperatingMode::Automatic {
+        ui.label(muted(ui, "Not running"));
+        return;
+    }
+    let Some(p) = program
+        .and_then(|p| p.plan.as_ref())
+        .map(|p| p.at(s.program_line))
+    else {
+        ui.label(muted(ui, &format!("Line {}", s.program_line)));
+        return;
+    };
+    let (rect, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), space::M), egui::Sense::hover());
+    ui.painter()
+        .rect_filled(rect, 3.0, Role::Neutral.swatch(ui.ctx()).fill);
+    #[allow(clippy::cast_possible_truncation)]
+    let done = rect.width() * p.share.clamp(0.0, 1.0) as f32;
+    ui.painter().rect_filled(
+        egui::Rect::from_min_size(rect.min, vec2(done, rect.height())),
+        3.0,
+        Role::Normal.swatch(ui.ctx()).fill,
+    );
+    let words = format!(
+        "{:.0} %, {} left as planned, line {}",
+        (p.share * 100.0).floor(),
+        about(p.left_s),
+        s.program_line
+    );
+    ui.label(muted(ui, &words));
+}
+
+fn toolpath(ui: &mut Ui, s: &MachineStatus, program: Option<&mut Program>) {
+    match program {
+        Some(p) => p.backplot.ui(ui, s.program_line),
+        None => {
+            let why = if s.program.is_some() {
+                "The toolpath shows when this program is open on the lathe's screen."
+            } else {
+                "No program is loaded."
+            };
+            ui.label(muted(ui, why));
+        }
+    }
+}
+
+fn messages(ui: &mut Ui, snapshot: &Snapshot) {
+    let started = snapshot.messages.first().map_or(0.0, |m| m.at_s);
+    for m in &snapshot.messages {
+        let (role, word) = match m.kind {
+            MessageKind::Error => (Role::Emergency, "Error"),
+            MessageKind::Refused => (Role::Abnormal, "Not done"),
+            MessageKind::Message => (Role::Neutral, "Message"),
+        };
+        let earlier = started - m.at_s;
+        let when = if earlier >= 60.0 {
+            format!(", {:.0} min before the newest", earlier / 60.0)
+        } else {
+            String::new()
+        };
+        design::marked(ui, role, space::S, |ui, ink| {
+            ui.set_width(ui.available_width());
+            ui.label(muted(ui, &format!("{word}{when}")));
+            ui.add(Label::new(RichText::new(&m.text).font(text::small()).color(ink)).wrap());
+        });
+        ui.add_space(space::S);
+    }
+}

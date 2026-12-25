@@ -1,0 +1,6 @@
+; T77 is not in the tool table.
+G21 G18 G90 G7 G94
+S900 M3
+G0 X34 Z5
+T77 M6
+M30

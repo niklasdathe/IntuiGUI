@@ -12,13 +12,15 @@
 //! scan, two smaller diameters and a groove. What the program cuts is checked in IntuiCAM
 //! (`crates/intuicam-project/tests/rework.rs`), on LinuxCNC's own positions.
 //!
-//! And for a part planned on the page from its STEP file (issue #127).
+//! And for a part planned on the page from its STEP file (issue #127), and for a program made
+//! from the form of the cycles page (issue #136).
 //!
 //! Needs `LINUXCNC_DIR` and `LINUXCNC_LATHE_SIM_DIR`; skips without them. Also needs a
 //! wgpu driver (Mesa), like the other screen tests.
 
 #[path = "../../intuigui-backend-linuxcnc/tests/common/mod.rs"]
 mod common;
+mod cycles_form;
 
 use std::path::{Path, PathBuf};
 use std::process::Command as Proc;
@@ -230,6 +232,27 @@ fn a_step_part_covers_what_the_runner_covers() {
         let text = |p: &Path| std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(text(program), text(&expected));
         press(h, "It is held like this and the zero is set");
+    });
+}
+
+// Reference: the same runner, on the program the cycles page makes (issue #136).
+#[test]
+fn a_program_from_the_form_covers_what_the_runner_covers() {
+    let programs = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/cycles");
+    // the form says: 40 mm out of the jaws, the zero 1 mm behind the front end
+    let g54_z = intuicam_nc::MachineKinematics::MODULATHE_V2_SIM.jaw_face_z_mm + 39.0;
+    let expected = programs.join("pin.ngc.expected");
+    // the page keeps the steps beside the programs
+    let dir = std::env::temp_dir().join(format!("intuigui-run-form-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    differential(&dir, &expected, g54_z, |h| {
+        cycles_form::pin(h);
+        let page = h.state().machine.program_page();
+        let program = page
+            .selected_program()
+            .unwrap_or_else(|| panic!("no program"));
+        let text = |p: &Path| std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(text(program), text(&expected));
     });
 }
 

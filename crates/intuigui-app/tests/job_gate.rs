@@ -61,6 +61,8 @@ fn collar_tools() -> Vec<ToolEntry> {
             pocket: Some(t.number),
             x_offset: 0.0,
             z_offset: 0.0,
+            x_wear: 0.0,
+            z_wear: 0.0,
             nose_radius: t.nose_radius_mm,
             orientation: Some(t.orientation),
             comment: t.name.clone(),
@@ -178,7 +180,7 @@ fn a_plain_program_says_it_was_not_checked() {
         .join("../intuigui-controller/tests/reference/conformance");
     let mut h = page(dir);
     press(&mut h, "turn.ngc");
-    h.get_by_label("Not checked by IntuiCAM");
+    h.get_by_label("1 warning: read it before you start");
     assert!(enabled(&h, "Run program"));
 }
 

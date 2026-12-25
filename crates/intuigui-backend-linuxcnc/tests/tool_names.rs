@@ -151,6 +151,8 @@ fn tools_come_and_go_and_names_stay_whole() {
             number: 17,
             x_offset: 1.25,
             z_offset: -2.0,
+            x_wear: 0.0,
+            z_wear: 0.0,
             nose_radius: 0.4,
             orientation: 2,
         }),

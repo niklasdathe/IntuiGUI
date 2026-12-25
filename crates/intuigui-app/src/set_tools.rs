@@ -587,6 +587,9 @@ impl SetTools {
                         number: r.tool,
                         x_offset: r.offset.r,
                         z_offset: r.offset.z,
+                        // the test cut measured the tip as it is
+                        x_wear: 0.0,
+                        z_wear: 0.0,
                         nose_radius: e.nose_radius,
                         orientation: e.orientation.unwrap_or(0),
                     }));
@@ -843,8 +846,8 @@ fn sketch(ui: &mut Ui, round: &Round) {
     );
 }
 
-/// Correcting a tool when the part is not to size: typed diameters, or the measured one
-/// from a scan of the part.
+/// A tool's wear, and correcting it when the part is not to size: typed diameters, or the
+/// measured one from a scan of the part. The tool's own offset stays as it is (issue #137).
 #[derive(Debug, Default)]
 pub(crate) struct Correction {
     wanted: String,
@@ -853,14 +856,34 @@ pub(crate) struct Correction {
     scan: Option<(PathBuf, std::time::SystemTime, Vec<f64>)>,
 }
 
-/// The X offset (radius) that brings `measured` to `wanted` (diameters) with the next part.
-/// Reference: closed form, `o' = o + c − t` with the commanded and the true radius.
-pub(crate) fn corrected(offset: f64, wanted: f64, measured: f64) -> f64 {
-    offset + (wanted - measured) / 2.0
+/// The X wear (radius) that brings `measured` to `wanted` (diameters) with the next part.
+/// Reference: closed form, `o' = o + c − t` with the commanded and the true radius, and the
+/// tool's own share of the offset `o` unchanged.
+pub(crate) fn corrected(wear: f64, wanted: f64, measured: f64) -> f64 {
+    wear + (wanted - measured) / 2.0
 }
 
-/// A larger difference (mm of diameter) is no wear: it is a wrong tool or a wrong number.
-const MOST_WEAR: f64 = 0.5;
+/// A larger difference (mm of diameter, or of length) is no wear: it is a wrong tool or a
+/// wrong number. IntuiGUI's own limit, no outside reference.
+pub(crate) const MOST_WEAR: f64 = 0.5;
+
+/// Whether a wear (`x` as a radius) is more than wear can be.
+pub(crate) fn too_worn(x: f64, z: f64) -> bool {
+    2.0 * x.abs() > MOST_WEAR + 1e-9 || z.abs() > MOST_WEAR + 1e-9
+}
+
+/// The tool's values with another wear and its own offsets.
+pub(crate) fn with_wear(t: &ToolEntry, x_wear: f64, z_wear: f64) -> ToolValues {
+    ToolValues {
+        number: t.number,
+        x_offset: t.own_offset(Axis::X) + x_wear,
+        z_offset: t.own_offset(Axis::Z) + z_wear,
+        x_wear,
+        z_wear,
+        nose_radius: t.nose_radius,
+        orientation: t.orientation.unwrap_or(0),
+    }
+}
 
 impl Correction {
     pub(crate) fn clear(&mut self) {
@@ -923,7 +946,18 @@ impl Correction {
             field(ui, "Part's Ø", &mut self.measured, can);
             let new = wanted
                 .zip(number(&self.measured).filter(|d| *d > 0.0))
-                .map(|(w, m)| (corrected(t.x_offset, w, m), (w - m).abs() <= MOST_WEAR));
+                .map(|(w, m)| (corrected(t.x_wear, w, m), (w - m).abs() <= MOST_WEAR));
+            if let Some((v, true)) = new
+                && too_worn(v, 0.0)
+            {
+                note(
+                    ui,
+                    &format!(
+                        "The wear would come to more than {MOST_WEAR} mm. Fit a new insert and \
+                         touch the tool off."
+                    ),
+                );
+            }
             if let Some((_, false)) = new {
                 note(
                     ui,
@@ -932,22 +966,23 @@ impl Correction {
                     ),
                 );
             }
-            let new = new.filter(|(_, ok)| *ok).map(|(v, _)| v);
-            // the offset of now stands in the card above
-            if new.is_some() {
-                crate::tools::preview(ui, Axis::X, t.x_offset, new);
+            let new = new
+                .filter(|(v, ok)| *ok && !too_worn(*v, 0.0))
+                .map(|(v, _)| v);
+            crate::tools::preview_of(ui, "X wear", t.x_wear, new);
+            if t.z_wear != 0.0 {
+                crate::tools::preview_of(ui, "Z wear", t.z_wear, None);
             }
             if button(ui, "Correct the tool", false, can && new.is_some()).clicked()
-                && let Some(x_offset) = new
+                && let Some(x) = new
             {
-                set = Some(ToolValues {
-                    number: t.number,
-                    x_offset,
-                    z_offset: t.z_offset,
-                    nose_radius: t.nose_radius,
-                    orientation: t.orientation.unwrap_or(0),
-                });
+                set = Some(with_wear(t, x, t.z_wear));
                 self.clear();
+            }
+            if (t.x_wear != 0.0 || t.z_wear != 0.0)
+                && button(ui, "New insert: no wear", false, can).clicked()
+            {
+                set = Some(with_wear(t, 0.0, 0.0));
             }
         });
         set

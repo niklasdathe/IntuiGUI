@@ -14,3 +14,5 @@ workspace = true
 [dependencies]
 intuigui-protocol.workspace = true
 intuicam-job.workspace = true
+intuicam-nc.workspace = true
+intuicam-geom.workspace = true

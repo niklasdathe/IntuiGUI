@@ -38,6 +38,8 @@
         "number": 1,
         "x_offset": 0.0,
         "z_offset": 0.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
@@ -45,6 +47,8 @@
         "number": 2,
         "x_offset": 0.0,
         "z_offset": 0.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       }
@@ -90,6 +94,8 @@
         "number": 1,
         "x_offset": 0.0,
         "z_offset": 0.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
@@ -97,6 +103,8 @@
         "number": 2,
         "x_offset": 0.0,
         "z_offset": 0.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       }
@@ -142,6 +150,8 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": 0.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
@@ -149,6 +159,8 @@
         "number": 2,
         "x_offset": 0.0,
         "z_offset": 0.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       }
@@ -194,6 +206,8 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
@@ -201,6 +215,8 @@
         "number": 2,
         "x_offset": 0.0,
         "z_offset": 0.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       }
@@ -246,6 +262,8 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
@@ -253,6 +271,8 @@
         "number": 2,
         "x_offset": 1.25,
         "z_offset": -3.5,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -298,6 +318,8 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
@@ -305,6 +327,8 @@
         "number": 2,
         "x_offset": 1.25,
         "z_offset": -3.5,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -350,6 +374,8 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
@@ -357,6 +383,120 @@
         "number": 2,
         "x_offset": 1.5,
         "z_offset": -3.5,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "wear on the tool in place",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        8.48
+      ],
+      [
+        "Z",
+        -1.45
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 1.52,
+        "z_offset": -3.55,
+        "x_wear": 0.02,
+        "z_wear": -0.05,
+        "nose_radius": 0.2,
+        "orientation": 3
+      }
+    ],
+    "refused": false
+  },
+  {
+    "step": "touch-off clears its wear",
+    "tool": 2,
+    "work_offset_number": 1,
+    "work_offset": [
+      [
+        "X",
+        0.0
+      ],
+      [
+        "Z",
+        0.0
+      ]
+    ],
+    "machine_position": [
+      [
+        "X",
+        10.0
+      ],
+      [
+        "Z",
+        -5.0
+      ]
+    ],
+    "work_position": [
+      [
+        "X",
+        8.0
+      ],
+      [
+        "Z",
+        -1.45
+      ]
+    ],
+    "tools": [
+      {
+        "number": 1,
+        "x_offset": -2.5,
+        "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
+        "nose_radius": 0.4,
+        "orientation": 2
+      },
+      {
+        "number": 2,
+        "x_offset": 2.0,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -390,11 +530,11 @@
     "work_position": [
       [
         "X",
-        8.5
+        8.0
       ],
       [
         "Z",
-        -1.5
+        -1.45
       ]
     ],
     "tools": [
@@ -402,13 +542,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
-        "x_offset": 1.5,
-        "z_offset": -3.5,
+        "x_offset": 2.0,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -426,7 +570,7 @@
       ],
       [
         "Z",
-        -3.0
+        -2.95
       ]
     ],
     "machine_position": [
@@ -442,7 +586,7 @@
     "work_position": [
       [
         "X",
-        8.5
+        8.0
       ],
       [
         "Z",
@@ -454,13 +598,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
-        "x_offset": 1.5,
-        "z_offset": -3.5,
+        "x_offset": 2.0,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -474,11 +622,11 @@
     "work_offset": [
       [
         "X",
-        -1.5
+        -2.0
       ],
       [
         "Z",
-        -3.0
+        -2.95
       ]
     ],
     "machine_position": [
@@ -506,13 +654,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
-        "x_offset": 1.5,
-        "z_offset": -3.5,
+        "x_offset": 2.0,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -526,11 +678,11 @@
     "work_offset": [
       [
         "X",
-        -1.5
+        -2.0
       ],
       [
         "Z",
-        -3.0
+        -2.95
       ]
     ],
     "machine_position": [
@@ -558,13 +710,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
-        "x_offset": 1.5,
-        "z_offset": -3.5,
+        "x_offset": 2.0,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -598,11 +754,11 @@
     "work_position": [
       [
         "X",
-        13.5
+        13.0
       ],
       [
         "Z",
-        -1.0
+        -0.95
       ]
     ],
     "tools": [
@@ -610,13 +766,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
-        "x_offset": 1.5,
-        "z_offset": -3.5,
+        "x_offset": 2.0,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -650,11 +810,11 @@
     "work_position": [
       [
         "X",
-        13.5
+        13.0
       ],
       [
         "Z",
-        -1.0
+        -0.95
       ]
     ],
     "tools": [
@@ -662,13 +822,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
-        "x_offset": 1.5,
-        "z_offset": -3.5,
+        "x_offset": 2.0,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -706,7 +870,7 @@
       ],
       [
         "Z",
-        -1.0
+        -0.95
       ]
     ],
     "tools": [
@@ -714,13 +878,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
         "x_offset": 4.0,
-        "z_offset": -3.5,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -758,7 +926,7 @@
       ],
       [
         "Z",
-        -1.0
+        -0.95
       ]
     ],
     "tools": [
@@ -766,13 +934,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
         "x_offset": 4.0,
-        "z_offset": -3.5,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -810,7 +982,7 @@
       ],
       [
         "Z",
-        -1.0
+        -0.95
       ]
     ],
     "tools": [
@@ -818,13 +990,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
         "x_offset": 2.3,
-        "z_offset": -3.5,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -842,7 +1018,7 @@
       ],
       [
         "Z",
-        -3.0
+        -2.95
       ]
     ],
     "machine_position": [
@@ -870,13 +1046,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
         "x_offset": 2.3,
-        "z_offset": -3.5,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -894,7 +1074,7 @@
       ],
       [
         "Z",
-        -3.0
+        -2.95
       ]
     ],
     "machine_position": [
@@ -922,13 +1102,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
         "x_offset": 2.3,
-        "z_offset": -3.5,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -946,7 +1130,7 @@
       ],
       [
         "Z",
-        -3.0
+        -2.95
       ]
     ],
     "machine_position": [
@@ -966,7 +1150,7 @@
       ],
       [
         "Z",
-        -1.5
+        -1.55
       ]
     ],
     "tools": [
@@ -974,13 +1158,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
         "x_offset": 2.3,
-        "z_offset": -3.5,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -998,7 +1186,7 @@
       ],
       [
         "Z",
-        -1.0
+        -0.95
       ]
     ],
     "machine_position": [
@@ -1026,13 +1214,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
         "x_offset": 2.3,
-        "z_offset": -3.5,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -1050,7 +1242,7 @@
       ],
       [
         "Z",
-        -1.0
+        -0.95
       ]
     ],
     "machine_position": [
@@ -1078,13 +1270,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
         "x_offset": 2.3,
-        "z_offset": -3.5,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }
@@ -1102,7 +1298,7 @@
       ],
       [
         "Z",
-        -1.0
+        -0.95
       ]
     ],
     "machine_position": [
@@ -1122,7 +1318,7 @@
       ],
       [
         "Z",
-        -3.5
+        -3.55
       ]
     ],
     "tools": [
@@ -1130,13 +1326,17 @@
         "number": 1,
         "x_offset": -2.5,
         "z_offset": -5.0,
+        "x_wear": 0.0,
+        "z_wear": 0.0,
         "nose_radius": 0.4,
         "orientation": 2
       },
       {
         "number": 2,
         "x_offset": 2.3,
-        "z_offset": -3.5,
+        "z_offset": -3.55,
+        "x_wear": 0.0,
+        "z_wear": -0.05,
         "nose_radius": 0.2,
         "orientation": 3
       }

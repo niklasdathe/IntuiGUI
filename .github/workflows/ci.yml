@@ -32,9 +32,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
-          path: docs/images/machine-page-*.png
+          path: |
+            docs/images/machine-page-*.png
+            docs/images/viewer-*.png
       - name: Protocol builds for wasm32 (phone and browser viewer)
         run: cargo build -p intuigui-protocol --target wasm32-unknown-unknown
+      - name: The viewer for phones builds for wasm32 and has no way to the machine
+        run: |
+          cargo clippy -p intuigui-viewer --target wasm32-unknown-unknown -- -D warnings
+          scripts/viewer_is_read_only.sh
       - name: The browser demo builds and passes clippy for wasm32 (pages.yml deploys it)
         run: cargo clippy -p intuigui-app --target wasm32-unknown-unknown -- -D warnings
 
@@ -118,7 +124,7 @@ jobs:
           INTUIGUI_SCREENSHOTS: "1"
         run: |
           export LINUXCNC_LATHE_SIM_DIR="$GITHUB_WORKSPACE/lathe-sim"
-          cargo test -p intuigui-app --test machine_page_live --test program_page_live \
+          cargo test -p intuigui-app --test machine_page_live --test program_page_live --test readback_live \
             --test messages_live --test program_run_live --test backplot_live \
             --test tools_page_live --test set_tools_live --test closing_live \
             -- --nocapture --test-threads=1

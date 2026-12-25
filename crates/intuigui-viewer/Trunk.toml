@@ -1,0 +1,6 @@
+[build]
+# Fixed names: the server on the lathe sends the files by name and never lets a phone
+# keep an old one.
+filehash = false
+# The page is served from the lathe's own server; no other origin takes part.
+no_sri = true

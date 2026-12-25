@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds dist/intuigui_<version>_<architecture>.deb for the machine it runs on.
 # Build on Debian 12, the oldest system it should run on (the C library decides).
-# Needs `cargo install --locked cargo-deb` and `cargo install --locked cargo-about --features cli`.
+# Needs `cargo install --locked cargo-deb` and `cargo install --locked cargo-about --features cli`,
+# and trunk 0.21 with the wasm32-unknown-unknown target unless the viewer's page is built already.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -14,6 +15,10 @@ fi
 export INTUIGUI_VERSION="$version"
 
 mkdir -p target/package dist
+# The page for phones and browsers; the same for every processor, so CI builds it once.
+if [[ ! -f crates/intuigui-viewer/dist/index.html ]]; then
+  (cd crates/intuigui-viewer && trunk build --release --locked)
+fi
 # The licences of the crates require their texts in every copy.
 cargo about generate --locked --fail -c about.toml --manifest-path crates/intuigui-app/Cargo.toml \
   packaging/about.hbs -o target/package/THIRD_PARTY_LICENSES.html

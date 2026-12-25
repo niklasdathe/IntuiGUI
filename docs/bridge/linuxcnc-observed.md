@@ -293,6 +293,17 @@ Observed on LinuxCNC 2.10 (`f6d2c4e`), ModuLathe v2, against `linuxcnc.stat`:
   acknowledged. The backend waits for `IDLE` before it reads the tool or the modes for a block;
   otherwise a touch-off could go to the wrong tool (30 changes in a row, `tests/tool_table.rs`).
 
+## Wear (issue #137, `tests/tool_table.rs`)
+
+- LinuxCNC's table has no column for wear ("Tool Table Format"). The table therefore holds the
+  tool's own offset and its wear together, so `G43` in every program and every other screen use
+  both, and `tool.tbl.wear` beside it holds the share that is wear with the offset it belongs to.
+- After `G10 L1` with the sum, `stat.tool_table` and `stat.tool_offset` equal own offset plus wear,
+  in `G7`, `G8` and `G20`, and the table file is written by the time LinuxCNC answers `IDLE`.
+- If the table's offset is no longer the one the wear belongs to (a touch-off on another screen,
+  `G10` in a program), the whole offset counts as the tool's own.
+- In `G20`, `get pos_offset` has six decimals of an inch, so a zero point reads up to 0.013 µm off.
+
 ## Adding, removing and renaming tools (issue #101, `tests/tool_names.rs`)
 
 Observed on LinuxCNC 2.10 (`f6d2c4e`), ModuLathe v2, against `linuxcnc.stat.tool_table`:
@@ -312,3 +323,17 @@ Observed on LinuxCNC 2.10 (`f6d2c4e`), ModuLathe v2, against `linuxcnc.stat.tool
   idle and the file has not changed between two looks. A name is still lost if LinuxCNC writes
   the table while IntuiGUI is not running.
 - `set jog_incr` is refused in MDI mode, so the page changes to manual first (issue #100).
+
+## Programs LinuxCNC stops part-way (issue #148, `readback_live.rs`)
+
+Observed on the ModuLathe v2 with the programs in `crates/intuigui-app/tests/programs/plain/`:
+
+- A straight move whose end is past a limit is refused before it starts, with the line:
+  `Linear move on line 6 would exceed X's positive limit`, the same for the joint, and
+  `invalid params in linear command`. The moves before it have run by then.
+- An arc whose ends are inside the limits but whose top is not **starts**, and stops at the
+  limit: `Exceeded POSITIVE soft limit (67.00000) on joint 0`, then `Joint must be unhomed,
+  jogged into limits, rehomed`. The messages name no line.
+- `T77` without such a tool in the table: `Requested tool 77 not found in the tool table`,
+  also without a line.
+- `[AXIS_X]` and `[JOINT_0]` both have `MIN_LIMIT` and `MAX_LIMIT`, and both are held.
