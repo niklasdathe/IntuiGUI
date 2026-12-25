@@ -1,9 +1,10 @@
 //! Read-only 3D model of the machine that the controller names, moved by its status. No
 //! commands, prediction or separate poll loop.
 //!
-//! The shapes are IntuiCAM's simplified ones for each of its machines (issue #83). A machine
-//! is known by the name in its configuration, which `linuxcnc-lathe-sim` and IntuiCAM keep
-//! equal; one without a model is not shown as another machine.
+//! The shapes are the machine's own, from its CAD (`lathe_model.rs`), where a folder with them
+//! is known; until they are read, and for other machines, IntuiCAM's simplified ones (issues
+//! #83, #139). A machine is known by the name in its configuration, which `linuxcnc-lathe-sim`
+//! and IntuiCAM keep equal; one without a model is not shown as another machine.
 use egui::{Color32, Ui};
 use intuicam_geom::{DMat4, DVec3};
 use intuicam_nc::MachineKinematics;
@@ -11,7 +12,10 @@ use intuicam_tooling::{
     MachineAssembly, MachinePose, MachineProfile, StockForm, workpiece_stock_mesh,
 };
 use intuicam_view::view3d::{self, Orbit, PartMesh, Placed, Upright};
-use intuigui_protocol::{Axis, MachineStatus};
+use intuigui_protocol::{Axis, MachineStatus, ToolEntry};
+
+#[cfg(not(target_arch = "wasm32"))]
+use crate::lathe_model::Loading;
 
 fn sample(sim: MachineKinematics, axes: &[(Axis, f64)], revs: Option<f64>) -> Option<MachinePose> {
     let get = |a| {
@@ -56,6 +60,34 @@ impl Twin {
         }
     }
 
+    /// Reads the machine's own model from `folder` in the background. The simplified one
+    /// stands in until then.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn set_model_folder(&mut self, folder: std::path::PathBuf) {
+        if let Self::Model(m) = self {
+            m.own = Loading::start(folder, m.profile.id.clone(), m.radius());
+        }
+    }
+
+    /// Whether the machine's own model is still being read.
+    pub(super) fn reading(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Self::Model(m) = self {
+            return matches!(m.own, Loading::Reading(_));
+        }
+        false
+    }
+
+    /// The tool table, which says at which station of the turret each tool is.
+    pub(super) fn set_tool_table(&mut self, table: &[ToolEntry]) {
+        if let Self::Model(m) = self {
+            m.stations = table
+                .iter()
+                .filter_map(|t| Some((t.number, t.pocket?)))
+                .collect();
+        }
+    }
+
     pub(super) fn show(&mut self, ui: &mut Ui, status: &MachineStatus) {
         match self {
             Self::Model(m) => m.show(ui, status),
@@ -74,6 +106,13 @@ pub(super) struct Model {
     orbit: Orbit,
     assembly: MachineAssembly,
     parts: Vec<(Group, PartMesh)>,
+    /// The bar in the chuck, in the spindle's frame.
+    bar: PartMesh,
+    /// Tool number and station of the turret.
+    stations: Vec<(u32, u32)>,
+    /// The machine's own model.
+    #[cfg(not(target_arch = "wasm32"))]
+    own: Loading,
 }
 
 impl Model {
@@ -88,10 +127,6 @@ impl Model {
         let mut parts = vec![
             (Group::Fixed, PartMesh::new(&a.headstock, body)),
             (Group::Spindle, PartMesh::new(&a.chuck_body, steel)),
-            (
-                Group::Spindle,
-                PartMesh::new(&stock, Color32::from_rgb(215, 166, 91)),
-            ),
             (Group::Carriage, PartMesh::new(&a.carriage, body)),
             (Group::Slide, PartMesh::new(&a.cross_slide, steel)),
             (
@@ -111,14 +146,59 @@ impl Model {
             orbit: Orbit::MACHINE,
             assembly: a,
             parts,
+            bar: PartMesh::new(&stock, Color32::from_rgb(215, 166, 91)),
+            stations: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            own: Loading::None,
         }
     }
 
+    /// Radius of the bar, mm.
+    fn radius(&self) -> f64 {
+        f64::from(self.diameter) * 0.5
+    }
+
+    /// Another bar in the chuck.
+    fn set_bar(&mut self, diameter: u32) {
+        let new = Self::with_bar(self.profile.clone(), diameter);
+        (self.diameter, self.assembly) = (new.diameter, new.assembly);
+        (self.parts, self.bar) = (new.parts, new.bar);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Loading::Done(m) = &mut self.own {
+            m.grip(f64::from(diameter) * 0.5);
+        }
+    }
+
+    /// The turret station of the tool in use, where the tool table gives it.
+    fn station(&self, tool: Option<u32>) -> Option<u32> {
+        let tool = tool?;
+        let (_, station) = self.stations.iter().find(|(n, _)| *n == tool)?;
+        (1..=8).contains(station).then_some(*station)
+    }
+
+    /// What the picture is drawn from, for the operator.
+    fn source(&self) -> String {
+        let name = &self.profile.name;
+        #[cfg(not(target_arch = "wasm32"))]
+        match &self.own {
+            Loading::None => {}
+            Loading::Reading(_) => return format!("{name}, simplified · reading its 3D model …"),
+            Loading::Done(_) => return format!("{name}, drawn without its lid"),
+            Loading::Failed(why) => {
+                return format!("{name}, simplified · its 3D model cannot be read: {why}");
+            }
+        }
+        format!("{name}, simplified")
+    }
+
     fn show(&mut self, ui: &mut Ui, status: &MachineStatus) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.own.poll(self.radius());
         ui.horizontal_wrapped(|ui| {
             ui.label(format!(
-                "{}, simplified   ·   Uncut bar, {:.0} mm exposed",
-                self.profile.name, -self.sim.jaw_face_z_mm
+                "{}   ·   Uncut bar, {:.0} mm exposed",
+                self.source(),
+                -self.sim.jaw_face_z_mm
             ));
             for diameter in [16, 20, 30] {
                 if ui
@@ -126,9 +206,7 @@ impl Model {
                     .clicked()
                     && diameter != self.diameter
                 {
-                    let orbit = self.orbit;
-                    *self = Self::with_bar(self.profile.clone(), diameter);
-                    self.orbit = orbit;
+                    self.set_bar(diameter);
                 }
             }
             ui.label("No tool or collision check");
@@ -147,7 +225,7 @@ impl Model {
             .first()
             .and_then(|s| s.revolutions)
             .filter(|r| r.is_finite());
-        let Some(pose) = sample(self.sim, &status.machine_position, revs) else {
+        let Some(mut pose) = sample(self.sim, &status.machine_position, revs) else {
             ui.label("Waiting for machine X and Z feedback");
             return;
         };
@@ -171,10 +249,38 @@ impl Model {
                 self.orbit = Orbit::MACHINE;
             }
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Loading::Done(own) = &self.own {
+            let station = self.station(status.tool);
+            ui.label(station.map_or_else(
+                || "Turret station not known, drawn at station 1".into(),
+                |s| format!("Turret at station {s}"),
+            ));
+            pose.turret_angle_rad = own.station_angle(station.unwrap_or(1));
+            let mut parts = own.placed(&pose);
+            parts.push(Placed {
+                part: &self.bar,
+                transform: DMat4::from_rotation_z(pose.spindle_angle_rad),
+            });
+            view3d::show_scene(
+                ui,
+                &mut self.orbit,
+                Upright::SLANT_BED,
+                crate::lathe_model::CENTRE,
+                crate::lathe_model::RADIUS,
+                &parts,
+                &[],
+            );
+            return;
+        }
+        pose.turret_angle_rad = 0.0;
         let tf = self.assembly.transforms(pose);
+        let bar = std::iter::once((&Group::Spindle, &self.bar));
         let parts: Vec<_> = self
             .parts
             .iter()
+            .map(|(group, part)| (group, part))
+            .chain(bar)
             .map(|(group, part)| Placed {
                 part,
                 transform: match group {

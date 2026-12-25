@@ -12,6 +12,9 @@
 //! switched on at the foot of the screen); `--viewer-port PORT` (default 8080) and
 //! `--viewer-files DIR` (the built page of `crates/intuigui-viewer`) change where.
 //!
+//! `--models DIR` names the folder with the machines' 3D models (a `linuxcnc-lathe-sim`
+//! checkout; default: the one the `--ini` file lies in).
+//!
 //! In a browser (`trunk serve` in `crates/intuigui-app`) it runs the demo on the mock
 //! controller instead, see `web.rs`.
 //!
@@ -142,6 +145,13 @@ fn program_dir() -> std::path::PathBuf {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+fn model_folder() -> Option<std::path::PathBuf> {
+    option("--models")
+        .map(Into::into)
+        .or_else(|| intuigui_app::lathe_model::folder_of(std::path::Path::new(&option("--ini")?)))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> std::process::ExitCode {
     match without_window().unwrap_or_else(window) {
         Ok(()) => std::process::ExitCode::SUCCESS,
@@ -156,12 +166,13 @@ fn main() -> std::process::ExitCode {
 fn window() -> Result<(), String> {
     let controller = controller();
     let failure = controller.as_ref().err().cloned();
-    let options = eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("IntuiGUI")
             .with_inner_size([1280.0, 800.0]),
         ..Default::default()
     };
+    intuicam_view::gpu::ask_for(&mut options.wgpu_options);
     eframe::run_native(
         "IntuiGUI",
         options,
@@ -180,6 +191,12 @@ fn window() -> Result<(), String> {
                 .set_up(port, option("--viewer-files").as_deref().map(AsRef::as_ref));
             if std::env::args().any(|a| a == "--viewer") {
                 gui.phone.switch_on();
+            }
+            if let Some(state) = &cc.wgpu_render_state {
+                intuicam_view::gpu::install(&cc.egui_ctx, state);
+            }
+            if let Some(folder) = model_folder() {
+                gui.machine.set_model_folder(folder);
             }
             Ok(Box::new(App(gui)))
         }),

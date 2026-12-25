@@ -600,8 +600,9 @@ impl Work<'_> {
             machine: &self.setup.machine,
             spindle: Self::speed(c),
             held: &held,
+            lips: 1.0,
         };
-        let p = load.limit(&p, 0, &left);
+        let p = load.limit(&p, &left);
         made.push(self.operation(
             finish_kind,
             c,
@@ -1544,13 +1545,18 @@ fn plan_of(
         },
         cycle_time_s: time,
         thread_zones,
+        shared_stations: Vec::new(),
+        left_by_setup_before: Vec::new(),
+        tailstock: None,
         warnings: Vec::new(),
         drilled_bores: Vec::new(),
         partial_parting: None,
         threads_without_tool: Vec::new(),
         bore_unmade: false,
+        missing_tool: None,
         uncut_grooves: Vec::new(),
         groove_allowances: Vec::new(),
+        drill_allowances: Vec::new(),
     };
     if plan.operations.is_empty() {
         return plan;
@@ -1559,7 +1565,11 @@ fn plan_of(
     let ops = &plan.operations;
     let mut w = simulation_findings(&plan.verification, "the toolpaths");
     w.extend(axis_findings(ops));
-    w.extend(tool_changer_findings(ops, &s.machine.tool_changer));
+    w.extend(tool_changer_findings(
+        ops,
+        &s.machine.tool_changer,
+        &plan.shared_stations,
+    ));
     if s.machine.tool_changer.is_turret() {
         w.extend(turret_findings(ops, &s.tools, &s.machine, &plan.workpiece));
     }

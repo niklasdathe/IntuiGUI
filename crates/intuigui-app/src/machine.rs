@@ -218,6 +218,18 @@ impl MachinePage {
         self.program = crate::program::ProgramPage::new(Some(dir));
     }
 
+    /// Draws the machine in 3D from its own model in `folder` (a `linuxcnc-lathe-sim`
+    /// checkout: `machines.json` names each machine's model), read in the background.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_model_folder(&mut self, folder: std::path::PathBuf) {
+        self.twin.set_model_folder(folder);
+    }
+
+    /// Whether the machine's own 3D model is still being read.
+    pub fn reading_model(&self) -> bool {
+        self.twin.reading()
+    }
+
     /// List programs held in memory on the program page, as the folder `dir` (see
     /// [`crate::program::ProgramPage::in_memory`]).
     pub fn set_programs_in_memory(
@@ -278,11 +290,15 @@ impl MachinePage {
         } else {
             TOOL_TABLE_EVERY
         };
-        if matches!(self.view, View::Program | View::Cycles | View::Tools)
-            && self.tools_read.is_none_or(|t| t.elapsed() >= every)
+        if matches!(
+            self.view,
+            View::Program | View::Cycles | View::Tools | View::Twin
+        ) && self.tools_read.is_none_or(|t| t.elapsed() >= every)
         {
             self.tools_read = Some(web_time::Instant::now());
             let table = self.controller.tool_table().map_err(|e| e.to_string());
+            self.twin
+                .set_tool_table(table.as_deref().unwrap_or_default());
             self.program.set_tool_table(table.clone());
             if let Ok(t) = &table {
                 self.cycles.set_tool_table(t);
