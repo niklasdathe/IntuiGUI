@@ -196,6 +196,25 @@ fn the_page_makes_the_left_hand_threads_that_run_on_linuxcnc() {
     same_as_expected(&h, "left");
 }
 
+// Regression test: that a hole of the Intui set's largest drill can be bored on the page. The room
+// of the bar in it is checked in `make/tests.rs`.
+#[test]
+fn a_hole_is_bored_with_the_intui_tools() {
+    let mut h = page(MockConfig::intui_lathe(), PANEL);
+    choose(&mut h, "Tool set", "Intui");
+    bar(&mut h, "Aluminium EN AW-6082", "30", "45");
+    add(&mut h, "Drill");
+    choose(&mut h, "Tool", "Drill 10.2");
+    enter(&mut h, "Depth to the tip", "28");
+    add(&mut h, "Bore");
+    enter(&mut h, "To Ø", "16");
+    enter(&mut h, "Depth", "20");
+    wait_for(&mut h, TAKE);
+    picture(&mut h, "bore-intui");
+    press(&mut h, TAKE);
+    assert!(program(&h).contains("T7"));
+}
+
 /// Compares the program on the program page with `tests/programs/cycles/NAME.ngc.expected`.
 fn same_as_expected(h: &H, name: &str) {
     let to = Path::new(env!("CARGO_MANIFEST_DIR"));

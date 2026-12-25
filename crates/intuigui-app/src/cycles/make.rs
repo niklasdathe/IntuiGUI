@@ -55,6 +55,9 @@ const BLADE_HEAD: f64 = 5.0;
 /// on the radius. A planning choice, no standard.
 const RELIEF: f64 = 0.2;
 
+/// The least an inside tool lifts off the wall on its way out, mm. A planning choice, no standard.
+const LEAST_LIFT: f64 = 0.1;
+
 /// Sizes closer than this are the same, mm: a tenth of the last digit written.
 const SAME: f64 = 1e-4;
 
@@ -323,6 +326,15 @@ fn smallest_hole(tool: &Tool) -> f64 {
     }
 }
 
+/// How far an inside tool lifts off the wall in a hole of `diameter`, mm: the usual distance,
+/// or the room behind its bar. With the tip at the wall of the smallest hole the bar touches the
+/// wall opposite, so in a wider one it has the difference of the two diameters. None where the
+/// bar does not go in.
+fn lift_in(tool: &Tool, diameter: f64) -> Option<f64> {
+    let room = diameter - smallest_hole(tool);
+    (room >= LEAST_LIFT - SAME).then(|| room.min(RETRACT))
+}
+
 /// Width and reach of a blade, mm.
 fn blade(tool: &Tool) -> (f64, f64) {
     match tool.kind {
@@ -493,10 +505,10 @@ impl Work<'_> {
         let (hole, outside) =
             extent(self.standing, -length, front).ok_or("There is no material at this place.")?;
         let from = if inside { -hole } else { outside };
-        let smallest = smallest_hole(self.tool);
         // room for the bar to lift off the wall on its way out
-        let needs = smallest + 2.0 * RETRACT;
-        if inside && 2.0 * hole < needs - SAME {
+        let needs = smallest_hole(self.tool) + LEAST_LIFT;
+        let room = lift_in(self.tool, 2.0 * hole);
+        if inside && (hole < SAME || room.is_none()) {
             return Err(if hole < SAME {
                 format!(
                     "There is no hole down to {} mm yet. Drill one of at least Ø{} mm first; the \
@@ -536,7 +548,12 @@ impl Work<'_> {
 
         let start = front + rn + CLEARANCE;
         let wall = -length + rn;
-        let lift = if inside { RETRACT } else { CLEARANCE };
+        let lift = if inside {
+            room.unwrap_or(0.0)
+        } else {
+            CLEARANCE
+        };
+        let off = lift.min(RETRACT);
         let top = from + rn + lift;
         let leave = target + FINISH;
         let real = |p: &Toolpath| if inside { mirror_path(p) } else { p.clone() };
@@ -563,8 +580,8 @@ impl Work<'_> {
                 let r = level + rn;
                 p.rapid(Zr::new(start, r));
                 p.feed(Zr::new(end, r), feed);
-                p.feed(Zr::new(end + RETRACT, r + RETRACT), feed);
-                p.rapid(Zr::new(start, r + RETRACT));
+                p.feed(Zr::new(end + off, r + off), feed);
+                p.rapid(Zr::new(start, r + off));
             }
             vec![self.operation(rough_kind, c, Self::speed(c), &real(&p), &what)]
         };
@@ -722,7 +739,7 @@ impl Work<'_> {
         // the narrowest place of the hole on the way in
         let way = extent(self.standing, -from - width, front).map_or(hole, |e| e.0);
         let deep = if inside {
-            let needs = smallest_hole(self.tool) + 2.0 * RETRACT;
+            let needs = smallest_hole(self.tool) + LEAST_LIFT;
             if way < SAME {
                 return Err(format!(
                     "There is no hole down to {} mm yet. Drill and bore it first.",
@@ -730,7 +747,7 @@ impl Work<'_> {
                 )
                 .into());
             }
-            if 2.0 * way < needs - SAME {
+            if lift_in(self.tool, 2.0 * way).is_none() {
                 return Err(format!(
                     "This tool needs a hole of Ø{} mm to go in, the hole is Ø{} mm.",
                     mm(needs),
@@ -783,7 +800,8 @@ impl Work<'_> {
                 ..base
             };
             let path = if inside {
-                let top = -way + corner + RETRACT;
+                let lift = lift_in(self.tool, 2.0 * way).unwrap_or(0.0);
+                let top = -way + corner + lift;
                 let cuts = ops::plunges(&cs, &positions, top, feed);
                 let mut p = Toolpath::new(Zr::new(front + corner + CLEARANCE, top));
                 p.rapid(cuts.start);
@@ -1361,9 +1379,9 @@ fn best<'a>(setup: &'a Setup, shape: &Shape, standing: &Region) -> Option<&'a To
     // the strongest insert: the largest corner angle (`EPSR` of ISO 13399)
     let corner = |t: &Tool| t.geometry().map_or(0.0, |g| -g.included_angle_deg);
     // the thickest bar that goes in, or else the thinnest
-    let bar = |t: &Tool, hole: f64| {
+    let bar = |t: &Tool, hole: f64, room: f64| {
         let needs = smallest_hole(t);
-        if needs + 2.0 * RETRACT <= hole + SAME {
+        if needs + room <= hole + SAME {
             -needs
         } else {
             1e3 + needs
@@ -1376,14 +1394,14 @@ fn best<'a>(setup: &'a Setup, shape: &Shape, standing: &Region) -> Option<&'a To
         } => {
             if inside {
                 let h = hole(at + size);
-                least(&|t| bar(t, h))
+                least(&|t| bar(t, h, 2.0 * RETRACT))
             } else {
                 least(&corner)
             }
         }
         Shape::Bore { depth, .. } => {
             let h = hole(depth);
-            least(&|t| bar(t, h))
+            least(&|t| bar(t, h, LEAST_LIFT))
         }
         Shape::Groove { width, .. } => least(&|t| {
             let (w, _) = blade(t);
@@ -1412,7 +1430,7 @@ fn best<'a>(setup: &'a Setup, shape: &Shape, standing: &Region) -> Option<&'a To
         }),
         Shape::Thread { thread, .. } => least(&|t| {
             if thread.internal {
-                bar(t, thread.cut_diameters().0 + 2.0 * RETRACT)
+                bar(t, thread.cut_diameters().0, 0.0)
             } else {
                 0.0
             }
