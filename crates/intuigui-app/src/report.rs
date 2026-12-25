@@ -106,6 +106,7 @@ impl Report {
             outer: wanted.contour.clone(),
             inner: Vec::new(),
             back_inner: Vec::new(),
+            face_recesses: Vec::new(),
             length,
             max_radius: wanted.contour.iter().map(|p| p.r).fold(0.0, f64::max),
             through_bore: false,

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use egui::Color32;
-use intuicam_geom::{DMat4, DVec3};
+use intuicam_geom::{DMat4, DVec3, SurfaceMesh};
 use intuicam_io::machine_model::exported::{ExportedGroup, ExportedMachine, ExportedPart};
 use intuicam_tooling::MachinePose;
 use intuicam_view::view3d::{PartMesh, Placed};
@@ -36,8 +36,22 @@ fn hides_the_work(p: &ExportedPart) -> bool {
             && (p.name.starts_with("display") || p.name == "stop_button"))
 }
 
-fn drawn(mesh: &intuicam_geom::mesh::TriMesh, [r, g, b]: [u8; 3]) -> PartMesh {
-    PartMesh::new(mesh, Color32::from_rgb(r, g, b))
+/// How far the drawn surface may lie from the exact one before the view comes close, mm.
+const CHORD: f64 = 0.1;
+
+/// A part drawn from its exact solids: `surface` gives them to a chord, and the view asks
+/// again for a finer one when it comes close.
+fn drawn(
+    [r, g, b]: [u8; 3],
+    surface: impl Fn(f64) -> Result<SurfaceMesh, String> + Send + Sync + 'static,
+) -> Result<PartMesh, String> {
+    let mesh = PartMesh::from_surface(&surface(CHORD)?, Color32::from_rgb(r, g, b));
+    Ok(mesh.refined_by(CHORD, move |chord| surface(chord).ok()))
+}
+
+fn part(p: &ExportedPart) -> Result<PartMesh, String> {
+    let solid = p.clone();
+    drawn(p.color, move |chord| solid.surface(chord)).map_err(|e| format!("{}: {e}", p.name))
 }
 
 /// The machine's parts, ready to draw.
@@ -50,25 +64,28 @@ pub(crate) struct LatheModel {
 }
 
 impl LatheModel {
-    fn new(mut machine: ExportedMachine, bar_radius: f64) -> Self {
+    fn new(mut machine: ExportedMachine, bar_radius: f64) -> Result<Self, String> {
         machine.grip(bar_radius);
         let parts = machine
             .parts
             .iter()
             .enumerate()
             .filter(|(_, p)| !hides_the_work(p))
-            .map(|(i, p)| (drawn(&p.mesh, p.color), i))
-            .collect();
+            .map(|(i, p)| Ok((part(p)?, i)))
+            .collect::<Result<_, String>>()?;
         let bellows = machine
             .bellows
             .iter()
-            .map(|b| drawn(&b.mesh, b.color))
-            .collect();
-        Self {
+            .map(|b| {
+                let solid = b.clone();
+                drawn(b.color, move |chord| solid.surface(chord))
+            })
+            .collect::<Result<_, String>>()?;
+        Ok(Self {
             machine,
             parts,
             bellows,
-        }
+        })
     }
 
     /// Closes the jaws on a bar of `radius`, mm.
@@ -76,8 +93,11 @@ impl LatheModel {
         self.machine.grip(radius);
         for (mesh, i) in &mut self.parts {
             let p = &self.machine.parts[*i];
-            if p.group == ExportedGroup::Spindle {
-                *mesh = drawn(&p.mesh, p.color);
+            // the same solids were drawn before, only further in or out
+            if p.group == ExportedGroup::Spindle
+                && let Ok(moved) = part(p)
+            {
+                *mesh = moved;
             }
         }
     }
@@ -130,7 +150,7 @@ impl Loading {
             // the page may be gone by then
             let _ = out.send(
                 ExportedMachine::from_sim(&folder, &id)
-                    .map(|m| m.map(|m| LatheModel::new(m, bar_radius))),
+                    .and_then(|m| m.map(|m| LatheModel::new(m, bar_radius)).transpose()),
             );
         };
         match std::thread::Builder::new()

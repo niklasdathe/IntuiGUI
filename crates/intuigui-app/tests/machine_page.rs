@@ -371,4 +371,31 @@ fn the_lathes_own_model_is_drawn_and_moves() {
     h.step();
     h.get_by_label("Turret at station 3");
     shot(&mut h, "issues/139/at-the-work");
+    // close to the chuck, where the parts are drawn finer from their solids (issue #165)
+    h.hover_at(egui::pos2(520.0, 530.0));
+    for _ in 0..12 {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, 3.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+    }
+    // each part made finer asks for a new frame; none for 8 s means they are done
+    let mut quiet = 0;
+    for _ in 0..900 {
+        sleep(Duration::from_millis(100));
+        quiet = if h.ctx.has_requested_repaint() {
+            0
+        } else {
+            quiet + 1
+        };
+        if quiet > 80 {
+            break;
+        }
+        h.step();
+    }
+    shot(&mut h, "issues/165/close");
 }
