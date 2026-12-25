@@ -551,22 +551,137 @@ fn a_scan_that_is_stopped_gives_no_result() {
     assert!(!dir.join("x.json").exists());
 }
 
-// Reference: the soft limits of the Intui lathe in IntuiCAM (Z -102 to 151): with the zero at
-// machine Z 50 the slide ends with the beam on 151 - 50 - 109 = -8 mm.
-#[test]
-fn the_scan_ends_where_the_slide_ends_and_says_so() {
-    let dir = folder(&[]);
-    let (mut h, lathe) = page(MockConfig::intui_lathe(), &dir, Scanner::simulated(), 50.0);
+/// The Intui lathe with its own tools in the turret, as IntuiCAM's library has them, and
+/// `more`.
+fn intui(more: &[(u32, u32, f64, &str)]) -> MockConfig {
+    let library = intuicam_tooling::ToolLibrary::builtin_by_id("intui-standard");
+    let library = library.unwrap_or_else(|| panic!("no library"));
+    let entry = |number, pocket, z_offset, name: &str| ToolEntry {
+        number,
+        pocket,
+        x_offset: 0.0,
+        z_offset,
+        x_wear: 0.0,
+        z_wear: 0.0,
+        nose_radius: 0.0,
+        orientation: None,
+        comment: name.into(),
+    };
+    let own = library.tools.iter();
+    let own = own.map(|t| entry(t.number, library.station_of(t.number), 0.0, &t.name));
+    let more = more
+        .iter()
+        .map(|(n, p, z, name)| entry(*n, Some(*p), *z, name));
+    MockConfig {
+        tools: own.chain(more).collect(),
+        ..MockConfig::intui_lathe()
+    }
+}
+
+/// Opens the scan of a part that stands `out` mm out of the jaws, whose front is at machine
+/// Z `zero`.
+fn long_part(c: MockConfig, dir: &Path, zero: f64, out: &str) -> (H, Lathe) {
+    let (mut h, lathe) = page(c, dir, Scanner::simulated(), zero);
     press(&mut h, "Scan a part");
-    enter(&mut h, "Front face to jaws", "50");
+    enter(&mut h, "Front face to jaws", out);
+    enter(&mut h, "Name of the part", "long shaft");
+    (h, lathe)
+}
+
+fn shown_path(h: &H, lathe: &Lathe) -> Result<ScanPath, String> {
     let status = lathe.get().status().unwrap_or_else(|e| panic!("{e}"));
     let page = h.state().machine.program_page();
-    let cycle = page.cycle().unwrap_or_else(|| panic!("no scan"));
-    let p = cycle.path(&status).unwrap_or_else(|e| panic!("{e}"));
+    page.cycle()
+        .unwrap_or_else(|| panic!("no scan"))
+        .path(&status)
+}
+
+// Reference: IntuiLATHE. `mechanics/design/concept.py`: the slide ends at machine Z 151, the
+// beam runs 109 mm in front of the tools or, with the scanner in front, 59.5 mm.
+// `mechanics/design/scan_head.py` (`turn_for_scan`): with the drill in station 6 the turret
+// turns to station 4 and nothing comes out.
+#[test]
+fn a_long_part_is_scanned_in_one_go_with_the_drill_in_the_turret() {
+    let dir = folder(&[]);
+    let (mut h, lathe) = long_part(intui(&[]), &dir, 90.0, "199");
+    h.get_by_label_contains("No tool has to come out: with station 4 at the work");
+    picture(&mut h, "long-turn");
+    let tool = |l: &Lathe| l.get().status().unwrap_or_else(|e| panic!("{e}")).tool;
+    assert!(h.query_by_label("Start the scan").is_none());
+    press(&mut h, "Turn the turret");
+    let seen = run_out(&mut h, &lathe, 0.05);
+    let first = seen.first().map_or(f64::NAN, |s| at(s, Axis::Z));
+    assert!(seen.iter().all(|s| (at(s, Axis::Z) - first).abs() < 1e-9));
+    assert!((seen.last().map_or(f64::NAN, |s| at(s, Axis::X)) - 65.0).abs() < 1e-6);
+    // T5 stands in station 4
+    assert_eq!(tool(&lathe), Some(5));
+    h.get_by_label_contains("Loosen the hand lever");
+    picture(&mut h, "long-push");
+    press(&mut h, "The scanner is in front");
+    lathe.wait(0.5);
+    h.step();
+    let p = shown_path(&h, &lathe).unwrap_or_else(|e| panic!("{e}"));
+    assert!((p.ahead - 59.5).abs() < 1e-9 && (p.tools_x - 65.0).abs() < 1e-9);
     assert!(
-        (p.front + 8.0).abs() < 1e-9 && (p.back + 49.0).abs() < 1e-9,
+        (p.front - 1.5).abs() < 1e-9 && (p.back + 198.0).abs() < 1e-9,
         "{p:?}"
     );
+    picture(&mut h, "long-path");
+
+    // the page remembers the scanner's place over a restart, and nothing else runs
+    let mut again = IntuiGui::new(Box::new(lathe.clone()));
+    again.machine.set_program_dir(dir.clone());
+    let refused = again
+        .machine
+        .program_page()
+        .refuses(&Command::Run { from_line: None });
+    assert!(refused.is_some_and(|w| w.contains("stands in front")));
+
+    press(&mut h, "Start the scan");
+    let seen = run_out(&mut h, &lathe, 0.2);
+    assert!(seen.iter().all(|s| (at(s, Axis::X) - 65.0).abs() < 1e-6));
+    assert_eq!(tool(&lathe), Some(5), "the turret stays");
+    for _ in 0..4 {
+        h.step();
+    }
+    assert!(!enabled(&h, "Run program"));
+    press(&mut h, "The scanner is back");
+    let page = h.state().machine.program_page();
+    assert_eq!(page.refuses(&Command::Run { from_line: None }), None);
+    assert!(!dir.join(".scanner-in-front").exists());
+}
+
+// Reference: the same rule: of two long tools two stations apart only one can pass. A tool
+// that stands 33 mm or less in front of T1's tip is in nobody's way.
+#[test]
+fn a_tool_without_a_free_place_has_to_come_out() {
+    let more = [(50, 5, 33.0, "short"), (51, 8, 60.0, "long bar")];
+    let dir = folder(&[]);
+    let (mut h, lathe) = long_part(intui(&more), &dir, 90.0, "199");
+    h.get_by_label_contains("Take out of station 8: T51 long bar.");
+    assert!(h.query_by_label_contains("T50").is_none());
+    picture(&mut h, "long-take-out");
+    press(&mut h, "Turn the turret");
+    run_out(&mut h, &lathe, 0.05);
+    h.get_by_label_contains("Take out of station 8");
+    press(&mut h, "The tools are out, the scanner is in front");
+    // the next scan asks again
+    press(&mut h, "Back");
+    press(&mut h, "The scanner is back");
+    press(&mut h, "Scan a part");
+    enter(&mut h, "Front face to jaws", "199");
+    h.get_by_label_contains("Take out of station 8");
+}
+
+// Reference: the same numbers: the slide's end at 151 less the beam's 59.5 mm is 91.5, so a
+// front face at machine Z 95 is 4.5 mm (with 1 mm to spare) too far out.
+#[test]
+fn a_part_out_of_the_scanners_reach_is_refused() {
+    let dir = folder(&[]);
+    let (h, lathe) = long_part(intui(&[]), &dir, 95.0, "204");
+    let why = shown_path(&h, &lathe).err().unwrap_or_default();
+    assert!(why.contains("Put the part 5 mm deeper"), "{why}");
+    assert!(!enabled(&h, "Start the scan"));
 }
 
 // No outside reference: a regression test. Nothing on the page promises a scanner that the

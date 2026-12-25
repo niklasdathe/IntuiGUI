@@ -492,6 +492,15 @@ simulated scanner: no scanner has been built, and none of the sizes below was me
   report comes only for parts finished in a second set-up, until the cut can wait for the scan.
 - `report.toml` beside the programs fills in who, when and where (IntuiCAM
   `docs/measurement-report.md`).
+- A part that stands out more than about 150 mm is scanned in one go with the scanner pushed
+  forward by hand (issue #147, Intui lathe only). Before each such scan the page turns the
+  turret to the station where long tools pass beside the scanner, and names a tool that has to
+  come out only when there is no such station. Until the operator says that the scanner is back,
+  also after a restart, IntuiGUI runs nothing else. The lathe has no switch for the scanner's
+  place, so it takes the operator's word.
+
+  ![Before a long scan: the turret turns, the drill stays in](images/cycle-long-turn.png)
+
 - Left: the distance from beam to tools is the design's 109 mm; the angles a stop is really
   seen from are only known once a real scanner writes them.
 
