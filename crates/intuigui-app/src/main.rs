@@ -8,6 +8,10 @@
 //! IntuiGUI when it starts. `--version` prints the version.
 //! `--programs DIR` lists the programs, IntuiCAM projects, parts (STEP, STL) and scans of
 //! `DIR` on the program page (default: the current folder).
+//! `--scans DIR` says that the lathe has a profile scanner whose program writes its
+//! `profile-v1.json` files to `DIR`; `--beam-ahead MM` is how far its beam runs in front of
+//! the tool plane (default: the Intui lathe's 109 mm, a design value). `--simulated-scanner`
+//! stands in for one; the mock controller has it without asking.
 //! `--viewer` lets phones and browsers in the network watch from the start (it can also be
 //! switched on at the foot of the screen); `--viewer-port PORT` (default 8080) and
 //! `--viewer-files DIR` (the built page of `crates/intuigui-viewer`) change where.
@@ -152,8 +156,29 @@ fn main() -> std::process::ExitCode {
     }
 }
 
+/// The scanner the options name. On a real controller a simulated one has to be asked for.
+#[cfg(not(target_arch = "wasm32"))]
+fn scanner() -> Result<Option<intuigui_app::scan_cycle::Scanner>, String> {
+    use intuigui_app::scan_cycle::{INTUI_AHEAD, Scanner, Source};
+    let flag = |f: &str| std::env::args().any(|a| a == f);
+    if let Some(dir) = option("--scans") {
+        let ahead = match option("--beam-ahead") {
+            Some(t) => t
+                .parse()
+                .ok()
+                .filter(|v: &f64| v.is_finite())
+                .ok_or(format!("--beam-ahead {t}: not a length"))?,
+            None => INTUI_AHEAD,
+        };
+        let source = Source::Folder(dir.into());
+        return Ok(Some(Scanner { ahead, source }));
+    }
+    Ok((flag("--simulated-scanner") || !flag("--linuxcnc")).then(Scanner::simulated))
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn window() -> Result<(), String> {
+    let scanner = scanner()?;
     let controller = controller();
     let failure = controller.as_ref().err().cloned();
     let options = eframe::NativeOptions {
@@ -175,6 +200,9 @@ fn window() -> Result<(), String> {
             };
             let mut gui = IntuiGui::with_theme_file(controller, &cc.egui_ctx);
             gui.machine.set_program_dir(program_dir());
+            if let Some(s) = scanner {
+                gui.machine.set_scanner(s);
+            }
             let port = option("--viewer-port").and_then(|p| p.parse().ok());
             gui.phone
                 .set_up(port, option("--viewer-files").as_deref().map(AsRef::as_ref));

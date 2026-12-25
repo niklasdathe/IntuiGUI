@@ -22,6 +22,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # `Instant` that works in the browser (std's panics on wasm32-unknown-unknown).
 web-time = "1"
+# report.toml, the header of measurement reports, as IntuiCAM's command line reads it.
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 # The browser demo (intuigui-app on wasm32).
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
@@ -42,6 +44,8 @@ intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f25
 intuicam-cam = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
 intuicam-geom = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
 intuicam-analysis = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
+# The measurement report (#75).
+intuicam-report = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
 intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
 # Writes the G-code of the cycles page (roadmap step 6.1).
 intuicam-post = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
