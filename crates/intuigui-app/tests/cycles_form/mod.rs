@@ -64,6 +64,14 @@ pub fn add(h: &mut H, kind: &str) {
     press(h, kind);
 }
 
+/// Presses the button that puts the missing groove in.
+fn take_offer(h: &mut H) {
+    h.get_by_label_contains("Add: Groove").click();
+    for _ in 0..3 {
+        h.step();
+    }
+}
+
 pub fn bar(h: &mut H, material: &str, diameter: &str, out: &str) {
     choose(h, "Material", material);
     enter(h, "Bar Ø", diameter);
@@ -97,5 +105,39 @@ pub fn pin(h: &mut H) {
     add(h, "Part off");
     enter(h, "Part's length", "18");
     wait_for(h, TAKE);
-    press(h, TAKE);
+}
+
+/// A sleeve with left-hand threads outside and inside and the grooves they start in, as the
+/// page offers them: `tests/programs/cycles/left.ngc.expected`. Its set of tools has a blade for
+/// grooves in a hole.
+pub fn left(h: &mut H) {
+    press(h, "Cycles");
+    std::thread::sleep(Duration::from_millis(50));
+    h.step();
+    choose(h, "Tool set", "Generic 25 mm");
+    bar(h, "Aluminium EN AW-6082", "40", "50");
+    add(h, "Face");
+    add(h, "Turn");
+    enter(h, "To Ø", "35.968");
+    enter(h, "Length", "25");
+    add(h, "Thread");
+    press(h, "Left-hand");
+    choose(h, "Thread", "M36x1.5-6g-LH");
+    enter(h, "Length", "10");
+    wait_for(h, "It needs a groove behind it");
+    take_offer(h);
+    add(h, "Drill");
+    choose(h, "Tool", "Ø20 ");
+    enter(h, "Depth to the tip", "38");
+    add(h, "Bore");
+    enter(h, "To Ø", "22.376");
+    enter(h, "Depth", "28");
+    add(h, "Thread");
+    press(h, "Inside");
+    press(h, "Left-hand");
+    choose(h, "Thread", "M24x1.5-6H-LH");
+    enter(h, "Length", "10");
+    wait_for(h, "It needs a groove behind it");
+    take_offer(h);
+    wait_for(h, TAKE);
 }

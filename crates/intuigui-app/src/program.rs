@@ -29,6 +29,9 @@ use crate::scan::{self, CutEnd, Made, OpenScan};
 use crate::scan_cycle::{self, Ask, ScanCycle, Scanner, Subject};
 use crate::tools;
 
+/// Beside the programs while the scanner stands in front.
+const IN_FRONT: &str = ".scanner-in-front";
+
 /// Program files the page lists (ISO 6983 programs by their usual extensions).
 pub const EXTENSIONS: [&str; 4] = ["ngc", "nc", "tap", "gcode"];
 
@@ -111,6 +114,8 @@ pub struct ProgramPage {
     scanner: Option<Scanner>,
     /// The scan under way or being looked at.
     cycle: Option<ScanCycle>,
+    /// Whether the scanner stands in front, for a long part.
+    in_front: bool,
     /// The picked program runs, or ran to its last move.
     ran: Ran,
 }
@@ -200,7 +205,9 @@ impl ProgramPage {
     pub fn new(dir: Option<PathBuf>) -> ProgramPage {
         // Absolute paths, so the file the controller reports can be matched to the list.
         let dir = dir.map(|d| std::fs::canonicalize(&d).unwrap_or(d));
-        ProgramPage::with_files(Files::new(dir), Vec::new(), None)
+        let mut page = ProgramPage::with_files(Files::new(dir), Vec::new(), None);
+        page.in_front = page.in_front_file().is_some_and(|f| f.exists());
+        page
     }
 
     fn with_files(
@@ -231,6 +238,7 @@ impl ProgramPage {
             scanner: None,
             cycle: None,
             ran: Ran::No,
+            in_front: false,
         }
     }
 
@@ -915,7 +923,8 @@ impl ProgramPage {
         };
         let lathe = self.machine.clone();
         match ScanCycle::new(scanner, subject, &name, lathe.as_deref(), offset, header) {
-            Ok(c) => {
+            Ok(mut c) => {
+                c.in_front = self.in_front;
                 self.error = None;
                 self.show_notes = false;
                 self.cycle = Some(c);
@@ -926,6 +935,46 @@ impl ProgramPage {
                 None
             }
         }
+    }
+
+    /// The file that says that the scanner stands in front. The lathe has no switch for it, so
+    /// this is all that knows it after a restart.
+    fn in_front_file(&self) -> Option<PathBuf> {
+        let dir = self.files.root().filter(|_| self.hand_over.is_none())?;
+        Some(dir.join(IN_FRONT))
+    }
+
+    fn set_in_front(&mut self, front: bool) {
+        self.in_front = front;
+        if let Some(c) = &mut self.cycle {
+            c.in_front = front;
+        }
+        let Some(file) = self.in_front_file() else {
+            return;
+        };
+        let kept = if front {
+            std::fs::write(
+                &file,
+                "The scanner stands in front, nearer to the turret.\n",
+            )
+        } else {
+            std::fs::remove_file(&file)
+        };
+        if let Err(e) = kept {
+            self.error = Some(format!("{}: {e}", file.display()));
+        }
+    }
+
+    /// Why `command` must not be sent now: with the scanner in front the turret must not turn,
+    /// so nothing runs but the scan.
+    pub fn refuses(&self, command: &Command) -> Option<&'static str> {
+        let turns = matches!(
+            command,
+            Command::Run { .. } | Command::Step | Command::ManualDataInput(_)
+        );
+        let scans = self.cycle.as_ref().is_some_and(ScanCycle::is_running);
+        (self.in_front && turns && !scans)
+            .then_some("the scanner stands in front. Push it back and say so on the Program page")
     }
 
     /// Who, when and where for the measurement report: `report.toml` beside the programs, as
@@ -945,6 +994,7 @@ impl ProgramPage {
         match ask {
             Ask::None => {}
             Ask::Close => self.cycle = None,
+            Ask::InFront => self.set_in_front(true),
             Ask::Run { file, text } => {
                 let path = self.made_dir().join(file);
                 let written = self.write(&path, &text);
@@ -1072,6 +1122,9 @@ impl ProgramPage {
         {
             controls.why_not = Some(s.next_step().to_string());
         }
+        if self.in_front {
+            (controls.run, controls.step) = (false, false);
+        }
         if let Some((s, _)) = &self.scan
             && s.holds_back()
             && status.program_state == ProgramState::Idle
@@ -1167,11 +1220,12 @@ impl ProgramPage {
             title
         };
         let cycle = &mut self.cycle;
+        let table = self.tool_table.as_ref().and_then(|t| t.as_deref().ok());
         let title = if cycle.is_some() { "Scan" } else { title };
         let mut ask = Ask::None;
         card(&mut cols[1], title, |ui| {
             if let Some(c) = cycle {
-                ask = c.ui(ui, status);
+                ask = c.ui(ui, status, table);
                 return;
             }
             if *show_notes {
@@ -1389,6 +1443,14 @@ impl ProgramPage {
         ui.add_space(space::S);
         if big(ui, "Stop program", Role::Neutral, controls.stop).clicked() {
             out.push(("Stop program".into(), vec![Command::Abort]));
+        }
+        // not while the next step is to scan
+        let over = |c: &ScanCycle| c.report().is_some();
+        if idle && self.in_front && self.cycle.as_ref().is_none_or(over) {
+            ui.add_space(space::S);
+            if scan_cycle::push_back(ui) {
+                self.set_in_front(false);
+            }
         }
         if idle
             && self.cycle.is_none()

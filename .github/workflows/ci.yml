@@ -58,7 +58,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       LINUXCNC_COMMIT: f6d2c4efbe7be7a5d8fd3aef4f9cd42fc2ee022f
-      LATHE_SIM_COMMIT: bb27071001c71013c1f1221ca7350f071f1bac44
+      LATHE_SIM_COMMIT: 770e9b46af540d1dcb04a8087663478a59039c15
       LINUXCNC_GRPC_VERSION: 1.1.0
     steps:
       - uses: actions/checkout@v4

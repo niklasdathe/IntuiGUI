@@ -18,7 +18,7 @@ use intuicam_cam::overrides::{AP_RANGE, FEED_RANGE, VC_RANGE};
 use intuicam_cam::plan::{clamping_check, simulation_findings, tool_changer_findings};
 use intuicam_cam::shape::{cutting_outline, front_reach, tool_outline};
 use intuicam_cam::stations::{shared_stations, tool_change_seconds, turret_findings};
-use intuicam_cam::thread::{RUN_IN_PITCHES, bar_clearance, cycle_for};
+use intuicam_cam::thread::{COMPOUND_DEG, RUN_IN_PITCHES, bar_clearance, cycle_for};
 use intuicam_cam::workpiece::{Workpiece, mirror, mirror_path};
 use intuicam_cam::{
     Finding, Operation, OperationKind, Plan, Spindle, ThreadCycle, Toolpath, axis_findings,
@@ -46,6 +46,14 @@ const FINISH_SHOULDER: f64 = 0.1;
 
 /// Corner radius IntuiCAM gives a parting blade, mm ([`tool_outline`]).
 const BLADE_CORNER: f64 = 0.1;
+
+/// How much higher than its deepest groove IntuiCAM draws a grooving blade, mm
+/// ([`tool_outline`]).
+const BLADE_HEAD: f64 = 5.0;
+
+/// How much deeper than the root of a left-hand thread the groove goes that it starts in, mm
+/// on the radius. A planning choice, no standard.
+const RELIEF: f64 = 0.2;
 
 /// Sizes closer than this are the same, mm: a tenth of the last digit written.
 const SAME: f64 = 1e-4;
@@ -102,8 +110,10 @@ pub enum Shape {
         /// Where the edge stands.
         at: f64,
     },
-    /// A square groove in the outside.
+    /// A square groove.
     Groove {
+        /// In the wall of the hole.
+        inside: bool,
         /// Diameter of its floor.
         diameter: f64,
         /// Its wall towards the front.
@@ -111,6 +121,8 @@ pub enum Shape {
         /// Its width.
         width: f64,
     },
+    /// A centre hole in the bar's end, as deep as its size asks for (ISO 6411 form A).
+    Centre,
     /// A hole on the axis, as wide as the drill.
     Drill {
         /// Where the drill's tip stops.
@@ -270,9 +282,10 @@ pub fn suits(tool: &Tool, shape: &Shape) -> bool {
         (ToolKind::Turning { internal, .. }, Shape::Chamfer { inside, .. }) => {
             internal == inside && squares(tool)
         }
-        (ToolKind::Grooving { internal, .. }, Shape::Groove { .. }) => !internal,
-        (ToolKind::Parting { .. }, Shape::Groove { .. } | Shape::PartOff { .. })
-        | (ToolKind::Drill { .. }, Shape::Drill { .. }) => true,
+        (ToolKind::Grooving { internal, .. }, Shape::Groove { inside, .. }) => internal == inside,
+        (ToolKind::Parting { .. }, Shape::Groove { inside: false, .. } | Shape::PartOff { .. })
+        | (ToolKind::Drill { .. }, Shape::Drill { .. })
+        | (ToolKind::CentreDrill { .. }, Shape::Centre) => true,
         (
             ToolKind::Threading {
                 internal,
@@ -300,6 +313,12 @@ fn smallest_hole(tool: &Tool) -> f64 {
         | ToolKind::Threading {
             min_bore_diameter, ..
         } => min_bore_diameter,
+        // the library does not say how thick the bar is: at least the head as IntuiCAM draws it
+        ToolKind::Grooving {
+            internal: true,
+            max_depth,
+            ..
+        } => max_depth + BLADE_HEAD,
         _ => 0.0,
     }
 }
@@ -683,20 +702,63 @@ impl Work<'_> {
         edge(self.standing, inside, size, at)
     }
 
-    fn groove(&self, diameter: f64, from: f64, width: f64, target: &Region) -> Result<Cut, Stop> {
+    /// A square groove. One in a hole is planned mirrored about the axis, where the hole's
+    /// wall is an outside; the blade goes in along the hole.
+    fn groove(
+        &self,
+        inside: bool,
+        diameter: f64,
+        from: f64,
+        width: f64,
+        target: &Region,
+    ) -> Result<Cut, Stop> {
         let (w, reach) = blade(self.tool);
         let (hole, outside) = extent(self.standing, -from - width, -from)
             .ok_or("There is no material at this place.")?;
         if w > width + SAME {
             return Err(format!("The blade is {} mm wide, wider than the groove.", mm(w)).into());
         }
-        if outside - diameter / 2.0 < SAME {
-            return Err(format!("The outside already is Ø{} mm here.", mm(2.0 * outside)).into());
-        }
-        if hole > diameter / 2.0 - 0.2 {
-            return Err("The groove would cut through to the hole.".into());
-        }
-        let deep = outside - diameter / 2.0;
+        let front = front_of(self.standing);
+        let floor = diameter / 2.0;
+        // the narrowest place of the hole on the way in
+        let way = extent(self.standing, -from - width, front).map_or(hole, |e| e.0);
+        let deep = if inside {
+            let needs = smallest_hole(self.tool) + 2.0 * RETRACT;
+            if way < SAME {
+                return Err(format!(
+                    "There is no hole down to {} mm yet. Drill and bore it first.",
+                    mm(from + width)
+                )
+                .into());
+            }
+            if 2.0 * way < needs - SAME {
+                return Err(format!(
+                    "This tool needs a hole of Ø{} mm to go in, the hole is Ø{} mm.",
+                    mm(needs),
+                    mm(2.0 * way)
+                )
+                .into());
+            }
+            if floor - hole < SAME {
+                return Err(
+                    format!("The hole already is Ø{} mm wide here.", mm(2.0 * hole)).into(),
+                );
+            }
+            if floor > outside - 0.2 {
+                return Err("The groove would cut through to the outside.".into());
+            }
+            floor - way
+        } else {
+            if outside - floor < SAME {
+                return Err(
+                    format!("The outside already is Ø{} mm here.", mm(2.0 * outside)).into(),
+                );
+            }
+            if hole > floor - 0.2 {
+                return Err("The groove would cut through to the hole.".into());
+            }
+            outside - floor
+        };
         if deep > reach + SAME {
             return Err(format!(
                 "The groove is {} mm deep, this blade reaches {} mm.",
@@ -707,9 +769,13 @@ impl Work<'_> {
         }
         let outline = tool_outline(self.tool).unwrap_or_default();
         let corner = -outline.iter().map(|q| q.z).fold(0.0, f64::min);
-        let cs = ConfigSpace::new(target, &outline);
+        let cs = if inside {
+            ConfigSpace::new(&mirror(target), &outline)
+        } else {
+            ConfigSpace::new(target, &outline)
+        };
         let positions = ops::groove_positions(-from - width, -from, w, corner);
-        let base = self.recommended(OperationClass::Grooving, 2.0 * outside);
+        let base = self.recommended(OperationClass::Grooving, 2.0 * outside.min(floor.max(hole)));
         let vc = self.asked.speed.unwrap_or(base.cutting_speed);
         let cut = |feed: f64| {
             let c = CuttingData {
@@ -717,9 +783,65 @@ impl Work<'_> {
                 feed_per_rev: feed,
                 ..base
             };
-            let path = ops::plunges(&cs, &positions, outside + corner + CLEARANCE, feed);
-            let why = format!("groove Ø{} x {}", mm(diameter), mm(width));
+            let path = if inside {
+                let top = -way + corner + RETRACT;
+                let cuts = ops::plunges(&cs, &positions, top, feed);
+                let mut p = Toolpath::new(Zr::new(front + corner + CLEARANCE, top));
+                p.rapid(cuts.start);
+                p.moves.extend(cuts.moves);
+                p.rapid(p.start);
+                mirror_path(&p)
+            } else {
+                ops::plunges(&cs, &positions, outside + corner + CLEARANCE, feed)
+            };
+            let side = if inside { "inside " } else { "" };
+            let why = format!("{side}groove Ø{} x {}", mm(diameter), mm(width));
             vec![self.operation(OperationKind::Grooving, c, Self::speed(c), &path, &why)]
+        };
+        let feed = self.gentle(base.feed_per_rev, 0.02, cut);
+        let suggested = Numbers {
+            speed: Some(base.cutting_speed),
+            feed: Some(feed),
+            ..Numbers::default()
+        };
+        Ok((cut(self.asked.feed.unwrap_or(feed)), suggested))
+    }
+
+    /// A centre hole, for a drill to start in or for the tailstock's centre: one feed to the
+    /// depth ISO 6411 gives with its size.
+    fn centre(&self) -> Result<Cut, Stop> {
+        let ToolKind::CentreDrill { hole, .. } = self.tool.kind else {
+            return Err("This tool is no centre drill.".into());
+        };
+        let front = front_of(self.standing);
+        let (open, outside) =
+            extent(self.standing, front - 0.01, front).unwrap_or((0.0, self.wp.stock_radius));
+        if open > SAME {
+            return Err("There already is a hole in the middle.".into());
+        }
+        if hole.diameter / 2.0 > outside - 0.2 {
+            return Err(format!(
+                "This centre hole is Ø{} mm wide, the bar's end is Ø{} mm.",
+                mm(hole.diameter),
+                mm(2.0 * outside)
+            )
+            .into());
+        }
+        let base = self.recommended(OperationClass::Drilling, hole.diameter);
+        let vc = self.asked.speed.unwrap_or(base.cutting_speed);
+        let rpm = self.setup.machine.rpm_for(vc, hole.diameter);
+        let cut = |feed: f64| {
+            let c = CuttingData {
+                cutting_speed: vc,
+                feed_per_rev: feed,
+                ..base
+            };
+            let mut p = Toolpath::new(Zr::new(front + CLEARANCE, 0.0));
+            p.feed(Zr::new(front - hole.depth, 0.0), feed);
+            p.rapid(p.start);
+            let why = format!("centre hole {}", hole.designation());
+            let spindle = Spindle::Fixed { rpm };
+            vec![self.operation(OperationKind::CentreDrilling, c, spindle, &p, &why)]
         };
         let feed = self.gentle(base.feed_per_rev, 0.02, cut);
         let suggested = Numbers {
@@ -783,7 +905,12 @@ impl Work<'_> {
         Ok((cut(self.asked.feed.unwrap_or(feed)), suggested))
     }
 
-    /// The threading cycle and how far (mm) the insert reaches behind its end.
+    /// The threading cycle and how far (mm) it reaches behind the end of the thread.
+    ///
+    /// The spindle turns forward (`M03`), which drives a right-hand screw into the bar (ISO
+    /// 841), so a cut towards the chuck leaves a right-hand thread. A left-hand one is cut the
+    /// other way with the same tool: it starts in a groove behind the thread and runs out over
+    /// the bar's end.
     fn thread(&self, t: &MetricThread, length: f64) -> Result<(Cut, f64), Stop> {
         let rn = self.tool.nose_radius();
         let front = front_of(self.standing);
@@ -797,9 +924,24 @@ impl Work<'_> {
             })?;
         // the point programmed is the tool's tip, a nose radius from the middle of the nose, so
         // that `Z` of the `G76` line is the length asked for
-        let start = front + RUN_IN_PITCHES * t.pitch + rn;
-        let cycle: ThreadCycle = cycle_for(t, start, -length + rn, rn, gap);
-        let behind = self.behind(&cycle, length);
+        let run_in = RUN_IN_PITCHES * t.pitch;
+        let (cycle, behind): (ThreadCycle, f64) = if t.left_hand {
+            // how far along the thread the deepest pass starts after the first point, and the
+            // half width of the insert at the crest
+            let deep = t.depth();
+            let along = deep * COMPOUND_DEG.to_radians().tan();
+            let flank = (deep + rn) * 30f64.to_radians().tan() + rn;
+            let start = -length - run_in - along - flank;
+            let c = cycle_for(t, start, front + along + flank + CONTACT_CLEARANCE, rn, gap);
+            let more = -length - start;
+            // (for a shoulder behind the groove)
+            let back = self.behind(&c, length + more) + rn;
+            (c, more + back)
+        } else {
+            let c = cycle_for(t, front + run_in + rn, -length + rn, rn, gap);
+            let behind = self.behind(&c, length);
+            (c, behind)
+        };
         let base = self.recommended(OperationClass::Threading, t.diameter);
         let vc = self.asked.speed.unwrap_or(base.cutting_speed);
         // the spindle turns no faster than the slide can follow with one pitch a turn
@@ -813,7 +955,17 @@ impl Work<'_> {
         };
         let why = format!("{} x {}", t.designation(), mm(length));
         let spindle = Spindle::Fixed { rpm };
-        let mut op = self.operation(OperationKind::Threading, c, spindle, &cycle.path(), &why);
+        let path = if t.left_hand && t.internal {
+            // in through the front, not through the wall
+            let mut p = Toolpath::new(Zr::new(front + run_in + rn, cycle.drive_r));
+            let cuts = cycle.path();
+            p.rapid(cuts.start);
+            p.moves.extend(cuts.moves);
+            p
+        } else {
+            cycle.path()
+        };
+        let mut op = self.operation(OperationKind::Threading, c, spindle, &path, &why);
         op.thread = Some(cycle);
         let suggested = Numbers {
             speed: Some(base.cutting_speed),
@@ -983,10 +1135,27 @@ fn region(shape: &Shape, tool: &Tool, standing: &Region) -> Result<Region, Stop>
             MultiPolygon(vec![polygon(&p)])
         }
         Shape::Groove {
+            inside,
             diameter,
             from,
             width,
-        } => one(-from - width, -from, diameter / 2.0, far),
+        } => {
+            let (r0, r1) = if inside {
+                (0.0, diameter / 2.0)
+            } else {
+                (diameter / 2.0, far)
+            };
+            one(-from - width, -from, r0, r1)
+        }
+        Shape::Centre => match tool.kind {
+            ToolKind::CentreDrill { hole, .. } => {
+                let end = front_of(standing);
+                let mut p = vec![Zr::new(end, 0.0)];
+                p.extend(hole.wall().iter().map(|q| Zr::new(end + q.z, q.r)));
+                MultiPolygon(vec![polygon(&p)])
+            }
+            _ => return Err("This tool is no centre drill.".into()),
+        },
         Shape::Drill { depth } => match tool.kind {
             ToolKind::Drill {
                 diameter,
@@ -1037,7 +1206,9 @@ fn crest(
     // sizes written to 1 µm
     let slack = 1e-3;
     let name = t.designation();
-    let room = length + behind + 0.1;
+    // a left-hand thread brings a groove for the room behind it
+    let shoulder = if t.left_hand { 0.0 } else { behind };
+    let room = length + shoulder + 0.1;
     let set = |diameter: f64| -> Option<Fix> {
         let diameter = (diameter * 1000.0).round() / 1000.0;
         let near = |d: f64| (d - diameter).abs() < t.pitch;
@@ -1048,11 +1219,11 @@ fn crest(
                 Shape::Turn {
                     diameter: d,
                     length: l,
-                } if !t.internal && l >= length + behind - SAME => Some((j, d)),
+                } if !t.internal && l >= length + shoulder - SAME => Some((j, d)),
                 Shape::Bore {
                     diameter: d,
                     depth: l,
-                } if t.internal && l >= length + behind - SAME => Some((j, d)),
+                } if t.internal && l >= length + shoulder - SAME => Some((j, d)),
                 _ => None,
             }
         });
@@ -1096,6 +1267,9 @@ fn crest(
             )
             .into());
         }
+        if t.left_hand {
+            return start_groove(t, length, behind, i, after > t.cut_diameters().1);
+        }
         if after < now - slack {
             return Err(format!(
                 "The tool needs {} mm behind the end of the thread. The hole has to be bored that \
@@ -1124,6 +1298,9 @@ fn crest(
         )
         .into());
     }
+    if t.left_hand {
+        return start_groove(t, length, behind, i, after < t.cut_diameters().1);
+    }
     if after > now + slack {
         return Err(format!(
             "The tool needs {} mm behind the end of the thread to keep off the shoulder. Make the \
@@ -1133,6 +1310,45 @@ fn crest(
         .into());
     }
     Ok(())
+}
+
+/// A left-hand thread needs a groove behind it, `free` when it is there, in which the
+/// tool comes down and the slide gets up to its speed.
+fn start_groove(
+    t: &MetricThread,
+    length: f64,
+    behind: f64,
+    before: usize,
+    free: bool,
+) -> Result<(), Stop> {
+    if free {
+        return Ok(());
+    }
+    let root = t.cut_diameters().1;
+    let deeper = if t.internal {
+        2.0 * RELIEF
+    } else {
+        -2.0 * RELIEF
+    };
+    let diameter = (10.0 * (root + deeper)).round() / 10.0;
+    let width = (10.0 * behind).ceil() / 10.0;
+    Err(Stop(
+        format!(
+            "A left-hand thread is cut from the back to the front. It needs a groove behind it to \
+             start in, Ø{} mm and {} mm wide.",
+            mm(diameter),
+            mm(width)
+        ),
+        Some(Fix::Insert {
+            before,
+            shape: Shape::Groove {
+                inside: t.internal,
+                diameter,
+                from: length,
+                width,
+            },
+        }),
+    ))
 }
 
 /// The tool of the set that suits a step best.
@@ -1181,6 +1397,15 @@ fn best<'a>(setup: &'a Setup, shape: &Shape, standing: &Region) -> Option<&'a To
                 if reach >= need - SAME { w } else { 1e3 - reach }
             })
         }
+        // the largest hole that leaves a rim: it guides a drill and carries a centre best
+        Shape::Centre => {
+            let end = extent(standing, front - 0.01, front).map_or(0.0, |e| 2.0 * e.1);
+            least(&|t| match t.kind {
+                ToolKind::CentreDrill { hole, .. } if hole.diameter + 1.0 <= end => -hole.diameter,
+                ToolKind::CentreDrill { hole, .. } => 1e3 + hole.diameter,
+                _ => f64::INFINITY,
+            })
+        }
         // a common size for a first hole, until the operator picks one
         Shape::Drill { .. } => least(&|t| match t.kind {
             ToolKind::Drill { diameter, .. } => (diameter - 10.0).abs(),
@@ -1215,7 +1440,7 @@ fn usable(n: &Numbers) -> Result<(), String> {
 fn sound(shape: &Shape, setup: &Setup) -> Result<(), String> {
     let deepest = setup.out - setup.front - setup.machine.chuck.jaw_clearance;
     let (length, others): (f64, Vec<f64>) = match *shape {
-        Shape::Face => return Ok(()),
+        Shape::Face | Shape::Centre => return Ok(()),
         Shape::Turn { diameter, length } => (length, vec![diameter]),
         Shape::Bore { diameter, depth } => (depth, vec![diameter]),
         Shape::Chamfer { size, at, .. } => {
@@ -1228,6 +1453,7 @@ fn sound(shape: &Shape, setup: &Setup) -> Result<(), String> {
             diameter,
             from,
             width,
+            ..
         } => {
             if from < 0.0 {
                 return Err("The groove cannot start in front of the zero.".into());
@@ -1435,6 +1661,10 @@ fn one_step(
             thread.designation(),
             mm(thread.pitch)
         ),
+        Shape::Groove { inside: true, .. } => {
+            "None of these tools cuts grooves in a hole.".to_string()
+        }
+        Shape::Centre => "There is no centre drill among these tools.".to_string(),
         _ => "No tool of this set can do this.".to_string(),
     })?;
     let work = Work {
@@ -1471,10 +1701,12 @@ fn one_step(
             work.chamfer(inside, size, at)?
         }
         Shape::Groove {
+            inside,
             diameter,
             from,
             width,
-        } => work.groove(diameter, from, width, &after)?,
+        } => work.groove(inside, diameter, from, width, &after)?,
+        Shape::Centre => work.centre()?,
         Shape::Drill { depth } => {
             let diameter = match tool.kind {
                 ToolKind::Drill { diameter, .. } => diameter,
