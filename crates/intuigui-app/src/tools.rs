@@ -17,7 +17,8 @@ use intuigui_protocol::{
 };
 
 use crate::design::{self, Role, space, text};
-use crate::pad::{self, Keys, Side};
+use crate::layout;
+use crate::pad::{self, Clear, Keys, Side};
 
 /// Offsets that differ by less than this are the same (the tool table holds 1 nm steps in
 /// millimetres, LinuxCNC's status six decimals).
@@ -380,20 +381,22 @@ impl ToolsPage {
 
         let mut set: Vec<(String, Command)> = Vec::new();
         let area = ui.available_rect_before_wrap();
-        let left = ((area.width() - space::M) * 0.36).round();
-        let column = |ui: &mut Ui, name: &str, x: f32, w: f32| {
-            ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt(("tools page", name))
-                    .max_rect(egui::Rect::from_min_size(
-                        egui::pos2(x, area.top()),
-                        egui::vec2(w, area.height()),
-                    ))
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
-            )
+        // upright: the list over the zero point, beside the picked tool; the test cuts of
+        // "Set all" need the whole width
+        let upright = layout::upright(ui.ctx());
+        let (list_at, work_at, zero_at) = if !upright {
+            let [l, r] = layout::columns(area, [0.36, 0.64]);
+            (l, r, None)
+        } else if self.task == Task::SetAll {
+            let (l, r) = area.split_top_bottom_at_fraction(0.28);
+            (l, r.with_min_y(l.bottom() + space::M), None)
+        } else {
+            let [side, r] = layout::columns(area, [0.44, 0.56]);
+            let (l, z) = side.split_top_bottom_at_fraction(0.5);
+            (l, r, Some(z.with_min_y(l.bottom() + space::M)))
         };
 
-        let mut list = column(ui, "list", area.left(), left);
+        let mut list = layout::part(ui, "tools list", list_at);
         ScrollArea::vertical()
             .id_salt("tool list")
             .auto_shrink([false, false])
@@ -422,8 +425,21 @@ impl ToolsPage {
                 }
             });
 
-        let x = area.left() + left + space::M;
-        let mut rest = column(ui, "work", x, area.right() - x);
+        if let Some(at) = zero_at {
+            ScrollArea::vertical()
+                .id_salt("zero point")
+                .auto_shrink([false, false])
+                .show(&mut layout::part(ui, "tools zero", at), |ui| {
+                    let bar = ui.spacing().scroll.allocated_width().max(space::S);
+                    ui.set_width(ui.available_width() - bar);
+                    ui.spacing_mut().item_spacing.x = space::S;
+                    position(ui, s);
+                    ui.add_space(space::S);
+                    self.zero_point(ui, s, in_place, why_not.is_none(), &mut set);
+                });
+        }
+
+        let mut rest = layout::part(ui, "tools work", work_at);
         ScrollArea::vertical()
             .id_salt("tool work")
             .auto_shrink([false, false])
@@ -444,6 +460,13 @@ impl ToolsPage {
                     ui.spacing_mut().item_spacing.x = space::S;
                     self.task_choice(ui);
                     self.set_all.ui(ui, s, &table, why_not, out);
+                    return;
+                }
+                if upright {
+                    if let Some(t) = picked {
+                        ui.spacing_mut().item_spacing.x = space::S;
+                        self.tool_column(ui, s, t, can, &mut set);
+                    }
                     return;
                 }
                 ui.spacing_mut().item_spacing.x = space::M;
@@ -814,6 +837,7 @@ impl ToolsPage {
 
 /// Where the tool is, small: what a touch-off starts from.
 fn position(ui: &mut Ui, s: &MachineStatus) {
+    let top = ui.cursor().min;
     card(ui, "Tool position (work, mm)", |ui| {
         ui.horizontal(|ui| {
             for (name, v) in [
@@ -826,6 +850,8 @@ fn position(ui: &mut Ui, s: &MachineStatus) {
             }
         });
     });
+    let shown = egui::Rect::from_min_max(top, egui::pos2(ui.max_rect().right(), ui.cursor().top()));
+    pad::keep_clear(ui.ctx(), shown, Clear::Shows);
 }
 
 /// What an offset is and what it will become.
@@ -853,13 +879,32 @@ pub(crate) fn preview_of(ui: &mut Ui, name: &str, now: f64, new: Option<f64>) {
 }
 
 pub(crate) fn field(ui: &mut Ui, label: &str, typed: &mut String, enabled: bool) {
-    ui.horizontal(|ui| {
-        let l = ui.label(label);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(RichText::new("mm").color(design::palette(ui.ctx()).ink_muted));
-            typed_number(ui, label, typed, enabled, 120.0).labelled_by(l.id);
-        });
+    labelled_row(ui, label, 120.0 + UNIT, |ui, l| {
+        ui.label(RichText::new("mm").color(design::palette(ui.ctx()).ink_muted));
+        typed_number(ui, label, typed, enabled, 120.0).labelled_by(l);
     });
+}
+
+/// Room for "mm" and the gaps beside a number.
+const UNIT: f32 = 48.0;
+
+/// A label and, at the right edge, what `add` draws from right to left in `width`. Where both
+/// do not fit beside each other, the label stands on a line of its own.
+fn labelled_row(ui: &mut Ui, label: &str, width: f32, add: impl FnOnce(&mut Ui, egui::Id)) {
+    let words =
+        ui.painter()
+            .layout_no_wrap(label.to_string(), text::body(), egui::Color32::PLACEHOLDER);
+    let right = egui::Layout::right_to_left(egui::Align::Center);
+    if words.size().x + space::S + width <= ui.available_width() {
+        ui.horizontal(|ui| {
+            let l = ui.label(label).id;
+            ui.with_layout(right, |ui| add(ui, l));
+        });
+    } else {
+        let l = ui.label(label).id;
+        let row = egui::vec2(ui.available_width(), design::TOUCH_MIN);
+        ui.allocate_ui_with_layout(row, right, |ui| add(ui, l));
+    }
 }
 
 /// The number of a new tool. Its pad opens beside the list, clear of the button to add it.
@@ -894,17 +939,14 @@ fn field_and_set(
     position: Option<f64>,
 ) -> Option<f64> {
     let mut pressed = false;
-    ui.horizontal(|ui| {
-        let l = ui.label(label);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let s = Role::Neutral.swatch(ui.ctx());
-            let b = Button::new(RichText::new(button).font(text::body()).color(s.text))
-                .fill(s.fill)
-                .min_size(egui::vec2(80.0, design::TOUCH_MIN));
-            pressed = ui.add_enabled(enabled && position.is_some(), b).clicked();
-            ui.label(RichText::new("mm").color(design::palette(ui.ctx()).ink_muted));
-            typed_number(ui, label, typed, enabled, 90.0).labelled_by(l.id);
-        });
+    labelled_row(ui, label, 90.0 + UNIT + 88.0, |ui, l| {
+        let s = Role::Neutral.swatch(ui.ctx());
+        let b = Button::new(RichText::new(button).font(text::body()).color(s.text))
+            .fill(s.fill)
+            .min_size(egui::vec2(80.0, design::TOUCH_MIN));
+        pressed = ui.add_enabled(enabled && position.is_some(), b).clicked();
+        ui.label(RichText::new("mm").color(design::palette(ui.ctx()).ink_muted));
+        typed_number(ui, label, typed, enabled, 90.0).labelled_by(l);
     });
     position.filter(|_| pressed)
 }

@@ -20,6 +20,7 @@ use intuigui_protocol::ToolEntry;
 use serde::{Deserialize, Serialize};
 
 use crate::design::{self, Role, space, text};
+use crate::layout::{self, Main};
 use crate::pad::{self, Keys, Side};
 use crate::scan::{MENU, action, button, choice_of, error_note, mm, muted, number};
 use crate::set_tools::same_name;
@@ -484,24 +485,12 @@ impl CyclesPage {
     /// the program page; `idle` says that no program runs there.
     pub fn ui(&mut self, ui: &mut Ui, idle: bool) -> Option<Vec<(String, String)>> {
         self.refresh(ui.ctx());
-        let gap = space::M;
-        let total = ui.available_width() - 2.0 * gap;
-        let widths = [total * 0.25, total * 0.44, total * 0.31];
-        let height = ui.available_height();
-        let mut at = ui.cursor().min;
-        let mut cols: Vec<Ui> = Vec::new();
-        for (i, w) in widths.iter().enumerate() {
-            let rect = egui::Rect::from_min_size(at, egui::vec2(*w, height));
-            cols.push(
-                ui.new_child(
-                    egui::UiBuilder::new()
-                        .id_salt(("cycles-column", i))
-                        .max_rect(rect)
-                        .layout(egui::Layout::top_down(egui::Align::Min)),
-                ),
-            );
-            at.x += w + gap;
-        }
+        // upright: the part over the steps and their form
+        let upright = layout::upright(ui.ctx());
+        let area = ui.available_rect_before_wrap();
+        let shares = [0.25, 0.44, 0.31];
+        let parts = layout::three(area, upright, shares, Main::Above(0.45));
+        let mut cols = [0, 1, 2].map(|i| layout::part(ui, ("cycles-column", i), parts[i]));
         crate::tools::card(&mut cols[0], "Steps", |ui| self.list(ui));
         self.drawing(&mut cols[1]);
         let taken = self.verdict(&mut cols[1], idle);

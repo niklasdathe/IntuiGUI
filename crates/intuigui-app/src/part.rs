@@ -937,12 +937,16 @@ impl OpenPart {
                 }
                 ready
             });
-        let (go, change) = ui
-            .horizontal(|ui| {
+        // an empty row would still take the height of a button
+        let (go, change) = if main.is_none() && !change {
+            (false, false)
+        } else {
+            ui.horizontal(|ui| {
                 let change = change && button(ui, "Change the set-up", Role::Neutral, CHANGE, true);
                 (main.is_some_and(|l| action(ui, l, shown.inner)), change)
             })
-            .inner;
+            .inner
+        };
         if change {
             self.forget_plan();
         } else if go {
