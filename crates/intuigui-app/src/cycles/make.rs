@@ -1423,6 +1423,12 @@ fn one_step(
         None => best(setup, &s.shape, standing),
     };
     let tool = tool.ok_or_else(|| match &s.shape {
+        _ if let Some(id) = &s.tool => match setup.tools.get(id) {
+            Some(_) => "The tool chosen for this step cannot do it. Choose another.".to_string(),
+            None => {
+                "The tool chosen for this step is not in the machine. Choose another.".to_string()
+            }
+        },
         Shape::Thread { thread, .. } => format!(
             "No tool of this set cuts {}, pitch {} mm.",
             thread.designation(),

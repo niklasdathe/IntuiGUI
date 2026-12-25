@@ -22,7 +22,15 @@ const PANEL: egui::Vec2 = egui::vec2(1280.0, 800.0);
 
 /// The cycles page on a stand-in lathe that is on and homed.
 fn page(c: MockConfig, size: egui::Vec2) -> H {
+    page_in(None, c, size)
+}
+
+/// The same, with a folder for programs and saved lists.
+fn page_in(dir: Option<&Path>, c: MockConfig, size: egui::Vec2) -> H {
     let mut gui = IntuiGui::new(Box::new(MockLathe::new(c)));
+    if let Some(d) = dir {
+        gui.machine.set_program_dir(d.to_path_buf());
+    }
     for cmd in [
         Command::ResetEmergencyStop,
         Command::PowerOn,
@@ -184,4 +192,102 @@ fn the_page_makes_the_program_that_runs_on_linuxcnc() {
         std::fs::copy(program, &expected).unwrap_or_else(|e| panic!("{e}"));
     }
     assert_eq!(text(program), text(&expected));
+}
+
+/// An empty folder for programs.
+fn folder(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("intuigui-cycles-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    dir
+}
+
+/// The text of the program on the program page.
+fn program(h: &H) -> String {
+    let page = h.state().machine.program_page();
+    let p = page
+        .selected_program()
+        .unwrap_or_else(|| panic!("no program"));
+    std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{e}"))
+}
+
+// Reference: issue #143, "a saved list opened again gives the same program, byte for byte, on
+// the same lathe and tool table": the program before is the one expected after.
+#[test]
+fn a_list_outlives_a_restart_and_gives_the_same_program_again() {
+    let dir = folder("kept");
+    let start = |c| page_in(Some(&dir), c, PANEL);
+    let mut h = start(MockConfig::modulathe_v2());
+    pin(&mut h);
+    let first = program(&h);
+    // closed without saving, and there again
+    drop(h);
+    let mut h = start(MockConfig::modulathe_v2());
+    wait_for(&mut h, TAKE);
+    h.get_by_label("7  Part off");
+    press(&mut h, TAKE);
+    assert_eq!(program(&h), first);
+
+    press(&mut h, "Cycles");
+    press(&mut h, "Saved lists");
+    h.get_by_label("No list is saved yet.");
+    enter(&mut h, "Name", "Pin M10");
+    press(&mut h, "Save the steps");
+    h.get_by_label("Saved.");
+    h.get_by_label("The same program as when \"Pin M10\" was saved.");
+
+    // a change is not saved by itself, and never dropped without a question
+    press(&mut h, "2  Turn");
+    enter(&mut h, "Length", "14");
+    wait_for(&mut h, TAKE);
+    press(&mut h, "Saved lists");
+    press(&mut h, "Start a new list");
+    h.get_by_label("These steps are not saved.");
+    press(&mut h, "Drop them");
+    assert!(h.query_by_label("1  Face").is_none());
+    wait_for(&mut h, "Add the first step.");
+
+    press(&mut h, "Saved lists");
+    h.key_press(egui::Key::Escape);
+    h.step();
+    press(&mut h, "Pin M10");
+    picture(&mut h, "lists");
+    press(&mut h, "Open");
+    wait_for(&mut h, "The same program as when");
+    picture(&mut h, "opened");
+    press(&mut h, TAKE);
+    assert_eq!(program(&h), first);
+    drop(h);
+
+    // on another lathe the page says so
+    let mut h = start(MockConfig::intui_lathe());
+    wait_for(&mut h, "Not the program that \"Pin M10\" was saved with");
+    picture(&mut h, "other-lathe");
+    h.get_by_label_contains("it was saved for the ModuLathe v2");
+
+    press(&mut h, "Saved lists");
+    press(&mut h, "Pin M10");
+    press(&mut h, "Delete");
+    press(&mut h, "Delete it");
+    h.get_by_label("No list is saved yet.");
+    h.get_by_label("1  Face");
+    std::fs::remove_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+}
+
+// Regression: our own format. A damaged file costs the list, never the page.
+#[test]
+fn a_damaged_list_is_reported() {
+    let dir = folder("damaged");
+    let lists = dir.join("cycles");
+    std::fs::create_dir_all(&lists).unwrap_or_else(|e| panic!("{e}"));
+    for f in ["current.json", "half.cycles.json"] {
+        std::fs::write(lists.join(f), "{\"format\": \"intuig").unwrap_or_else(|e| panic!("{e}"));
+    }
+    let mut h = page_in(Some(&dir), MockConfig::modulathe_v2(), PANEL);
+    press(&mut h, "Saved lists");
+    h.get_by_label_contains("The last list is lost");
+    press(&mut h, "half");
+    press(&mut h, "Open");
+    h.get_by_label_contains("\"half\" cannot be opened");
+    std::fs::remove_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
 }
