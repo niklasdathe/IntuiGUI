@@ -18,6 +18,7 @@ pub mod program;
 pub mod report;
 pub mod scan;
 pub mod scan_cycle;
+pub mod scan_turret;
 mod set_tools;
 pub mod stop;
 pub mod tools;
