@@ -23,7 +23,11 @@ use serde::{Deserialize, Serialize};
 /// 3: [`Capabilities`] has the spindle's top speed and whether the screen can end the controller.
 ///
 /// 4: tools can be added, removed and renamed ([`Command::AddTool`] and so on).
-pub const PROTOCOL_VERSION: u32 = 4;
+///
+/// 5: tools have wear ([`ToolEntry::x_wear`], [`ToolValues::x_wear`]).
+///
+/// 6: [`Capabilities`] has the axes' limits.
+pub const PROTOCOL_VERSION: u32 = 6;
 
 /// A machine axis, by its ISO 841 letter.
 ///
@@ -315,12 +319,13 @@ pub enum Command {
     /// that is on, homed and idle. A tool or value the controller does not take is
     /// refused, reported as [`Event::Error`], or both.
     ToolInPlace(u32),
-    /// Write a tool's values into the tool table. The offsets of the tool in use take
-    /// effect at once.
+    /// Write a tool's values into the tool table, its wear included. The offsets of the
+    /// tool in use take effect at once.
     SetTool(ToolValues),
     /// Touch off the tool in use: set its offset in the tool table so that the present
     /// position along `axis` reads `position` in the active work coordinate system, and
-    /// apply it.
+    /// apply it. The tip is measured as it is now, so its wear along `axis` starts again
+    /// from 0.
     TouchOffTool {
         /// Axis that touches.
         axis: Axis,
@@ -412,6 +417,11 @@ pub enum IoValue {
 
 /// One tool the controller knows, as its tool table holds it. Lengths in millimetres.
 ///
+/// The offsets are the ones the controller applies, so they include the wear: what a
+/// correction has added since the tool was last touched off. The tool's own offset is the
+/// rest, [`ToolEntry::own_offset`]. No standard for wear offsets was found; keeping the two
+/// apart is common practice on turning controls.
+///
 /// The fields are those a lathe needs: ISO 841 axes (X radial, Z along the spindle) for
 /// the offsets, the cutting edge's nose radius (ISO 13399 `RE`) and the tool tip's
 /// orientation, numbered as LinuxCNC's lathe tool orientations 0–9 (LinuxCNC
@@ -423,10 +433,14 @@ pub struct ToolEntry {
     pub number: u32,
     /// Pocket or turret station, if the controller keeps one.
     pub pocket: Option<u32>,
-    /// Length offset along X (radial), mm.
+    /// Length offset along X (radial), wear included, mm.
     pub x_offset: f64,
-    /// Length offset along Z, mm.
+    /// Length offset along Z, wear included, mm.
     pub z_offset: f64,
+    /// The part of `x_offset` that is wear, mm (radial).
+    pub x_wear: f64,
+    /// The part of `z_offset` that is wear, mm.
+    pub z_wear: f64,
     /// Nose radius, mm.
     pub nose_radius: f64,
     /// Tip orientation 0–9, if the controller keeps one.
@@ -435,15 +449,30 @@ pub struct ToolEntry {
     pub comment: String,
 }
 
+impl ToolEntry {
+    /// The tool's own offset along `axis`, without its wear; 0 for other axes than `X` and `Z`.
+    pub fn own_offset(&self, axis: Axis) -> f64 {
+        match axis {
+            Axis::X => self.x_offset - self.x_wear,
+            Axis::Z => self.z_offset - self.z_wear,
+            _ => 0.0,
+        }
+    }
+}
+
 /// The values of a tool that [`Command::SetTool`] writes; as in [`ToolEntry`].
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ToolValues {
     /// Tool number, one the table holds.
     pub number: u32,
-    /// Length offset along X (radial), mm.
+    /// Length offset along X (radial), wear included, mm.
     pub x_offset: f64,
-    /// Length offset along Z, mm.
+    /// Length offset along Z, wear included, mm.
     pub z_offset: f64,
+    /// The part of `x_offset` that is wear, mm (radial).
+    pub x_wear: f64,
+    /// The part of `z_offset` that is wear, mm.
+    pub z_wear: f64,
     /// Nose radius, mm.
     pub nose_radius: f64,
     /// Tip orientation 0–9.
@@ -472,6 +501,18 @@ pub struct TopSpeed {
     pub reverse: f64,
 }
 
+/// How far an axis may go, in machine coordinates (mm, degrees for a rotary axis; `X` as a
+/// radius). The controller refuses to move past it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct AxisLimit {
+    /// The axis.
+    pub axis: Axis,
+    /// Lowest position.
+    pub min: f64,
+    /// Highest position.
+    pub max: f64,
+}
+
 /// What a controller can do, so the screen shows only what works.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Capabilities {
@@ -482,6 +523,8 @@ pub struct Capabilities {
     pub machine: Option<String>,
     /// Configured axes, ISO 841 order.
     pub axes: Vec<Axis>,
+    /// Limits of the axes, as far as the controller gives them.
+    pub limits: Vec<AxisLimit>,
     /// Number of spindles.
     pub spindles: u8,
     /// Top speed of the first spindle, if the controller knows one.
@@ -604,6 +647,8 @@ mod tests {
                     number: 2,
                     x_offset: -1.5,
                     z_offset: 4.0,
+                    x_wear: 0.02,
+                    z_wear: 0.0,
                     nose_radius: 0.4,
                     orientation: 2,
                 }),

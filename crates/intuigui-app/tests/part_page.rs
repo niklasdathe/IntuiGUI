@@ -42,6 +42,8 @@ fn table(name: &str) -> Vec<ToolEntry> {
             pocket: word(words, 'P').map(|p| p as u32),
             x_offset: word(words, 'X')?,
             z_offset: word(words, 'Z')?,
+            x_wear: 0.0,
+            z_wear: 0.0,
             nose_radius: word(words, 'D')? / 2.0,
             orientation: word(words, 'Q').map(|q| q as u8),
             comment: comment.trim().into(),

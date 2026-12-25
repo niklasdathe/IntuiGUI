@@ -20,20 +20,22 @@ pub mod queue;
 pub mod rsh;
 #[cfg(unix)]
 pub mod setup;
+pub mod wear;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use intuigui_controller::Controller;
 use intuigui_protocol::{
-    Axis, Capabilities, Command, CommandError, Event, HIGHEST_TOOL, IoValue, MachineState,
-    MachineStatus, ProgramState, SpindleDirection, SpindleStatus, ToolChanger, ToolEntry, TopSpeed,
-    WORK_OFFSETS,
+    Axis, AxisLimit, Capabilities, Command, CommandError, Event, HIGHEST_TOOL, IoValue,
+    MachineState, MachineStatus, ProgramState, SpindleDirection, SpindleStatus, ToolChanger,
+    ToolEntry, TopSpeed, WORK_OFFSETS,
 };
 
 use hal::HalCmd;
 use queue::{Kind, Queue};
 use rsh::{Rsh, RshConfig, RshError};
+use wear::Wear;
 
 /// Settings for the LinuxCNC backend.
 #[derive(Debug, Clone)]
@@ -212,6 +214,33 @@ pub struct LinuxCnc {
     table_text: String,
 }
 
+/// The limits of `axis`, driven by `joint`, from the machine's configuration (LinuxCNC
+/// documentation, "INI Configuration", `[AXIS_<letter>]` and `[JOINT_<num>]`: `MIN_LIMIT` and
+/// `MAX_LIMIT`). A move must keep both sections, so the tighter value counts. `None` when a
+/// side has no limit.
+fn axis_limit(
+    axis: Axis,
+    joint: Option<usize>,
+    mut ini: impl FnMut(&str) -> Option<String>,
+) -> Option<AxisLimit> {
+    let mut read = |name: &str| -> Vec<f64> {
+        let joint = joint.map(|j| format!("JOINT_{j}"));
+        [Some(format!("AXIS_{}", axis.letter())), joint]
+            .into_iter()
+            .flatten()
+            .filter_map(|section| {
+                let answer = ini(&format!("{name} {section}"))?;
+                answer.split_once('=')?.1.trim().parse().ok()
+            })
+            .collect()
+    };
+    Some(AxisLimit {
+        axis,
+        min: read("MIN_LIMIT").into_iter().reduce(f64::max)?,
+        max: read("MAX_LIMIT").into_iter().reduce(f64::min)?,
+    })
+}
+
 /// The tool table file's text. LinuxCNC can cut a name inside a letter such as `ü`.
 fn read_table(path: &std::path::Path) -> Result<String, CommandError> {
     std::fs::read(path)
@@ -279,6 +308,13 @@ impl LinuxCnc {
             .ok()
             .and_then(|r| r.split_once('=').and_then(|(_, v)| v.trim().parse().ok()))
             .unwrap_or(1);
+        let limits = axes
+            .iter()
+            .filter_map(|&axis| {
+                let joint = joint_axes.iter().position(|a| *a == axis);
+                axis_limit(axis, joint, |entry| rsh.get(&format!("ini {entry}")).ok())
+            })
+            .collect();
         // "INI Configuration", `[SPINDLE_<num>]`: `MAX_FORWARD_VELOCITY` is in rpm and holds
         // in reverse too, unless `MAX_REVERSE_VELOCITY` (negative) says otherwise.
         let mut speed = |name: &str| -> Option<f64> {
@@ -321,6 +357,7 @@ impl LinuxCnc {
                 controller: "LinuxCNC (linuxcncrsh)".into(),
                 machine,
                 axes,
+                limits,
                 spindles,
                 top_speed,
                 rapid_override: false,
@@ -507,6 +544,50 @@ impl LinuxCnc {
             .map(|t| (t.number, t.comment))
             .collect();
         Ok(())
+    }
+
+    /// Set a tool's wear in the file beside the tool table: `new` gives it from the wear the
+    /// file holds now. Returns the wear from before, to put back if the table is not written.
+    fn change_wear(
+        &mut self,
+        number: u32,
+        new: impl FnOnce(Wear) -> Wear,
+    ) -> Result<Wear, CommandError> {
+        let path = wear::path(&self.table_file()?.0);
+        let failed = |e: std::io::Error| CommandError::Refused(format!("{}: {e}", path.display()));
+        let mut all = match std::fs::read(&path) {
+            Ok(b) => wear::parse(&String::from_utf8_lossy(&b)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
+            Err(e) => return Err(failed(e)),
+        };
+        let before = wear::text(&all);
+        let old = all.get(&number).copied().unwrap_or_default();
+        all.insert(number, new(old));
+        let after = wear::text(&all);
+        if after != before {
+            if !path.exists() {
+                std::fs::write(&path, "").map_err(failed)?;
+            }
+            file::replace(&path, &after, None).map_err(failed)?;
+        }
+        Ok(old)
+    }
+
+    /// Send a `G10` block that changes a tool's offsets, and its wear with it. The wear is
+    /// written first: if the block then never runs, the wear does not belong to the table's
+    /// offset and does not count ([`wear`]).
+    fn mdi_with_wear(
+        &mut self,
+        block: &str,
+        number: u32,
+        new: impl FnOnce(Wear) -> Wear,
+    ) -> Result<(), CommandError> {
+        let old = self.change_wear(number, new)?;
+        let sent = self.mdi(block);
+        if sent.is_err() {
+            self.change_wear(number, |_| old)?;
+        }
+        sent
     }
 
     /// `get error`, `get operator_display` or `get operator_text`: `OK` when there is none.
@@ -803,14 +884,15 @@ impl Controller for LinuxCnc {
             Command::ToolInPlace(tool) => self.mdi(&format!("M61 Q{tool} G43")),
             Command::SetTool(t) => {
                 let w = self.words()?;
-                self.mdi(&format!(
+                let block = format!(
                     "G10 L1 P{} {} {} R{} Q{}",
                     t.number,
                     w.word(Axis::X, t.x_offset),
                     w.word(Axis::Z, t.z_offset),
                     w.length(t.nose_radius),
                     t.orientation
-                ))?;
+                );
+                self.mdi_with_wear(&block, t.number, |_| Wear::of(t))?;
                 if self.tool_in_use()? == t.number {
                     self.mdi("G43")?;
                 }
@@ -823,7 +905,8 @@ impl Controller for LinuxCnc {
                     return Err(CommandError::NotAllowed("no tool is in place".into()));
                 }
                 let word = self.words()?.word(axis, *position);
-                self.mdi(&format!("G10 L10 P{tool} {word}"))?;
+                let block = format!("G10 L10 P{tool} {word}");
+                self.mdi_with_wear(&block, tool, |w| w.without(axis))?;
                 self.mdi("G43")
             }
             Command::SelectWorkOffset(n) => {
@@ -857,7 +940,11 @@ impl Controller for LinuxCnc {
                 self.change_table(|text, table| {
                     known(table, *number)?;
                     Ok(parse::without_tool(text, *number))
-                })
+                })?;
+                // A new tool of this number starts without wear. A line that stays belongs to
+                // the old offsets and does not count.
+                let _ = self.change_wear(*number, |_| Wear::default());
+                Ok(())
             }
             Command::RenameTool { number, name } => {
                 let name = one_line(name)?;
@@ -966,6 +1053,13 @@ impl Controller for LinuxCnc {
         let (path, _) = self.table_file()?;
         let text = read_table(&path)?;
         let mut table = parse::tool_table(&text);
+        let worn = std::fs::read(wear::path(&path)).unwrap_or_default();
+        let worn = wear::parse(&String::from_utf8_lossy(&worn));
+        for t in &mut table {
+            if let Some(w) = worn.get(&t.number) {
+                w.put(t);
+            }
+        }
         let mut cut = false;
         for t in &mut table {
             match self.names.get(&t.number) {

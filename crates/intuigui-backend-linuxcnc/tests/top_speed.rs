@@ -17,7 +17,7 @@ use common::{env_dirs, stage_sim, start_staged};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
 use intuigui_controller::Controller;
 use intuigui_protocol::{
-    Command, CommandError, Event, IoValue, OperatingMode, ProgramState, TopSpeed,
+    Axis, Command, CommandError, Event, IoValue, OperatingMode, ProgramState, TopSpeed,
 };
 
 fn mdi(c: &mut LinuxCnc, block: &str) -> Result<(), CommandError> {
@@ -60,6 +60,15 @@ fn typed_blocks_and_top_speed() {
         reverse: 1500.0,
     };
     assert_eq!(c.capabilities().top_speed, Some(top));
+    // `[AXIS_X]`, `[JOINT_0]`, `[AXIS_Z]` and `[JOINT_1]` of the same file; the limit is held
+    // to LinuxCNC's own refusal in `intuigui-app/tests/messages_live.rs`
+    let limits: Vec<_> = c
+        .capabilities()
+        .limits
+        .iter()
+        .map(|l| (l.axis, l.min, l.max))
+        .collect();
+    assert_eq!(limits, [(Axis::X, -5.0, 67.0), (Axis::Z, -120.0, 280.0)]);
     // `[EMC]MACHINE` of the sim's `configs/modulathe_v2/machine.inc`; no component there
     // knows the load on the motor
     assert_eq!(c.capabilities().machine.as_deref(), Some("ModuLathe v2"));

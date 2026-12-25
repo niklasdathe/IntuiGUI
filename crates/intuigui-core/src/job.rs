@@ -18,6 +18,8 @@
 use intuicam_job::{Block, Finding, Gate, Manifest, Severity, Tool};
 use intuigui_protocol::ToolEntry;
 
+use crate::readback::Checked;
+
 pub use intuicam_job::EXTENSION;
 
 /// What IntuiCAM's check says about one program.
@@ -25,6 +27,8 @@ pub use intuicam_job::EXTENSION;
 pub enum JobCheck {
     /// No job file names the program.
     NotChecked,
+    /// No job file names the program, and it was read back here ([`crate::readback`]).
+    ReadBack(Checked),
     /// A job file names it and nothing blocks it.
     Clear {
         /// The job file's name.
@@ -57,7 +61,7 @@ impl JobCheck {
     /// `true` unless the check blocks the start.
     #[must_use]
     pub fn may_start(&self) -> bool {
-        !matches!(self, JobCheck::Blocked { .. })
+        self.why_not().is_none()
     }
 
     /// The tools the program calls, for a program IntuiCAM cleared.
@@ -73,7 +77,12 @@ impl JobCheck {
     #[must_use]
     pub fn why_not(&self) -> Option<&str> {
         match self {
-            JobCheck::Blocked { reasons, .. } => reasons.first().map(String::as_str),
+            JobCheck::Blocked { reasons, .. } => Some(
+                reasons
+                    .first()
+                    .map_or("Blocked by its job file.", String::as_str),
+            ),
+            JobCheck::ReadBack(c) => c.why_not(),
             _ => None,
         }
     }
@@ -308,6 +317,8 @@ mod tests {
             pocket: Some(number),
             x_offset: 0.0,
             z_offset: 0.0,
+            x_wear: 0.0,
+            z_wear: 0.0,
             nose_radius: r,
             orientation: q,
             comment: String::new(),

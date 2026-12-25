@@ -47,6 +47,10 @@ intuicam-analysis = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1
 # The measurement report (#75).
 intuicam-report = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
 intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
+# Writes the G-code of the cycles page (roadmap step 6.1).
+intuicam-post = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "a1488f252f9d7cd90effb4d5cb391a144e9e7adc" }
+# The plane regions IntuiCAM plans in; the version IntuiCAM uses.
+geo = { version = "0.34", default-features = false }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland", "accesskit"] }
 egui_kittest = { version = "0.38", features = ["wgpu"] }
 image = { version = "0.25", default-features = false, features = ["png"] }

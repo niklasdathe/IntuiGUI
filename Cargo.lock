@@ -1826,6 +1826,7 @@ dependencies = [
  "eframe",
  "egui",
  "egui_kittest",
+ "geo",
  "image",
  "intuicam-analysis",
  "intuicam-cam",
@@ -1833,6 +1834,7 @@ dependencies = [
  "intuicam-io",
  "intuicam-job",
  "intuicam-nc",
+ "intuicam-post",
  "intuicam-project",
  "intuicam-report",
  "intuicam-theme",
@@ -1896,7 +1898,9 @@ dependencies = [
 name = "intuigui-core"
 version = "0.0.0"
 dependencies = [
+ "intuicam-geom",
  "intuicam-job",
+ "intuicam-nc",
  "intuigui-protocol",
 ]
 

@@ -1,0 +1,7 @@
+; Both ends of the arc are inside the X limit (134 mm), its top is not.
+G21 G18 G90 G7 G94
+S900 M3
+G0 X120 Z0
+G3 X120 Z-60 I-20 K-30 F6000
+G0 Z5
+M30
