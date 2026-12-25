@@ -26,7 +26,7 @@ use web_time::Instant;
 
 use intuigui_controller::Controller;
 use intuigui_protocol::{
-    Axis, AxisLimit, Capabilities, Command, CommandError, Event, HIGHEST_TOOL, IoValue,
+    Axis, AxisLimit, Capabilities, Command, CommandError, Event, HIGHEST_TOOL, IoValue, Lid,
     MachineState, MachineStatus, OperatingMode, ProgramState, SpindleDirection, SpindleStatus,
     ToolChanger, ToolEntry, TopSpeed, WORK_OFFSETS,
 };
@@ -45,6 +45,10 @@ pub struct AxisConfig {
     /// Highest velocity, mm/s.
     pub max_velocity: f64,
 }
+
+/// How long a request to open the lid lasts, as on the Intui lathe of `linuxcnc-lathe-sim`
+/// (`[LID]WAIT_S`).
+const LID_WAIT: Duration = Duration::from_secs(30);
 
 /// The machine the stand-in pretends to be.
 #[derive(Debug, Clone, PartialEq)]
@@ -66,6 +70,8 @@ pub struct MockConfig {
     /// Load on the spindle motor while the spindle turns, percent; `None` for a lathe that
     /// does not know it. A fixed number: the stand-in cuts nothing.
     pub spindle_load: Option<f64>,
+    /// Whether it has a lid that it watches and holds shut.
+    pub lid: bool,
     /// Whether the screen can end this controller, as it can end LinuxCNC. A demo has
     /// nothing to end.
     pub shut_down: bool,
@@ -94,6 +100,7 @@ impl MockConfig {
                 reverse: 2000.0,
             }),
             spindle_load: None,
+            lid: false,
             shut_down: false,
         }
     }
@@ -117,6 +124,7 @@ impl MockConfig {
                 reverse: 3500.0,
             }),
             spindle_load: Some(0.0),
+            lid: true,
             ..MockConfig::modulathe_v2()
         }
     }
@@ -244,6 +252,9 @@ pub struct MockLathe {
     spindle: SpindleStatus,
     flood: bool,
     mist: bool,
+    lid: Option<Lid>,
+    /// The request to open the lid lapses then.
+    unlock_until: Duration,
     /// Path and text of the loaded program; read again at each start, with the offsets
     /// that hold then.
     program: Option<(String, String)>,
@@ -318,6 +329,8 @@ impl MockLathe {
             shut_down: cfg.shut_down,
         };
         MockLathe {
+            lid: cfg.lid.then_some(Lid::Locked),
+            unlock_until: Duration::ZERO,
             position: vec![0.0; cfg.axes.len()],
             inch: false,
             tool: 0,
@@ -407,6 +420,7 @@ impl MockLathe {
         let now = self.now();
         let mut dt = (now - self.last).as_secs_f64();
         self.last = now;
+        self.watch_lid();
         if let Some(left) = self.homing_left {
             let rest = left.saturating_sub(Duration::from_secs_f64(dt));
             if rest.is_zero() {
@@ -581,10 +595,37 @@ impl MockLathe {
     }
 
     fn require_on(&self) -> Result<(), CommandError> {
-        if self.state == MachineState::On {
-            Ok(())
-        } else {
-            Err(CommandError::NotAllowed("machine is not on".into()))
+        if self.state != MachineState::On {
+            return Err(CommandError::NotAllowed("machine is not on".into()));
+        }
+        self.require_lid_shut()
+    }
+
+    /// Shut the lid, as the operator does by hand; its latch catches by itself.
+    pub fn shut_lid(&mut self) {
+        if self.lid.is_some() {
+            self.lid = Some(Lid::Locked);
+        }
+    }
+
+    /// Opens the latch once nothing turns or moves; it pushes the lid ajar.
+    fn watch_lid(&mut self) {
+        let still = self.spindle.direction == SpindleDirection::Stopped
+            && self.jog.is_none()
+            && self.homing_left.is_none()
+            && self.program_state != ProgramState::Running
+            && (self.queue.is_empty() || self.program_state == ProgramState::Paused);
+        self.lid = match self.lid {
+            Some(Lid::WaitsForStandstill) if self.now() >= self.unlock_until => Some(Lid::Locked),
+            Some(Lid::WaitsForStandstill) if still => Some(Lid::Open),
+            lid => lid,
+        };
+    }
+
+    fn require_lid_shut(&self) -> Result<(), CommandError> {
+        match self.lid {
+            None | Some(Lid::Locked | Lid::WaitsForStandstill) => Ok(()),
+            _ => Err(CommandError::NotAllowed("the lid is open".into())),
         }
     }
 
@@ -867,6 +908,7 @@ impl MockLathe {
             }],
             flood: self.flood,
             mist: self.mist,
+            lid: self.lid,
             tool: (self.tool != 0).then_some(self.tool),
             program: self.program.as_ref().map(|(p, _)| p.clone()),
             program_line: self.program_line,
@@ -933,6 +975,7 @@ impl Controller for MockLathe {
                 if self.state == MachineState::EmergencyStop {
                     return Err(CommandError::NotAllowed("emergency stop is active".into()));
                 }
+                self.require_lid_shut()?;
                 self.state = MachineState::On;
             }
             Command::PowerOff => {
@@ -1050,12 +1093,14 @@ impl Controller for MockLathe {
                 self.program_state = ProgramState::Paused;
             }
             Command::Resume => {
+                self.require_lid_shut()?;
                 if self.program_state == ProgramState::Paused {
                     self.program_state = ProgramState::Running;
                     self.single_block = false;
                     self.stepping = false;
                 }
             }
+            Command::Step if self.require_lid_shut().is_err() => self.require_lid_shut()?,
             Command::Step => match self.program_state {
                 // From idle, LinuxCNC starts the program held before its first line
                 // (observed on the sim: paused, motion line 0).
@@ -1108,6 +1153,19 @@ impl Controller for MockLathe {
             }
             Command::Flood(on) => self.flood = *on,
             Command::Mist(on) => self.mist = *on,
+            Command::UnlockLid => {
+                if self.lid.is_none() {
+                    return Err(CommandError::Unsupported);
+                }
+                if self.program_state == ProgramState::Running {
+                    return Err(CommandError::NotAllowed("a program is running".into()));
+                }
+                if self.lid == Some(Lid::Locked) {
+                    self.lid = Some(Lid::WaitsForStandstill);
+                    self.unlock_until = self.now() + LID_WAIT;
+                }
+                self.watch_lid();
+            }
             Command::ToolInPlace(n) => {
                 self.require_setup()?;
                 if *n == 0 || self.known_tool(*n) {

@@ -2,7 +2,7 @@
 //! the viewer's page.
 
 use egui::{RichText, Ui};
-use intuigui_protocol::{MachineState, MachineStatus, OperatingMode, ProgramState};
+use intuigui_protocol::{Lid, MachineState, MachineStatus, OperatingMode, ProgramState};
 
 use crate::design::{self, Role, space, text};
 
@@ -22,8 +22,64 @@ pub fn all_homed(s: &MachineStatus) -> bool {
     !s.homed.is_empty() && s.homed.iter().all(|(_, h)| *h)
 }
 
+/// What the lid says that comes before everything else.
+fn lid_headline(s: &MachineStatus) -> Option<Headline> {
+    let on = s.state == MachineState::On;
+    let h = |role, title, detail| {
+        Some(Headline {
+            role,
+            title,
+            detail,
+        })
+    };
+    match s.lid? {
+        Lid::Fault => h(
+            Role::Emergency,
+            "Check the lid",
+            "A sensor says shut although it is open. Look for a magnet there, then unlock again.",
+        ),
+        Lid::CameOpen => h(
+            Role::Emergency,
+            "Lid came open",
+            "The lathe switched itself off. Shut the lid, then reset.",
+        ),
+        Lid::TestNeeded => h(
+            Role::Abnormal,
+            "Try the lid",
+            "Unlock it once and shut it again. This checks its sensors.",
+        ),
+        Lid::Open if on => h(
+            Role::Abnormal,
+            "Lid open",
+            "Nothing turns or moves. Shut the lid to go on.",
+        ),
+        Lid::Unlocked if on => h(
+            Role::Abnormal,
+            "Lid not shut",
+            "Its latch is open. Press the lid shut to go on.",
+        ),
+        Lid::Open | Lid::Unlocked => h(
+            if s.state == MachineState::EmergencyStop {
+                Role::Emergency
+            } else {
+                Role::Abnormal
+            },
+            if s.state == MachineState::EmergencyStop {
+                "Emergency stop"
+            } else {
+                "Switched off"
+            },
+            "Shut the lid first, then switch on again.",
+        ),
+        Lid::Locked | Lid::WaitsForStandstill => None,
+    }
+}
+
 /// The headline for a status.
 pub fn headline(s: &MachineStatus) -> Headline {
+    if let Some(h) = lid_headline(s) {
+        return h;
+    }
     match (s.state, s.program_state) {
         (MachineState::EmergencyStop, _) => Headline {
             role: Role::Emergency,

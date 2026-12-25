@@ -8,7 +8,7 @@
 use egui::{Align, Button, Frame, Layout, RichText, Ui};
 use intuigui_controller::Controller;
 use intuigui_protocol::{
-    Axis, Command, Event, MachineState, MachineStatus, OperatingMode, ProgramState,
+    Axis, Command, Event, Lid, MachineState, MachineStatus, OperatingMode, ProgramState,
     SpindleDirection, TopSpeed,
 };
 
@@ -28,9 +28,23 @@ pub struct Action {
     pub commands: Vec<Command>,
 }
 
+/// Opens the latch of the lid.
+pub(crate) fn unlock_lid() -> Action {
+    Action {
+        label: "Unlock lid",
+        commands: vec![Command::UnlockLid],
+    }
+}
+
 /// The one obvious next step, if there is one.
 pub fn next_step(s: &MachineStatus) -> Option<Action> {
     let a = |label, commands| Some(Action { label, commands });
+    match s.lid {
+        Some(Lid::TestNeeded | Lid::Fault) => return Some(unlock_lid()),
+        // the hand at the lid comes first; the banner says so
+        _ if !s.lid_shut() => return None,
+        _ => {}
+    }
     match (s.state, s.program_state) {
         (MachineState::EmergencyStop, _) => {
             a("Reset emergency stop", vec![Command::ResetEmergencyStop])
@@ -48,7 +62,7 @@ pub fn next_step(s: &MachineStatus) -> Option<Action> {
 
 /// Other actions that fit the state, less prominent than the next step.
 pub fn other_actions(s: &MachineStatus) -> Vec<Action> {
-    match (s.state, s.program_state) {
+    let mut actions = match (s.state, s.program_state) {
         (MachineState::On, ProgramState::Paused | ProgramState::Running) => vec![Action {
             label: "Stop program",
             commands: vec![Command::Abort],
@@ -58,7 +72,11 @@ pub fn other_actions(s: &MachineStatus) -> Vec<Action> {
             commands: vec![Command::PowerOff],
         }],
         _ => Vec::new(),
+    };
+    if s.lid == Some(Lid::Locked) && s.program_state != ProgramState::Running {
+        actions.push(unlock_lid());
     }
+    actions
 }
 
 /// The operating mode in plain words.
@@ -98,6 +116,11 @@ pub fn allowed(s: &MachineStatus) -> Allowed {
         (MachineState::On, ProgramState::Idle) => Ok(()),
         (MachineState::On, _) => Err("Not while a program runs."),
         _ => Err("Switch the machine on first."),
+    };
+    let jog = if s.lid_shut() {
+        jog
+    } else {
+        Err("Shut the lid first.")
     };
     let commands = match jog {
         Err(e) => Err(e),
@@ -546,6 +569,12 @@ impl MachinePage {
                 if plain_button(ui, a.label, true).clicked() {
                     out.push((a.label.into(), a.commands));
                 }
+            }
+            if status.lid == Some(Lid::WaitsForStandstill) {
+                ui.label(
+                    RichText::new("The lid opens as soon as the chuck stands.")
+                        .color(design::palette(ui.ctx()).ink_muted),
+                );
             }
             ui.add_space(space::M);
             self.spindle_panel(ui, status, allow, out);
