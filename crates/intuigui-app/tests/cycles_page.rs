@@ -11,7 +11,7 @@ mod cycles_form;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use cycles_form::{H, TAKE, add, bar, choose, enter, pin, press, wait_for};
+use cycles_form::{H, TAKE, add, bar, choose, enter, left, pin, press, wait_for};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use intuigui_app::{IntuiGui, design};
@@ -183,15 +183,28 @@ fn it_fits_the_small_panel() {
 fn the_page_makes_the_program_that_runs_on_linuxcnc() {
     let mut h = page(MockConfig::modulathe_v2(), PANEL);
     pin(&mut h);
-    let program = h.state().machine.program_page().selected_program();
-    let program = program.unwrap_or_else(|| panic!("no program"));
-    let text = |p: &Path| std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{e}"));
-    let expected =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/cycles/pin.ngc.expected");
+    press(&mut h, TAKE);
+    same_as_expected(&h, "pin");
+}
+
+#[test]
+fn the_page_makes_the_left_hand_threads_that_run_on_linuxcnc() {
+    let mut h = page(MockConfig::modulathe_v2(), PANEL);
+    left(&mut h);
+    picture(&mut h, "left-hand");
+    press(&mut h, TAKE);
+    same_as_expected(&h, "left");
+}
+
+/// Compares the program on the program page with `tests/programs/cycles/NAME.ngc.expected`.
+fn same_as_expected(h: &H, name: &str) {
+    let to = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let to = to.join(format!("tests/programs/cycles/{name}.ngc.expected"));
     if std::env::var_os("INTUIGUI_WRITE_EXPECTED").is_some() {
-        std::fs::copy(program, &expected).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(&to, program(h)).unwrap_or_else(|e| panic!("{e}"));
     }
-    assert_eq!(text(program), text(&expected));
+    let expected = std::fs::read_to_string(&to).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(program(h), expected);
 }
 
 /// An empty folder for programs.
@@ -219,6 +232,7 @@ fn a_list_outlives_a_restart_and_gives_the_same_program_again() {
     let start = |c| page_in(Some(&dir), c, PANEL);
     let mut h = start(MockConfig::modulathe_v2());
     pin(&mut h);
+    press(&mut h, TAKE);
     let first = program(&h);
     // closed without saving, and there again
     drop(h);
@@ -278,7 +292,7 @@ fn a_list_outlives_a_restart_and_gives_the_same_program_again() {
 #[test]
 fn a_damaged_list_is_reported() {
     let dir = folder("damaged");
-    let lists = dir.join("cycles");
+    let lists = dir.join(".cycles");
     std::fs::create_dir_all(&lists).unwrap_or_else(|e| panic!("{e}"));
     for f in ["current.json", "half.cycles.json"] {
         std::fs::write(lists.join(f), "{\"format\": \"intuig").unwrap_or_else(|e| panic!("{e}"));
