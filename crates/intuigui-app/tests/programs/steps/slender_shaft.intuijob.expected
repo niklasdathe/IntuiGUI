@@ -1,0 +1,71 @@
+{
+  "format": "intuicam-job",
+  "version": 1,
+  "generator": "IntuiCAM 0.1.0",
+  "part": "slender_shaft",
+  "machine": "Intui lathe (1.5 kW servo spindle)",
+  "material": "Carbon steel C45 (1.0503), normalized",
+  "findings": [],
+  "setups": [
+    {
+      "number": 1,
+      "work_offset": null,
+      "program": {
+        "file": "slender_shaft.ngc",
+        "sha256": "4de0c0ce41cc8cbd189b8541f237629ac38cbbcb7dafb3083bf250608484e3d7",
+        "bytes": 3725,
+        "dialect": "linuxcnc"
+      },
+      "blank": "Ø22.0 mm bar, part 120.0 mm long",
+      "tools": [
+        {
+          "number": 1,
+          "name": "SDJCR1212F07 all outside turning",
+          "nose_radius_mm": 0.4,
+          "orientation": 2
+        },
+        {
+          "number": 5,
+          "name": "Centre drill DIN 333 A3.15 x 8",
+          "nose_radius_mm": 0.0,
+          "orientation": 0
+        },
+        {
+          "number": 3,
+          "name": "MGEHR1212-2 grooving and parting",
+          "nose_radius_mm": 0.1,
+          "orientation": 2
+        }
+      ],
+      "cycle_time_s": 100.48247775208313,
+      "released_unverified": false,
+      "findings": [
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "workholding: VDI 3106 asks for 55764 N of clamping force with its safety factors, the chuck gives 14000 N (336 N cut on Ø22.0, 128.9 mm in front of the jaws)"
+        },
+        {
+          "source": "plan",
+          "severity": "info",
+          "message": "slender part: held in the chuck and a tailstock centre (ISO 6411-A3.15/6.7); under the 115 N finishing force it bends 0.001 mm at most, 76 mm out of the chuck, instead of 0.046 mm"
+        },
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "the centre hole ISO 6411-A3.15/6.7 for the tailstock centre stays in the front face; the model does not have it, so check that the drawing allows it"
+        },
+        {
+          "source": "plan",
+          "severity": "info",
+          "message": "the tailstock is worked by hand: it starts parked at 440 on its scale, and the program stops to bring it to 244 (quill 23.3 mm out) and to push it back; tools, turret and slide are checked against it at both places"
+        },
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "1 sharp edge(s) of the back face are left as parted off: break them in a second setup or by hand (ISO 13715 −0.1 / −0.3)"
+        }
+      ]
+    }
+  ]
+}

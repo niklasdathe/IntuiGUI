@@ -4,6 +4,9 @@
 (`assets/models/` there, whose `SOURCE.md` says how they were made; same owner). The second
 one gives its Ø20 the tolerance class k5 in the file (AP242 PMI).
 
+`slender_shaft.step` is a plain shaft, Ø20 × 120 with a 1 mm chamfer, made for IntuiGUI with
+IntuiCAM's own STEP writer (`intuicam_io::revolved_section_step`).
+
 Everything else was written by IntuiCAM's command line at the pinned commit `05dbce5`. The
 page must write the same files for the same choices.
 
@@ -17,13 +20,21 @@ intuicam plan collar_shaft.step --material c45 --machine modulathe-v2 \
   --tools paulimot-12mm-drills -o collar_shaft_modulathe.ngc
 intuicam plan collar_shaft.step --material c45 --tools intui-standard \
   --fit "Ø20 h6" -o collar_shaft.ngc
+intuicam plan slender_shaft.step --material c45 --tools intui-standard --tailstock \
+  -o slender_shaft.ngc --job slender_shaft.intuijob --tool-table slender_shaft.tbl
+intuicam plan slender_shaft.step --material c45 --tools intui-standard --tailstock=250 \
+  -o slender_shaft_at_250.ngc
+intuicam plan slender_shaft.step --material c45 --machine modulathe-v2 \
+  --tools paulimot-12mm-drills --tailstock -o slender_shaft_modulathe.ngc
 ```
 
 - Machine: the Intui lathe, which the command line takes when none is named.
 - `*.expected`: the programs and job files.
 - `collar_shaft_slower.ngc.expected`: `collar_shaft` again, from the project the command line
   saved (`--project`) with rough turning set to 150 m/min in its `settings.overrides`.
-- `collar_shaft_fit.ngc.expected`: the last of these calls.
+- `collar_shaft_fit.ngc.expected`: the call with `--fit`.
+- With `--tailstock=236` the command line refuses the slender shaft: the turret would run into
+  the tailstock.
 - `collar_shaft_modulathe.ngc.expected`: for the lathe that `linuxcnc-lathe-sim` simulates,
   with the tools of its table.
 - `*.tbl`: LinuxCNC tool tables that hold the tools of the job.

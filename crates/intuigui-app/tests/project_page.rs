@@ -40,7 +40,7 @@ fn a_project_shows_its_part_and_posts_what_intuicam_posts() {
     press(&mut h, "Program");
     press(&mut h, "collar_shaft.intuicam");
     h.get_by_label("Plan");
-    h.get_by_label("collar_shaft.ngc  ·  194 lines");
+    h.get_by_label("collar_shaft.ngc  ·  212 lines");
     if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
         h.step();
         let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
