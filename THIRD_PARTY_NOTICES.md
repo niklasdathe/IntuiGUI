@@ -250,6 +250,7 @@ Windows or macOS).
 | plain v0.2.3 | MIT/Apache-2.0 | https://github.com/randomites/plain | built in |
 | png v0.18.1 | MIT OR Apache-2.0 | https://github.com/image-rs/image-png | built in |
 | polling v3.12.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/polling | built in |
+| pollster v0.4.0 | Apache-2.0/MIT | https://github.com/zesterer/pollster | built in |
 | pollster v1.0.3 | MIT OR Apache-2.0 | https://github.com/zesterer/pollster | built in |
 | polycool v0.4.0 | MIT OR Apache-2.0 | https://github.com/linebender/kurbo | built in |
 | portable-atomic v1.15.0 | Apache-2.0 OR MIT | https://github.com/taiki-e/portable-atomic | built in |
@@ -332,6 +333,10 @@ Windows or macOS).
 | solidcore-sweep v1.0.1 | Apache-2.0 |  | built in |
 | solidcore-tess v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
 | solidcore-threads v1.0.1 | Apache-2.0 |  | built in |
+| solidcraft-color v0.71.0 | MIT OR Apache-2.0 |  | built in |
+| solidcraft-viewport v0.71.0 | MIT OR Apache-2.0 |  | built in |
+| solidcraft-viewport-egui v0.71.0 | MIT OR Apache-2.0 |  | built in |
+| solidcraft-viewport-gpu v0.71.0 | MIT OR Apache-2.0 |  | built in |
 | spade v2.15.1 | MIT OR Apache-2.0 | https://github.com/Stoeoef/spade | built in |
 | spirv v0.4.0+sdk-1.4.341.0 | Apache-2.0 | https://github.com/gfx-rs/rspirv | built in |
 | stable_deref_trait v1.2.1 | MIT OR Apache-2.0 | https://github.com/storyyeller/stable_deref_trait | built in |
@@ -443,6 +448,12 @@ Windows or macOS).
 | zvariant v5.15.1 | MIT | https://github.com/z-galaxy/zbus/ | built in |
 | zvariant_derive v5.15.1 | MIT | https://github.com/z-galaxy/zbus/ | built in |
 | zvariant_utils v4.2.0 | MIT | https://github.com/z-galaxy/zbus/ | built in |
+
+The `solidcraft-*` crates draw the 3D views: SolidCraft's own viewport
+(https://github.com/tangency-labs/solidcraft, copyright (c) 2026 SolidCraft contributors, parts
+adapted from google/model-viewer, Apache-2.0), taken over in IntuiCAM's
+[`third_party/solidcraft`](https://github.com/niklasdathe/IntuiCAM/tree/main/third_party/solidcraft)
+with its licence texts and the list of changes. SolidCraft's name and logo are not part of it.
 
 ## Fonts shipped inside IntuiGUI
 

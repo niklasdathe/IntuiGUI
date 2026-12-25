@@ -31,6 +31,12 @@ fn sample(sim: MachineKinematics, axes: &[(Axis, f64)], revs: Option<f64>) -> Op
     ))
 }
 
+/// Turns of the spindle since it was indexed, where the machine counts them.
+fn revolutions(status: &MachineStatus) -> Option<f64> {
+    let turns = status.spindles.first()?.revolutions?;
+    turns.is_finite().then_some(turns)
+}
+
 enum Group {
     Fixed,
     Spindle,
@@ -154,6 +160,7 @@ impl Model {
     }
 
     /// Radius of the bar, mm.
+    #[cfg(not(target_arch = "wasm32"))]
     fn radius(&self) -> f64 {
         f64::from(self.diameter) * 0.5
     }
@@ -170,10 +177,39 @@ impl Model {
     }
 
     /// The turret station of the tool in use, where the tool table gives it.
+    #[cfg(not(target_arch = "wasm32"))]
     fn station(&self, tool: Option<u32>) -> Option<u32> {
         let tool = tool?;
         let (_, station) = self.stations.iter().find(|(n, _)| *n == tool)?;
         (1..=8).contains(station).then_some(*station)
+    }
+
+    /// Where the machine's own model stands at `status`, and its turret station where the tool
+    /// table gives it. `None` without the positions of X and Z.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn own_pose(
+        &self,
+        own: &crate::lathe_model::LatheModel,
+        status: &MachineStatus,
+    ) -> Option<(MachinePose, Option<u32>)> {
+        let mut pose = sample(self.sim, &status.machine_position, revolutions(status))?;
+        let station = self.station(status.tool);
+        pose.turret_angle_rad = own.station_angle(station.unwrap_or(1));
+        Some((pose, station))
+    }
+
+    /// How the turret is drawn, for the operator. `None` where it is not drawn as it stands.
+    fn turret_says(&self, status: &MachineStatus) -> Option<String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if matches!(self.own, Loading::Done(_)) {
+            return Some(self.station(status.tool).map_or_else(
+                || "Station not known, drawn at 1".into(),
+                |s| format!("Turret at station {s}"),
+            ));
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = status;
+        None
     }
 
     /// What the picture is drawn from, for the operator.
@@ -183,7 +219,7 @@ impl Model {
         match &self.own {
             Loading::None => {}
             Loading::Reading(_) => return format!("{name}, simplified · reading its 3D model …"),
-            Loading::Done(_) => return format!("{name}, drawn without its lid"),
+            Loading::Done(_) => return format!("{name}, lid left out"),
             Loading::Failed(why) => {
                 return format!("{name}, simplified · its 3D model cannot be read: {why}");
             }
@@ -196,7 +232,7 @@ impl Model {
         self.own.poll(self.radius());
         ui.horizontal_wrapped(|ui| {
             ui.label(format!(
-                "{}   ·   Uncut bar, {:.0} mm exposed",
+                "{}   ·   Uncut bar, {:.0} mm out",
                 self.source(),
                 -self.sim.jaw_face_z_mm
             ));
@@ -220,11 +256,7 @@ impl Model {
         {
             ui.ctx().request_repaint();
         }
-        let revs = status
-            .spindles
-            .first()
-            .and_then(|s| s.revolutions)
-            .filter(|r| r.is_finite());
+        let revs = revolutions(status);
         let Some(mut pose) = sample(self.sim, &status.machine_position, revs) else {
             ui.label("Waiting for machine X and Z feedback");
             return;
@@ -245,18 +277,17 @@ impl Model {
             if !homed {
                 ui.strong("Axes not homed");
             }
+            if let Some(says) = self.turret_says(status) {
+                ui.label(says);
+            }
             if ui.button("Reset view").clicked() {
                 self.orbit = Orbit::MACHINE;
             }
         });
         #[cfg(not(target_arch = "wasm32"))]
-        if let Loading::Done(own) = &self.own {
-            let station = self.station(status.tool);
-            ui.label(station.map_or_else(
-                || "Turret station not known, drawn at station 1".into(),
-                |s| format!("Turret at station {s}"),
-            ));
-            pose.turret_angle_rad = own.station_angle(station.unwrap_or(1));
+        if let Loading::Done(own) = &self.own
+            && let Some((pose, _)) = self.own_pose(own, status)
+        {
             let mut parts = own.placed(&pose);
             parts.push(Placed {
                 part: &self.bar,
@@ -397,5 +428,76 @@ mod tests {
         let axes = [(Axis::X, 0.), (Axis::Z, 0.)];
         assert_eq!(sample(SIM, &axes, None), sample(SIM, &axes, Some(0.)));
         assert_eq!(sample(SIM, &axes, Some(f64::NAN)), sample(SIM, &axes, None));
+    }
+
+    // Reference: LinuxCNC's own `vismach.py` drawing the Intui lathe of `linuxcnc-lathe-sim`
+    // (`tests/reference/twin_intui.json`, extracted from IntuiCAM's recording
+    // `tests/reference/linuxcnc/vismach/intui_lathe_poses.json`): the poses with the turret
+    // locked at a station. The status here is what a controller sends: X, Z, the turns of the
+    // spindle and a tool number, whose station the tool table gives. Needs the lathe's model
+    // (`INTUIGUI_MODELS_DIR`, a `linuxcnc-lathe-sim` checkout); skips otherwise.
+    #[test]
+    fn the_lathes_own_model_follows_the_status_as_in_vismach() {
+        use intuicam_io::machine_model::exported::ExportedGroup;
+        use intuigui_controller::Controller;
+        #[derive(serde::Deserialize)]
+        struct Marker {
+            group: ExportedGroup,
+            point: [f64; 3],
+        }
+        #[derive(serde::Deserialize)]
+        struct Pose {
+            x: f64,
+            z: f64,
+            revolutions: f64,
+            station: u32,
+            at: Vec<[f64; 3]>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Recording {
+            markers: Vec<Marker>,
+            poses: Vec<Pose>,
+        }
+        let Some(folder) = std::env::var_os("INTUIGUI_MODELS_DIR") else {
+            eprintln!("skipped: set INTUIGUI_MODELS_DIR");
+            return;
+        };
+        let rec: Recording =
+            serde_json::from_str(include_str!("../tests/reference/twin_intui.json"))
+                .unwrap_or_else(|e| panic!("{e}"));
+        let config = intuigui_backend_mock::MockConfig::intui_lathe();
+        let mut lathe = model(&config.name);
+        lathe.own = Loading::start(folder.into(), "intui-lathe".into(), 15.0);
+        while matches!(lathe.own, Loading::Reading(_)) {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            lathe.own.poll(15.0);
+        }
+        let Loading::Done(own) = &lathe.own else {
+            panic!("no model: {}", lathe.source());
+        };
+        // tool numbers that are not the station's
+        let tool = |station: u32| 10 + station;
+        lathe.stations = (1..=8).map(|s| (tool(s), s)).collect();
+        let mut status = intuigui_backend_mock::MockLathe::new(config)
+            .status()
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert!(rec.poses.len() >= 8 && rec.markers.len() >= 7);
+        for p in &rec.poses {
+            status.machine_position = vec![(Axis::X, p.x), (Axis::Z, p.z)];
+            status.spindles[0].revolutions = Some(p.revolutions);
+            status.tool = Some(tool(p.station));
+            let (pose, station) = lathe
+                .own_pose(own, &status)
+                .unwrap_or_else(|| panic!("missing pose"));
+            assert_eq!(station, Some(p.station));
+            for (m, at) in rec.markers.iter().zip(&p.at) {
+                let to = own
+                    .motion(m.group, &pose)
+                    .transform_point3(DVec3::from(m.point));
+                let to = DVec3::from(lathe.sim.to_machine(to.to_array()));
+                let off = to.distance(DVec3::from(*at));
+                assert!(off < 0.01, "{:?} is {off} mm off Vismach", m.group);
+            }
+        }
     }
 }

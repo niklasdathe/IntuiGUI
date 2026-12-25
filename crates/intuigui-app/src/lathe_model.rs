@@ -9,15 +9,15 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use egui::Color32;
-use intuicam_geom::DVec3;
+use intuicam_geom::{DMat4, DVec3};
 use intuicam_io::machine_model::exported::{ExportedGroup, ExportedMachine, ExportedPart};
 use intuicam_tooling::MachinePose;
 use intuicam_view::view3d::{PartMesh, Placed};
 
 /// Where the view looks, in the machine's frame (`z = 0` on the jaws, `+X` to the turret).
-pub(crate) const CENTRE: DVec3 = DVec3::new(40.0, 0.0, 110.0);
+pub(crate) const CENTRE: DVec3 = DVec3::new(45.0, 0.0, 80.0);
 /// Radius that fills the view, mm.
-pub(crate) const RADIUS: f64 = 330.0;
+pub(crate) const RADIUS: f64 = 215.0;
 
 /// The folder with the machines' models that a LinuxCNC configuration belongs to: the first
 /// one above `ini` with a `machines.json`, as `linuxcnc-lathe-sim` is laid out.
@@ -29,10 +29,11 @@ pub fn folder_of(ini: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-/// The lid and the screen stand between the eye and the work.
+/// The lid, the screen and the stop button on it stand between the eye and the work.
 fn hides_the_work(p: &ExportedPart) -> bool {
     p.group == ExportedGroup::Lid
-        || (p.group == ExportedGroup::Static && p.name.starts_with("display"))
+        || (p.group == ExportedGroup::Static
+            && (p.name.starts_with("display") || p.name == "stop_button"))
 }
 
 fn drawn(mesh: &intuicam_geom::mesh::TriMesh, [r, g, b]: [u8; 3]) -> PartMesh {
@@ -86,11 +87,16 @@ impl LatheModel {
         self.machine.station_angle(station)
     }
 
+    /// How `group` has moved at `pose`, the turret locked.
+    pub(crate) fn motion(&self, group: ExportedGroup, pose: &MachinePose) -> DMat4 {
+        self.machine.motion(group, pose, 0.0)
+    }
+
     /// Every part where it stands at `pose`.
     pub(crate) fn placed(&self, pose: &MachinePose) -> Vec<Placed<'_>> {
         let parts = self.parts.iter().map(|(part, i)| Placed {
             part,
-            transform: self.machine.motion(self.machine.parts[*i].group, pose, 0.0),
+            transform: self.motion(self.machine.parts[*i].group, pose),
         });
         let bellows = self
             .bellows

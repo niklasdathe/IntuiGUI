@@ -24,9 +24,19 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Software renderer for the screen tests (Mesa lavapipe)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libegl1
+      # Only the machines' 3D models, for the 3D twin page's tests (issue #139). The commit is
+      # one whose models the pinned IntuiCAM reads: move both together.
+      - uses: actions/checkout@v4
+        with:
+          repository: niklasdathe/linuxcnc-lathe-sim
+          ref: 32389240192bcb3660f9ca2affb223062bfef4e2
+          path: lathe-models
+          sparse-checkout: |
+            vismach/models
       - name: Tests (screen tests also write their screenshots)
         env:
           INTUIGUI_SCREENSHOTS: "1"
+          INTUIGUI_MODELS_DIR: ${{ github.workspace }}/lathe-models
         run: cargo test --workspace
       - name: Screenshots
         uses: actions/upload-artifact@v4
