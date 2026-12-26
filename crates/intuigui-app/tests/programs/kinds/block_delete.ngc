@@ -1,0 +1,5 @@
+; Whether LinuxCNC skips the line with the slash is a switch the page does not see.
+G21 G18 G90 G7 G94
+G0 X34 Z5
+/G0 Z6
+M30

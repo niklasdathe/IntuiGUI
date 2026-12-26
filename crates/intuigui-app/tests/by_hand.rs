@@ -186,6 +186,8 @@ fn it_says_why_the_wheel_is_held() {
     shot(&mut h, "held-by-a-bar-at-rest");
     press(&mut h, "Forward");
     // the page puts the machine back into manual mode by itself
+    lathe.get().advance(Duration::from_secs(1));
+    h.step();
     std::thread::sleep(Duration::from_millis(600));
     h.step();
     h.step();
@@ -204,9 +206,11 @@ fn it_says_why_the_wheel_is_held() {
 fn nothing_else_moves_the_tool_and_safe_mode_goes_off_only_when_asked_twice() {
     let (lathe, mut h) = started();
     press(&mut h, "Safe mode is on");
+    h.run_steps(20); // the page scrolls to the question
     assert!(lathe.now().wheel.is_some_and(|w| w.safe));
     shot(&mut h, "asks-before-safe-mode-goes-off");
     press(&mut h, "Switch safe mode off");
+    h.run_steps(20);
     assert!(lathe.now().wheel.is_some_and(|w| !w.safe));
     h.get_by_label("Safe mode is off: nothing stops the tool before the chuck.");
     press(&mut h, "Safe mode on");

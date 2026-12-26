@@ -1,0 +1,20 @@
+; Three grooves of 2 mm, each in two steps: a subroutine, loops and relative moves.
+G21 G18 G90 G7 G94
+T1 M6 G43 H1
+S900 M3
+o100 sub (Z of the groove)
+  G0 X34 Z#1
+  G91
+  o110 repeat [2]
+    G1 X-6 F600
+    G0 X2
+  o110 endrepeat
+  G90 G0 X34
+o100 endsub
+#<z>=-6
+o120 while [#<z> GT -30]
+  o100 call [#<z>]
+  #<z>=[#<z>-9]
+o120 endwhile
+G0 Z5
+M30

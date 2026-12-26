@@ -726,7 +726,7 @@ impl MachinePage {
             }
             self.by_hand.setup(&mut parts[1], status, wheel, out);
         } else {
-            for (i, r) in layout::columns(area, [0.42, 0.33, 0.25])
+            for (i, r) in layout::columns(area, [0.415, 0.31, 0.275])
                 .into_iter()
                 .enumerate()
             {
@@ -744,8 +744,9 @@ impl MachinePage {
                 }
             }
         }
-        self.by_hand.safety(side, wheel, out);
         self.spindle_panel(side, status, allow, out);
+        side.add_space(space::S);
+        self.by_hand.safety(side, wheel, out);
         if !self.log.entries().is_empty() {
             side.add_space(space::S);
             self.log.latest_ui(side, 2);

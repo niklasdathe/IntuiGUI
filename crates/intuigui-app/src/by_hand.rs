@@ -48,6 +48,8 @@ pub struct ByHand {
     filled: bool,
     /// The operator is asked whether safe mode shall really go off.
     asks: bool,
+    /// What the page says about safe mode has just changed: scroll to it.
+    bring: bool,
     idle_since: Option<web_time::Instant>,
 }
 
@@ -65,6 +67,7 @@ impl Default for ByHand {
             tool: String::new(),
             filled: false,
             asks: false,
+            bring: false,
             idle_since: None,
         }
     }
@@ -167,30 +170,9 @@ impl ByHand {
         }
     }
 
-    /// Positions, what holds the wheel, step and cut.
+    /// What holds the wheel, positions, step and cut.
     pub fn readout(&mut self, ui: &mut Ui, s: &MachineStatus, w: &HandWheel, out: &mut Out) {
-        for (i, axis) in [Axis::X, Axis::Z].into_iter().enumerate() {
-            self.axis(ui, s, w, i, axis);
-            ui.add_space(space::S);
-        }
-        ui.horizontal(|ui| {
-            for (own, label) in [(false, tr!("Work zero")), (true, tr!("Own zero"))] {
-                if choice(ui, label, self.own == own).clicked() {
-                    self.own = own;
-                }
-            }
-            ui.add_space(space::M);
-            ui.label(
-                RichText::new(if self.own {
-                    tr!("Counts from where you pressed Zero.")
-                } else {
-                    tr!("Counts from the zero point of the work.")
-                })
-                .font(text::small())
-                .color(design::palette(ui.ctx()).ink_muted),
-            );
-        });
-        ui.add_space(space::S);
+        // first, and always two lines high: it has to be seen, and the numbers must not jump
         let (role, words) = match (w.held, w.axis) {
             (Some(h), _) => (Role::Abnormal, hold_words(h)),
             (None, None) => (
@@ -200,36 +182,43 @@ impl ByHand {
             (None, Some(Axis::X)) => (Role::Normal, tr!("The wheel moves X.").to_string()),
             (None, Some(_)) => (Role::Normal, tr!("The wheel moves Z.").to_string()),
         };
-        let shown = design::marked(ui, role, space::M, |ui, ink| {
+        let shown = design::marked(ui, role, space::S, |ui, ink| {
             ui.set_width(ui.available_width());
+            ui.set_min_height(2.0 * ui.fonts_mut(|f| f.row_height(&text::title())));
             ui.label(RichText::new(words).font(text::title()).color(ink));
         });
         pad::keep_clear(ui.ctx(), shown.response.rect, Clear::Shows);
         ui.add_space(space::S);
-        card(
-            ui,
-            tr!("One click of the wheel changes the display by"),
-            |ui| {
-                ui.horizontal(|ui| {
-                    for step in STEPS {
-                        let now = (w.step - step).abs() < step / 10.0;
-                        if choice(ui, &format!("{step}"), now).clicked() {
-                            out.push(set(tr!("Step"), WheelSetting::Step(step)));
-                        }
-                    }
-                    ui.label(RichText::new("mm").color(design::palette(ui.ctx()).ink_muted));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let spindle = s.spindles.first();
-                        let rpm = spindle.and_then(|p| p.actual_rpm).unwrap_or(0.0).abs();
-                        let feed = match w.feed_per_turn {
-                            Some(f) => tr!("feed up to {f:.3} mm per turn"),
-                            None => tr!("not cutting").to_string(),
-                        };
-                        ui.label(tr!("{rpm:.0} rpm, {feed}"));
-                    });
-                });
-            },
-        );
+        for (i, axis) in [Axis::X, Axis::Z].into_iter().enumerate() {
+            self.axis(ui, s, w, i, axis);
+            ui.add_space(space::S);
+        }
+        let muted = design::palette(ui.ctx()).ink_muted;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr!("One click")).color(muted));
+            for step in STEPS {
+                let now = (w.step - step).abs() < step / 10.0;
+                if choice(ui, &format!("{step}"), now).clicked() {
+                    out.push(set(tr!("Step"), WheelSetting::Step(step)));
+                }
+            }
+            ui.label(RichText::new("mm").color(muted));
+        });
+        ui.horizontal_wrapped(|ui| {
+            for (own, label) in [(false, tr!("Work zero")), (true, tr!("Own zero"))] {
+                if choice(ui, label, self.own == own).clicked() {
+                    self.own = own;
+                }
+            }
+            let rpm = s.spindles.first().and_then(|p| p.actual_rpm);
+            let rpm = rpm.unwrap_or(0.0).abs();
+            let feed = match w.feed_per_turn {
+                Some(f) => tr!("feed up to {f:.3} mm per turn"),
+                None => tr!("not cutting").to_string(),
+            };
+            let cut = RichText::new(tr!("{rpm:.0} rpm, {feed}")).font(text::small());
+            ui.label(cut.color(muted));
+        });
     }
 
     fn axis(&mut self, ui: &mut Ui, s: &MachineStatus, w: &HandWheel, i: usize, axis: Axis) {
@@ -245,7 +234,7 @@ impl ByHand {
         let shown = Frame::new()
             .fill(p.surface)
             .stroke(edge)
-            .inner_margin(space::M)
+            .inner_margin(egui::vec2(space::M, space::S))
             .corner_radius(6.0)
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -256,7 +245,7 @@ impl ByHand {
                         let shown = at - if self.own { self.zero[i] } else { 0.0 };
                         // no "-0.000"
                         let shown = if shown.abs() < 0.0005 { 0.0 } else { shown };
-                        let size = (ui.available_width() / 5.2).clamp(40.0, 84.0);
+                        let size = (ui.available_width() / 5.2).clamp(40.0, 56.0);
                         ui.label(
                             RichText::new(format!("{shown:.3}"))
                                 .font(egui::FontId::new(size, text::readout().family)),
@@ -300,7 +289,7 @@ impl ByHand {
         pad::keep_clear(ui.ctx(), shown.response.rect, Clear::Shows);
     }
 
-    /// Bar, tailstock and tool.
+    /// Tool, bar and tailstock.
     pub fn setup(&mut self, ui: &mut Ui, s: &MachineStatus, w: &HandWheel, out: &mut Out) {
         if !self.filled {
             self.filled = true;
@@ -310,19 +299,50 @@ impl ByHand {
             self.tail = w.tailstock.position.to_string();
             self.quill = w.tailstock.quill.to_string();
         }
+        let field = |ui: &mut Ui, name: &str, value: &mut String| {
+            let l = ui.label(RichText::new(name).color(design::palette(ui.ctx()).ink_muted));
+            pad::field(ui, name, value, 64.0, Keys::Number, Side::Left).labelled_by(l.id);
+        };
+        let title = match s.tool {
+            Some(n) => tr!("Tool: T{n} is in place"),
+            None => tr!("Tool: none").into(),
+        };
+        card(ui, &title, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                field(ui, tr!("Tool number"), &mut self.tool);
+                let n: Option<u32> = self.tool.trim().parse().ok().filter(|n| *n > 0);
+                let still = s
+                    .spindles
+                    .first()
+                    .is_none_or(|p| p.direction == SpindleDirection::Stopped);
+                let b =
+                    Button::new(tr!("Change tool")).min_size(egui::vec2(120.0, design::TOUCH_MIN));
+                if ui.add_enabled(n.is_some() && still, b).clicked()
+                    && let Some(n) = n
+                {
+                    out.push((
+                        tr!("Change tool").into(),
+                        vec![
+                            Command::SetMode(OperatingMode::ManualDataInput),
+                            Command::ManualDataInput(format!("T{n} M6 G43")),
+                        ],
+                    ));
+                }
+                if !still {
+                    ui.label(RichText::new(tr!("Stop the spindle first.")).font(text::small()));
+                }
+            });
+        });
+        ui.add_space(space::S);
         let title = match w.bar {
             BarState::Known => tr!("Bar: Ø{} × {} mm", w.stock.diameter, w.stock.length),
             BarState::Unknown => tr!("Bar: measure it and enter it").into(),
             BarState::Doubtful => tr!("Bar: the lid was open. Is it still the same one?").into(),
         };
-        let field = |ui: &mut Ui, name: &str, value: &mut String| {
-            let l = ui.label(RichText::new(name).color(design::palette(ui.ctx()).ink_muted));
-            pad::field(ui, name, value, 64.0, Keys::Number, Side::Left).labelled_by(l.id);
-        };
         card(ui, &title, |ui| {
             ui.horizontal_wrapped(|ui| {
                 field(ui, tr!("Diameter"), &mut self.diameter);
-                field(ui, tr!("Length from the jaws"), &mut self.length);
+                field(ui, tr!("Sticks out"), &mut self.length);
             });
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().button_padding.x = 6.0;
@@ -381,37 +401,6 @@ impl ByHand {
                 }
             });
         });
-        ui.add_space(space::S);
-        let title = match s.tool {
-            Some(n) => tr!("Tool: T{n} is in place"),
-            None => tr!("Tool: none").into(),
-        };
-        card(ui, &title, |ui| {
-            ui.horizontal(|ui| {
-                field(ui, tr!("Tool number"), &mut self.tool);
-                let n: Option<u32> = self.tool.trim().parse().ok().filter(|n| *n > 0);
-                let still = s
-                    .spindles
-                    .first()
-                    .is_none_or(|p| p.direction == SpindleDirection::Stopped);
-                let b =
-                    Button::new(tr!("Change tool")).min_size(egui::vec2(120.0, design::TOUCH_MIN));
-                if ui.add_enabled(n.is_some() && still, b).clicked()
-                    && let Some(n) = n
-                {
-                    out.push((
-                        tr!("Change tool").into(),
-                        vec![
-                            Command::SetMode(OperatingMode::ManualDataInput),
-                            Command::ManualDataInput(format!("T{n} M6 G43")),
-                        ],
-                    ));
-                }
-                if !still {
-                    ui.label(RichText::new(tr!("Stop the spindle first.")).font(text::small()));
-                }
-            });
-        });
     }
 
     /// Safe mode, and the way out of manual machining.
@@ -430,7 +419,11 @@ impl ByHand {
                     .color(ink),
                 );
             });
-            if plain_button(ui, tr!("Safe mode on"), true).clicked() {
+            let on = plain_button(ui, tr!("Safe mode on"), true);
+            if std::mem::take(&mut self.bring) {
+                on.scroll_to_me(None);
+            }
+            if on.clicked() {
                 self.asks = false;
                 out.push(set(tr!("Safe mode"), WheelSetting::Safe(true)));
             }
@@ -447,12 +440,16 @@ impl ByHand {
             if plain_button(ui, tr!("Keep safe mode"), true).clicked() {
                 self.asks = false;
             }
-            if plain_button(ui, tr!("Switch safe mode off"), true).clicked() {
-                self.asks = false;
+            let off = plain_button(ui, tr!("Switch safe mode off"), true);
+            if std::mem::take(&mut self.bring) {
+                off.scroll_to_me(None);
+            }
+            if off.clicked() {
+                (self.asks, self.bring) = (false, true);
                 out.push(set(tr!("Safe mode"), WheelSetting::Safe(false)));
             }
         } else if plain_button(ui, tr!("Safe mode is on"), true).clicked() {
-            self.asks = true;
+            (self.asks, self.bring) = (true, true);
         }
         ui.add_space(space::S);
     }

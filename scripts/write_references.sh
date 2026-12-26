@@ -59,6 +59,12 @@ keep() { mv "$1" "$to/steps/$2.expected"; }
   run plan collar_shaft.step --material c45 --machine modulathe-v2 \
     --tools paulimot-12mm-drills -o collar_shaft.ngc
   keep collar_shaft.ngc collar_shaft_modulathe.ngc
+  run plan collar_shaft.step --material c45 --machine modulathe-v2 \
+    --tools paulimot-12mm-drills --part-off-separately -o collar_shaft.ngc \
+    --job collar_shaft.intuijob
+  keep collar_shaft.ngc collar_shaft_turned.ngc
+  keep collar_shaft_part_off.ngc collar_shaft_part_off.ngc
+  keep collar_shaft.intuijob collar_shaft_turned.intuijob
   run plan collar_shaft.step $intui --project collar_shaft.intuicam -o collar_shaft.ngc \
     --job collar_shaft.intuijob --tool-table collar_shaft.tbl
   keep collar_shaft.ngc collar_shaft.ngc

@@ -337,3 +337,16 @@ Observed on the ModuLathe v2 with the programs in `crates/intuigui-app/tests/pro
 - `T77` without such a tool in the table: `Requested tool 77 not found in the tool table`,
   also without a line.
 - `[AXIS_X]` and `[JOINT_0]` both have `MIN_LIMIT` and `MAX_LIMIT`, and both are held.
+
+## Programs written by hand (issue #151, `rs274` of commit `f6d2c4e`, observed 2026-12-25)
+
+Seen with LinuxCNC's own `rs274` on small programs, where it differs from what its
+documentation says or leaves open. `intuicam-nc`'s reader does the same (IntuiCAM #597).
+
+- `o100 call [1]`: the parameters `#2` to `#30` left out are 0 inside the subroutine. The
+  documentation says they keep the caller's values.
+- `G92 X0` keeps the offset `G92` gave Z before. The documentation sets it to zero.
+- `GE` and `LE` count values within 1e-6 of each other as equal; `GT` and `LT` do not.
+- `F` in the block of a `G20` or `G21` is still in the unit before it.
+- `%` is taken only as the first line that is not empty.
+- A subroutine must stand before its call, and an o-number may be used for one block only.

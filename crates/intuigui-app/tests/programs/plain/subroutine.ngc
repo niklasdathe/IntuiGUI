@@ -1,7 +1,0 @@
-; A subroutine: LinuxCNC runs it, IntuiCAM's reader does not read it.
-G21 G18 G90 G7 G94
-o100 sub
-G0 X34 Z5
-o100 endsub
-o100 call
-M30

@@ -2871,12 +2871,6 @@ msgstr "Werkstücknull"
 msgid "Own zero"
 msgstr "Eigene Null"
 
-msgid "Counts from where you pressed Zero."
-msgstr "Zählt ab der Stelle, an der genullt wurde."
-
-msgid "Counts from the zero point of the work."
-msgstr "Zählt ab dem Werkstücknullpunkt."
-
 msgid "The switch beside the wheel is off. Turn it to X or Z."
 msgstr "Der Schalter neben dem Handrad ist aus. Auf X oder Z stellen."
 
@@ -2885,9 +2879,6 @@ msgstr "Das Handrad bewegt X."
 
 msgid "The wheel moves Z."
 msgstr "Das Handrad bewegt Z."
-
-msgid "One click of the wheel changes the display by"
-msgstr "Ein Rastpunkt des Handrads ändert die Anzeige um"
 
 msgid "Step"
 msgstr "Schritt"
@@ -2918,9 +2909,6 @@ msgstr "Stange: messen und eingeben"
 
 msgid "Bar: the lid was open. Is it still the same one?"
 msgstr "Stange: Die Haube war offen. Ist es noch dieselbe?"
-
-msgid "Length from the jaws"
-msgstr "Länge ab Backen"
 
 msgid "Same bar as before"
 msgstr "Dieselbe Stange wie vorher"
@@ -2993,3 +2981,40 @@ msgstr "Nur das Handrad bewegt das Werkzeug. Der sichere Modus ist ein."
 
 msgid "Safe mode is off: nothing stops the tool before the chuck."
 msgstr "Sicherer Modus ist aus: Nichts hält das Werkzeug vor dem Futter auf."
+
+# app/src/part and program: parting off as a program of its own
+msgid "Leave the part in the chuck, just as it was turned."
+msgstr "Das Teil im Futter lassen, so wie es gedreht wurde."
+
+msgid "Take the part off the machine. For the next one, start here."
+msgstr "Das Teil aus der Maschine nehmen. Für das nächste hier anfangen."
+
+msgid "Turn the part first."
+msgstr "Erst das Teil drehen."
+
+msgid "It is turned and still in the chuck"
+msgstr "Es ist gedreht und noch im Futter"
+
+msgid "Measure, then part off"
+msgstr "Messen, dann abstechen"
+
+msgid "The program can run. It cuts the part off its bar."
+msgstr "Das Programm kann laufen. Es sticht das Teil von der Stange ab."
+
+msgid "First run the program that turns the part. This one only cuts it off."
+msgstr "Erst das Programm laufen lassen, das das Teil dreht. Dieses sticht es nur ab."
+
+msgid "Measure the part, then part it off."
+msgstr "Das Teil messen, dann abstechen."
+
+msgid "Run {first} first. This program only cuts the turned part off."
+msgstr "Erst {first} laufen lassen. Dieses Programm sticht das gedrehte Teil nur ab."
+
+msgid "Part it off"
+msgstr "Teil abstechen"
+
+msgid "One click"
+msgstr "Ein Klick"
+
+msgid "Sticks out"
+msgstr "Steht vor"

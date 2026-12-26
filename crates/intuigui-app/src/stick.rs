@@ -552,6 +552,7 @@ mod tests {
         for (i, p) in programs.iter().enumerate() {
             m.setups.push(Setup {
                 number: u8::try_from(i + 1).unwrap_or(1),
+                step: intuicam_job::Step::Whole,
                 work_offset: None,
                 program: ProgramFile::new(*p, b"M30\n", "linuxcnc"),
                 blank: String::new(),

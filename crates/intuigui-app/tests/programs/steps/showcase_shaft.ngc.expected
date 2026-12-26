@@ -27,8 +27,8 @@
 (QUALITY: workholding: jaw grip length 12.0 mm is below recommended 12.6)
 (mm for D36.0 stock)
 (QUALITY: D20 k5: under the 121 N finishing force the part can bend)
-(0.0030 mm away from the tool at z -14.00, so the diameter grows by up to)
-(0.0060 mm of its 0.0090 mm zone; take a spring pass and measure, or)
+(0.0040 mm away from the tool at z -14.00, so the diameter grows by up to)
+(0.0081 mm of its 0.0090 mm zone; take a spring pass and measure, or)
 (support the part)
 (NOTE: edges: 4 sharp edge<s> broken 0.2 x 45deg <ISO 13715 -0.1 / -0.3>)
 G7 G18 G21 G40 G80 G90 G95
