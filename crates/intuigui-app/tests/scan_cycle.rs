@@ -578,7 +578,7 @@ fn two_programs_from_a_folder_are_run_in_their_order() {
     h.get_by_label_contains("Run collar_shaft.ngc first.");
     // on a raw bar it would cut off an unturned piece, so it is asked once
     assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
-        press(&mut h, "It is turned and still in the chuck");
+    press(&mut h, "It is turned and still in the chuck");
     assert!(enabled(&h, "Run program"));
     press(&mut h, "collar_shaft.ngc");
     assert!(h.query_by_label_contains("Run collar_shaft").is_none());
