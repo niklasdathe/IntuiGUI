@@ -2731,3 +2731,34 @@ msgstr "z. B. G0 X20 Z2"
 
 msgid "Face grooving"
 msgstr "Planeinstechen"
+
+# app/src/part and program: parting off as a program of its own
+msgid "Leave the part in the chuck, just as it was turned."
+msgstr "Das Teil im Futter lassen, so wie es gedreht wurde."
+
+msgid "Take the part off the machine. For the next one, start here."
+msgstr "Das Teil aus der Maschine nehmen. Für das nächste hier anfangen."
+
+msgid "Turn the part first."
+msgstr "Erst das Teil drehen."
+
+msgid "It is turned and still in the chuck"
+msgstr "Es ist gedreht und noch im Futter"
+
+msgid "Measure, then part off"
+msgstr "Messen, dann abstechen"
+
+msgid "The program can run. It cuts the part off its bar."
+msgstr "Das Programm kann laufen. Es sticht das Teil von der Stange ab."
+
+msgid "First run the program that turns the part. This one only cuts it off."
+msgstr "Erst das Programm laufen lassen, das das Teil dreht. Dieses sticht es nur ab."
+
+msgid "Measure the part, then part it off."
+msgstr "Das Teil messen, dann abstechen."
+
+msgid "Run {first} first. This program only cuts the turned part off."
+msgstr "Erst {first} laufen lassen. Dieses Programm sticht das gedrehte Teil nur ab."
+
+msgid "Part it off"
+msgstr "Teil abstechen"
