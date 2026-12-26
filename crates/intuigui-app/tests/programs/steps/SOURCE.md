@@ -7,7 +7,7 @@ one gives its Ø20 the tolerance class k5 in the file (AP242 PMI).
 `slender_shaft.step` is a plain shaft, Ø20 × 120 with a 1 mm chamfer, made for IntuiGUI with
 IntuiCAM's own STEP writer (`intuicam_io::revolved_section_step`).
 
-Everything else was written by IntuiCAM's command line at the pinned commit `79f1907`. The
+Everything else was written by IntuiCAM's command line at the pinned commit `f175bdb`. The
 page must write the same files for the same choices.
 
 ```sh
@@ -23,6 +23,8 @@ intuicam plan collar_shaft.step --material c45 --machine modulathe-v2 \
   --job collar_shaft.intuijob
 intuicam plan collar_shaft.step --material c45 --tools intui-standard \
   --fit "Ø20 h6" -o collar_shaft.ngc
+intuicam plan collar_shaft.step --material c45 --tools intui-standard --bar-stop \
+  -o collar_shaft.ngc --tool-table collar_shaft_bar_stop.tbl
 intuicam plan slender_shaft.step --material c45 --tools intui-standard --tailstock \
   -o slender_shaft.ngc --job slender_shaft.intuijob --tool-table slender_shaft.tbl
 intuicam plan slender_shaft.step --material c45 --tools intui-standard --tailstock=250 \
@@ -36,6 +38,7 @@ intuicam plan slender_shaft.step --material c45 --machine modulathe-v2 \
 - `collar_shaft_slower.ngc.expected`: `collar_shaft` again, from the project the command line
   saved (`--project`) with rough turning set to 150 m/min in its `settings.overrides`.
 - `collar_shaft_fit.ngc.expected`: the call with `--fit`.
+- `collar_shaft_bar_stop.ngc.expected`: the call with `--bar-stop`.
 - With `--tailstock=236` the command line refuses the slender shaft: the turret would run into
   the tailstock.
 - `collar_shaft_modulathe.ngc.expected`: for the lathe that `linuxcnc-lathe-sim` simulates,

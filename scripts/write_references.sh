@@ -69,6 +69,9 @@ keep() { mv "$1" "$to/steps/$2.expected"; }
     --job collar_shaft.intuijob --tool-table collar_shaft.tbl
   keep collar_shaft.ngc collar_shaft.ngc
   keep collar_shaft.intuijob collar_shaft.intuijob
+  run plan collar_shaft.step $intui --bar-stop -o collar_shaft.ngc \
+    --tool-table collar_shaft_bar_stop.tbl
+  keep collar_shaft.ngc collar_shaft_bar_stop.ngc
   # rough turning at 150 m/min
   python3 - collar_shaft.intuicam <<'PY'
 import json, sys
