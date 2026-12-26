@@ -1,0 +1,16 @@
+class/block/sda -> ../../devices/pci0000:00/0000:00:04.0/usb2/2-1/2-1:1.0/host2/target2:0:0/2:0:0:0/block/sda
+devices/pci0000:00/0000:00:04.0/usb2/2-1/2-1:1.0/host2/target2:0:0/2:0:0:0/block/sda/dev = 8:0
+devices/pci0000:00/0000:00:04.0/usb2/2-1/2-1:1.0/host2/target2:0:0/2:0:0:0/block/sda/size = 131072
+devices/pci0000:00/0000:00:04.0/usb2/2-1/2-1:1.0/host2/target2:0:0/2:0:0:0/block/sda/device/model = QEMU HARDDISK   
+class/block/sda1 -> ../../devices/pci0000:00/0000:00:04.0/usb2/2-1/2-1:1.0/host2/target2:0:0/2:0:0:0/block/sda/sda1
+devices/pci0000:00/0000:00:04.0/usb2/2-1/2-1:1.0/host2/target2:0:0/2:0:0:0/block/sda/sda1/dev = 8:1
+devices/pci0000:00/0000:00:04.0/usb2/2-1/2-1:1.0/host2/target2:0:0/2:0:0:0/block/sda/sda1/size = 129024
+devices/pci0000:00/0000:00:04.0/usb2/2-1/2-1:1.0/host2/target2:0:0/2:0:0:0/block/sda/sda1/partition = 1
+class/block/sdb -> ../../devices/pci0000:00/0000:00:04.0/usb2/2-2/2-2:1.0/host3/target3:0:0/3:0:0:0/block/sdb
+devices/pci0000:00/0000:00:04.0/usb2/2-2/2-2:1.0/host3/target3:0:0/3:0:0:0/block/sdb/dev = 8:16
+devices/pci0000:00/0000:00:04.0/usb2/2-2/2-2:1.0/host3/target3:0:0/3:0:0:0/block/sdb/size = 131072
+devices/pci0000:00/0000:00:04.0/usb2/2-2/2-2:1.0/host3/target3:0:0/3:0:0:0/block/sdb/device/model = QEMU HARDDISK   
+class/block/sdc -> ../../devices/pci0000:00/0000:00:04.0/usb2/2-3/2-3:1.0/host4/target4:0:0/4:0:0:0/block/sdc
+devices/pci0000:00/0000:00:04.0/usb2/2-3/2-3:1.0/host4/target4:0:0/4:0:0:0/block/sdc/dev = 8:32
+devices/pci0000:00/0000:00:04.0/usb2/2-3/2-3:1.0/host4/target4:0:0/4:0:0:0/block/sdc/size = 131072
+devices/pci0000:00/0000:00:04.0/usb2/2-3/2-3:1.0/host4/target4:0:0/4:0:0:0/block/sdc/device/model = QEMU HARDDISK   
