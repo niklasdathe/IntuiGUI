@@ -4,8 +4,12 @@
 //! The operator never gets above the program folder: what is there is no program, and a
 //! folder reached by mistake is one press from home. The list follows the folder by itself,
 //! so a program sent to the machine shows up without a button to press.
+//!
+//! A USB stick shows up at the top of the list (issue #172). A file pressed there is copied
+//! into the program folder and opened from there: the machine never runs a file on a stick.
 
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::SystemTime;
 
 use egui::{Button, Color32, Rect, RichText, ScrollArea, Ui, pos2, vec2};
@@ -13,6 +17,8 @@ use intuigui_words::tr;
 
 use crate::design::{self, space, text};
 use crate::program::list_programs;
+use crate::stick::{self, Brought, Listing, Stick, Sticks};
+use crate::tools::{button, note};
 
 /// How often the folder is looked at.
 const LOOK_EVERY: web_time::Duration = web_time::Duration::from_secs(1);
@@ -40,14 +46,106 @@ pub struct Files {
     looked: Option<web_time::Instant>,
     /// When the folder last changed, as of the last read.
     changed: Option<SystemTime>,
+    /// The USB sticks plugged in.
+    sticks: Sticks,
+    /// The stick shown in place of the program folder.
+    visit: Option<Visit>,
+    /// What became of the last file from a stick.
+    news: Option<String>,
 }
 
-fn name(p: &Path) -> &str {
+/// A stick being looked through.
+struct Visit {
+    stick: Stick,
+    /// Its top folder.
+    top: PathBuf,
+    /// The folder shown: `top` or below it.
+    here: PathBuf,
+    /// The folder is being read.
+    reading: Option<Receiver<Result<Listing, String>>>,
+    listing: Listing,
+    /// A file on its way into the program folder.
+    bringing: Option<Bringing>,
+    /// A file whose name is taken there, with every name that is.
+    taken: Option<(PathBuf, Vec<String>)>,
+    error: Option<String>,
+}
+
+struct Bringing {
+    file: PathBuf,
+    /// No program ran when it was pressed.
+    idle: bool,
+    end: Receiver<Brought>,
+}
+
+impl Visit {
+    fn new(stick: Stick, top: PathBuf) -> Visit {
+        let mut v = Visit {
+            stick,
+            here: top.clone(),
+            top,
+            reading: None,
+            listing: Listing::default(),
+            bringing: None,
+            taken: None,
+            error: None,
+        };
+        v.go(v.top.clone());
+        v
+    }
+
+    fn go(&mut self, to: PathBuf) {
+        self.reading = Some(stick::list(to.clone()));
+        self.here = to;
+        self.listing = Listing::default();
+        self.error = None;
+    }
+
+    fn bring(&mut self, file: PathBuf, to: &Path, replace: bool, idle: bool) {
+        self.taken = None;
+        self.error = None;
+        self.bringing = Some(Bringing {
+            end: stick::bring(file.clone(), to.to_path_buf(), replace),
+            file,
+            idle,
+        });
+    }
+
+    /// Takes what the reading and copying beside the screen came to; the copy, once it is
+    /// there, with whether no program ran when it was asked for.
+    fn take(&mut self) -> Option<(PathBuf, bool)> {
+        match self.reading.as_ref().map(Receiver::try_recv) {
+            None | Some(Err(TryRecvError::Empty)) => {}
+            Some(end) => {
+                self.reading = None;
+                match end {
+                    Ok(Ok(l)) => self.listing = l,
+                    Ok(Err(e)) => self.error = Some(tr!("This folder cannot be read: {e}")),
+                    Err(e) => self.error = Some(tr!("This folder cannot be read: {e}")),
+                }
+            }
+        }
+        let end = match self.bringing.as_ref()?.end.try_recv() {
+            Err(TryRecvError::Empty) => return None,
+            Err(e) => Brought::Failed(e.to_string()),
+            Ok(end) => end,
+        };
+        let b = self.bringing.take()?;
+        match end {
+            Brought::Here(p) => return Some((p, b.idle)),
+            Brought::Taken(names) => self.taken = Some((b.file, names)),
+            Brought::Failed(e) => self.error = Some(tr!("Not copied. {e}")),
+        }
+        None
+    }
+}
+
+pub(crate) fn name(p: &Path) -> &str {
     p.file_name().and_then(|n| n.to_str()).unwrap_or("?")
 }
 
 /// The folders in `dir`, sorted by name, without hidden ones.
-fn list_folders(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+pub(crate) fn list_folders(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir)?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.is_dir() && !name(p).starts_with('.'))
@@ -151,18 +249,142 @@ impl Files {
             return String::new();
         };
         let first = root.file_name().and_then(|n| n.to_str()).unwrap_or("/");
-        let below = self.here.strip_prefix(root).unwrap_or(Path::new(""));
-        let mut out = first.to_string();
-        for part in below {
-            out.push_str("  ›  ");
-            out.push_str(&part.to_string_lossy());
-        }
-        out
+        below(first, root, &self.here)
     }
 
-    /// Draws the list in at most `height`; returns the file pressed.
-    pub fn ui(&mut self, ui: &mut Ui, height: f32, picked: Option<&Path>) -> Option<PathBuf> {
+    /// The list of sticks that is kept up to date by [`stick::watch`].
+    pub fn set_sticks(&mut self, sticks: Sticks) {
+        self.sticks = sticks;
+    }
+
+    /// Follows the stick shown; returns the file that has just been copied from it, if it is
+    /// to be opened.
+    fn follow(&mut self, sticks: &[Stick], idle: bool) -> Option<PathBuf> {
+        let v = self.visit.as_mut()?;
+        if let Some((file, was_idle)) = v.take() {
+            self.visit = None;
+            self.read();
+            self.news = Some(tr!(
+                "{} is copied. You can pull the stick out.",
+                name(&file)
+            ));
+            // a program started in the meantime stays on the screen
+            return (idle == was_idle).then_some(file);
+        }
+        if !sticks.contains(&v.stick) {
+            self.news = v.bringing.as_ref().map(|b| {
+                tr!(
+                    "The stick was pulled out before {} was copied.",
+                    name(&b.file)
+                )
+            });
+            self.visit = None;
+        }
+        None
+    }
+
+    /// Draws the stick shown, in at most `height`.
+    fn stick_ui(&mut self, ui: &mut Ui, height: f32, idle: bool) {
+        let to = self.trail();
+        let target = self.here.clone();
+        let Some(v) = &mut self.visit else { return };
+        let muted = design::palette(ui.ctx()).ink_muted;
+        let small = |t: String| RichText::new(t).font(text::small()).color(muted);
+        let top = ui.cursor().top();
+        let trail = below(&v.stick.name, &v.top, &v.here);
+        ui.add(egui::Label::new(small(tr!("USB stick: {trail}"))).truncate());
+        if let Some(b) = &v.bringing {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(tr!("Copying {}", name(&b.file)));
+            });
+            return;
+        }
+        if let Some((file, names)) = v.taken.clone() {
+            note(
+                ui,
+                &tr!(
+                    "{to} already holds a different {}. Replace it with the one from the stick?",
+                    names.join(", ")
+                ),
+            );
+            if !idle {
+                ui.label(tr!("Wait until the running program has ended."));
+            }
+            if button(ui, tr!("Keep what is there"), true, true).clicked() {
+                v.taken = None;
+            }
+            if button(ui, tr!("Replace"), false, idle).clicked() {
+                v.bring(file, &target, true, idle);
+            }
+            return;
+        }
+        let mut go = None;
+        let mut leave = false;
+        if v.here == v.top {
+            leave = row(ui, &tr!("Back to {}", name(&target)), false, Some(Sign::Up));
+        } else {
+            let up = v.here.parent().unwrap_or(&v.top).to_path_buf();
+            let back = if up == v.top {
+                &v.stick.name
+            } else {
+                name(&up)
+            };
+            if row(ui, &tr!("Back to {}", back), false, Some(Sign::Up)) {
+                go = Some(up);
+            }
+        }
+        if let Some(e) = &v.error {
+            note(ui, e);
+        } else if v.reading.is_some() {
+            ui.spinner();
+        } else if v.listing.files.is_empty() && v.listing.folders.is_empty() {
+            ui.label(tr!("No programs in this folder."));
+        } else if !v.listing.files.is_empty() {
+            ui.label(small(tr!("Press a file to copy it to {to} and open it.")));
+        }
+        let mut pick = None;
+        ScrollArea::vertical()
+            .id_salt(("stick-files", &v.here))
+            .max_height((height - (ui.cursor().top() - top)).max(design::TOUCH_MIN))
+            .show(ui, |ui| {
+                for f in &v.listing.folders {
+                    if row(ui, name(f), false, Some(Sign::Folder)) {
+                        go = Some(f.clone());
+                    }
+                }
+                for f in &v.listing.files {
+                    if row(ui, name(f), false, None) {
+                        pick = Some(f.clone());
+                    }
+                }
+            });
+        if let Some(to) = go {
+            v.go(to);
+        } else if let Some(f) = pick {
+            v.bring(f, &target, false, idle);
+        } else if leave {
+            self.visit = None;
+        }
+    }
+
+    /// Draws the list in at most `height`; returns the file pressed, or copied from a stick.
+    /// `idle`: no program runs.
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        height: f32,
+        picked: Option<&Path>,
+        idle: bool,
+    ) -> Option<PathBuf> {
         self.look();
+        let sticks = stick::now(&self.sticks);
+        let copied = self.follow(&sticks, idle);
+        if self.visit.is_some() {
+            self.stick_ui(ui, height, idle);
+            ui.add_space(space::S);
+            return None;
+        }
         let muted = design::palette(ui.ctx()).ink_muted;
         let Some(root) = self.root.clone() else {
             ui.label(tr!("No program folder set (start with --programs DIR)."));
@@ -173,6 +395,9 @@ impl Files {
             .color(muted);
         ui.add(egui::Label::new(trail).truncate());
         let top = ui.cursor().top();
+        if let Some(n) = &self.news {
+            ui.label(RichText::new(n).font(text::small()));
+        }
         let mut go = None;
         if self.here != root {
             let up = self.here.parent().unwrap_or(&root).to_path_buf();
@@ -204,6 +429,23 @@ impl Files {
             // the buttons above take their part of it
             .max_height((height - (ui.cursor().top() - top)).max(design::TOUCH_MIN))
             .show(ui, |ui| {
+                for s in &sticks {
+                    let Some(top) = &s.folder else {
+                        let n = &s.name;
+                        note(
+                            ui,
+                            &tr!(
+                                "The USB stick {n} cannot be read. Use one formatted as FAT32 \
+                                 or exFAT."
+                            ),
+                        );
+                        continue;
+                    };
+                    let label = tr!("USB stick: {}", s.name);
+                    if row(ui, &label, false, Some(Sign::Stick)) {
+                        self.visit = Some(Visit::new(s.clone(), top.clone()));
+                    }
+                }
                 for f in &self.folders {
                     if row(ui, name(f), false, Some(Sign::Folder)) {
                         go = Some(f.clone());
@@ -225,18 +467,32 @@ impl Files {
                     ui.label(tr!("No programs in this folder."));
                 }
             });
+        if go.is_some() || pick.is_some() || self.visit.is_some() {
+            self.news = None;
+        }
         if let Some(to) = go {
             self.go(to);
         }
         ui.add_space(space::S);
-        pick
+        pick.or(copied)
     }
+}
+
+/// The folder `here`, from `top` on, which is called `first`.
+fn below(first: &str, top: &Path, here: &Path) -> String {
+    let mut out = first.to_string();
+    for part in here.strip_prefix(top).unwrap_or(Path::new("")) {
+        out.push_str("  ›  ");
+        out.push_str(&part.to_string_lossy());
+    }
+    out
 }
 
 #[derive(Clone, Copy)]
 enum Sign {
     Folder,
     Up,
+    Stick,
 }
 
 /// One row of the list; `true` when it is pressed.
@@ -263,7 +519,7 @@ fn row(ui: &mut Ui, label: &str, on: bool, sign: Option<Sign>) -> bool {
     shown.response.clicked()
 }
 
-/// A folder with its tab, or an arrow to the left.
+/// A folder with its tab, an arrow to the left, or a stick with its plug.
 fn draw(painter: &egui::Painter, r: Rect, sign: Sign, ink: Color32) {
     let stroke = egui::Stroke::new(1.8, ink);
     let at = |x: f32, y: f32| pos2(r.left() + x * r.width(), r.top() + y * r.height());
@@ -279,6 +535,13 @@ fn draw(painter: &egui::Painter, r: Rect, sign: Sign, ink: Color32) {
             ];
             let p = p.map(|(x, y)| at(x, y)).to_vec();
             painter.add(egui::Shape::closed_line(p, stroke));
+            return;
+        }
+        Sign::Stick => {
+            for (a, b) in [((0.0, 0.15), (0.65, 0.85)), ((0.65, 0.3), (1.0, 0.7))] {
+                let r = Rect::from_min_max(at(a.0, a.1), at(b.0, b.1));
+                painter.rect_stroke(r, 1.0, stroke, egui::StrokeKind::Middle);
+            }
             return;
         }
         Sign::Up => [at(0.95, 0.5), at(0.05, 0.5)],
