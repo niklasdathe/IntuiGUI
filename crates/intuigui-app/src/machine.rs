@@ -8,7 +8,7 @@
 use egui::{Align, Button, Frame, Layout, RichText, Ui};
 use intuigui_controller::Controller;
 use intuigui_protocol::{
-    Axis, Command, Event, Lid, MachineState, MachineStatus, OperatingMode, ProgramState,
+    Axis, Command, Event, HandWheel, Lid, MachineState, MachineStatus, OperatingMode, ProgramState,
     SpindleDirection, TopSpeed,
 };
 use intuigui_words::tr;
@@ -125,7 +125,12 @@ pub fn allowed(s: &MachineStatus) -> Allowed {
     } else {
         Err(tr!("Shut the lid first."))
     };
-    let commands = match jog {
+    let ready = jog;
+    let jog = match ready {
+        Ok(()) if s.by_hand() => Err(tr!("Only the hand wheel moves the tool.")),
+        r => r,
+    };
+    let commands = match ready {
         Err(e) => Err(e),
         Ok(()) if !all_homed(s) => Err(tr!("Home the machine first.")),
         Ok(()) => Ok(()),
@@ -187,6 +192,7 @@ pub struct MachinePage {
     cycles: crate::cycles::CyclesPage,
     tools: crate::tools::ToolsPage,
     stop: crate::stop::StopWatch,
+    by_hand: crate::by_hand::ByHand,
     bar_pull: crate::stop::BarPull,
     /// A note at the end of the page tabs on every page, such as the browser demo's
     /// "not a machine" line.
@@ -232,6 +238,7 @@ impl MachinePage {
             cycles: crate::cycles::CyclesPage::default(),
             tools: crate::tools::ToolsPage::default(),
             stop: crate::stop::StopWatch::default(),
+            by_hand: crate::by_hand::ByHand::default(),
             bar_pull: crate::stop::BarPull::default(),
             controller,
         }
@@ -539,6 +546,7 @@ impl MachinePage {
         ui.add_space(space::S);
         let allow = allowed(&status);
         let mut out: Vec<(String, Vec<Command>)> = Vec::new();
+        self.by_hand.follow(&status, &mut out);
         if self.view == View::Messages {
             self.log.ui(ui);
         } else if self.view == View::Twin {
@@ -564,7 +572,10 @@ impl MachinePage {
             egui::ScrollArea::vertical()
                 .id_salt("machine view")
                 .auto_shrink([false, false])
-                .show(ui, |ui| self.machine_view(ui, &status, &allow, &mut out));
+                .show(ui, |ui| match status.wheel.as_ref().filter(|w| w.on) {
+                    Some(w) => self.by_hand_view(ui, &status, w, &allow, &mut out),
+                    None => self.machine_view(ui, &status, &allow, &mut out),
+                });
         }
         for (label, cmds) in out {
             self.send_all(&label, &cmds);
@@ -634,6 +645,11 @@ impl MachinePage {
                     out.push((a.label.into(), a.commands));
                 }
             }
+            if status.wheel.is_some()
+                && plain_button(ui, tr!("Manual machining"), allow.commands.is_ok()).clicked()
+            {
+                out.push((tr!("Manual machining").into(), crate::by_hand::start()));
+            }
             if status.lid == Some(Lid::WaitsForStandstill) {
                 ui.label(
                     RichText::new(tr!("The lid opens as soon as the chuck stands."))
@@ -682,6 +698,64 @@ impl MachinePage {
             .iter()
             .map(|c| c.min_rect().bottom())
             .fold(whole.top(), f32::max);
+        ui.allocate_rect(
+            egui::Rect::from_min_max(whole.min, egui::pos2(whole.right(), bottom)),
+            egui::Sense::hover(),
+        );
+    }
+
+    /// Manual machining: a digital readout with what the hand wheel needs.
+    fn by_hand_view(
+        &mut self,
+        ui: &mut Ui,
+        status: &MachineStatus,
+        wheel: &HandWheel,
+        allow: &Allowed,
+        out: &mut Vec<(String, Vec<Command>)>,
+    ) {
+        let bar = ui.spacing().scroll.allocated_width().max(space::S);
+        let whole = ui.available_rect_before_wrap();
+        let mut area = whole;
+        area.max.x -= bar;
+        let upright = layout::upright(ui.ctx());
+        let mut parts = Vec::new();
+        if upright {
+            parts.push(layout::part(ui, ("by hand", 0), area));
+            self.by_hand.readout(&mut parts[0], status, wheel, out);
+            area.min.y = parts[0].min_rect().bottom() + space::S;
+            area.max.y = area.max.y.max(area.min.y);
+            for (i, r) in layout::columns(area, [0.5, 0.5]).into_iter().enumerate() {
+                parts.push(layout::part(ui, ("by hand", i + 1), r));
+            }
+            self.by_hand.setup(&mut parts[1], status, wheel, out);
+        } else {
+            for (i, r) in layout::columns(area, [0.415, 0.30, 0.285])
+                .into_iter()
+                .enumerate()
+            {
+                parts.push(layout::part(ui, ("by hand", i), r));
+            }
+            self.by_hand.readout(&mut parts[0], status, wheel, out);
+            self.by_hand.setup(&mut parts[1], status, wheel, out);
+        }
+        let side = &mut parts[2];
+        for a in next_step(status).into_iter().chain(other_actions(status)) {
+            // stops and the lid stay at hand; the rest waits until manual machining ends
+            if (status.lid != Some(Lid::Locked) || a.commands == [Command::UnlockLid])
+                && plain_button(side, a.label, true).clicked()
+            {
+                out.push((a.label.into(), a.commands));
+            }
+        }
+        self.spindle_panel(side, status, allow, out);
+        side.add_space(space::S);
+        self.by_hand.safety(side, wheel, out);
+        if !self.log.entries().is_empty() {
+            side.add_space(space::S);
+            self.log.latest_ui(side, 2);
+        }
+        let bottom = parts.iter().map(|c| c.min_rect().bottom());
+        let bottom = bottom.fold(whole.top(), f32::max);
         ui.allocate_rect(
             egui::Rect::from_min_max(whole.min, egui::pos2(whole.right(), bottom)),
             egui::Sense::hover(),
@@ -858,7 +932,7 @@ impl MachinePage {
                     tr!("Coolant on")
                 })
                 .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
-                if ui.add_enabled(allow.jog.is_ok(), b).clicked() {
+                if ui.add_enabled(allow.commands.is_ok(), b).clicked() {
                     out.push((tr!("Coolant").into(), vec![Command::Flood(!flood)]));
                 }
             });
@@ -956,7 +1030,7 @@ fn overrides(ui: &mut Ui, s: &MachineStatus, out: &mut Vec<(String, Vec<Command>
     });
 }
 
-fn card<R>(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui) -> R) -> R {
+pub(crate) fn card<R>(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui) -> R) -> R {
     Frame::new()
         .fill(design::palette(ui.ctx()).surface)
         .stroke(egui::Stroke::new(1.0, design::palette(ui.ctx()).line))
@@ -983,14 +1057,14 @@ fn motion_button(ui: &mut Ui, label: &str, role: Role) -> egui::Response {
     ui.add(b)
 }
 
-fn plain_button(ui: &mut Ui, label: &str, enabled: bool) -> egui::Response {
+pub(crate) fn plain_button(ui: &mut Ui, label: &str, enabled: bool) -> egui::Response {
     let b = Button::new(RichText::new(label).font(text::body()))
         .fill(design::palette(ui.ctx()).surface)
         .min_size(egui::vec2(ui.available_width(), design::TOUCH_MIN));
     ui.add_enabled(enabled, b)
 }
 
-fn choice(ui: &mut Ui, label: &str, selected: bool) -> egui::Response {
+pub(crate) fn choice(ui: &mut Ui, label: &str, selected: bool) -> egui::Response {
     let s = if selected {
         design::selected(ui.ctx())
     } else {

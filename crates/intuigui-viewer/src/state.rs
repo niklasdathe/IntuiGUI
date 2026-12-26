@@ -119,6 +119,18 @@ pub fn headline(s: &MachineStatus) -> Headline {
             title: tr!("Not homed"),
             detail: tr!("The machine does not know where it is yet. Home all axes."),
         },
+        (MachineState::On, _) if s.by_hand() => {
+            let safe = s.wheel.as_ref().is_some_and(|w| w.safe);
+            Headline {
+                role: if safe { Role::Normal } else { Role::Abnormal },
+                title: tr!("Manual machining"),
+                detail: if safe {
+                    tr!("Only the hand wheel moves the tool. Safe mode is on.")
+                } else {
+                    tr!("Safe mode is off: nothing stops the tool before the chuck.")
+                },
+            }
+        }
         (MachineState::On, ProgramState::Idle) => Headline {
             role: Role::Normal,
             title: tr!("Ready"),

@@ -350,3 +350,11 @@ documentation says or leaves open. `intuicam-nc`'s reader does the same (IntuiCA
 - `F` in the block of a `G20` or `G21` is still in the unit before it.
 - `%` is taken only as the first line that is not empty.
 - A subroutine must stand before its call, and an o-number may be used for one block only.
+
+## Hand wheel and teleop mode (issue #196, observed 2026-12-26)
+
+Seen on the simulated Intui lathe with its component `wheel`:
+
+- Jogging an axis by counts needs teleop mode. After a typed command and `set mode manual`
+  the machine is in joint mode, and the wheel moves nothing until `set teleop_enable on`.
+  The backend sends it whenever it goes back to manual mode while the wheel is on.

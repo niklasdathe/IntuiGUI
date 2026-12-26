@@ -44,6 +44,7 @@ fn status(line: u32, x: f64, z: f64) -> MachineStatus {
         flood: true,
         mist: false,
         lid: None,
+        wheel: None,
         tool: Some(2),
         program: Some("/home/somebody/programs/shaft.ngc".into()),
         program_line: line,

@@ -24,8 +24,10 @@ def main() -> int:
     tbl = os.path.join(sim, "configs/modulathe_v2/tool.tbl")
     path = parse_canon(run_rs274(lcnc, ini, tbl, ngc))
     res = compare(path, read_trace(trace))
-    res.pop("corner_misses", None)
-    print(json.dumps(res))
+    # The page samples coarsely, so a corner may have no sample near it; its distance is then infinite, which is not JSON (#210).
+    # The test does not use the corners.
+    res = {k: v for k, v in res.items() if "corner" not in k}
+    print(json.dumps(res, allow_nan=False))
     return 0
 
 
