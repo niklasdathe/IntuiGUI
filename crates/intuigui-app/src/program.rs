@@ -186,6 +186,8 @@ pub fn run_controls(s: &MachineStatus, has_program: bool, check: &JobCheck) -> R
     let shut = s.lid_shut();
     let machine_not = if !shut {
         Some(tr!("Shut the lid first."))
+    } else if s.by_hand() {
+        Some(tr!("End manual machining first."))
     } else if !on {
         Some(tr!("Switch the machine on first."))
     } else if !homed {
@@ -1948,6 +1950,7 @@ mod tests {
             flood: false,
             mist: false,
             lid: None,
+            wheel: None,
             tool: None,
             program: None,
             program_line: 0,

@@ -21,6 +21,7 @@ pub mod rsh;
 #[cfg(unix)]
 pub mod setup;
 pub mod wear;
+mod wheel;
 
 use intuigui_words::tr;
 use std::collections::BTreeMap;
@@ -29,8 +30,8 @@ use std::path::PathBuf;
 use intuigui_controller::Controller;
 use intuigui_protocol::{
     Axis, AxisLimit, Capabilities, Command, CommandError, Event, HIGHEST_TOOL, IoValue,
-    MachineState, MachineStatus, ProgramState, SpindleDirection, SpindleStatus, ToolChanger,
-    ToolEntry, TopSpeed, WORK_OFFSETS,
+    MachineState, MachineStatus, OperatingMode, ProgramState, SpindleDirection, SpindleStatus,
+    ToolChanger, ToolEntry, TopSpeed, WORK_OFFSETS, WheelSetting,
 };
 
 use hal::HalCmd;
@@ -217,6 +218,8 @@ pub struct LinuxCnc {
     joint_axes: Vec<Axis>,
     /// Full names of the tools, by number: LinuxCNC cuts them when it writes the table.
     names: BTreeMap<u32, String>,
+    /// Manual machining with the hand wheel was on at the last status.
+    by_hand: bool,
     /// The table file as last read, to see that nothing writes it at the moment.
     table_text: String,
 }
@@ -375,6 +378,7 @@ impl LinuxCnc {
             },
             joint_axes,
             names: BTreeMap::new(),
+            by_hand: false,
             table_text: String::new(),
         };
         // Know the tools' full names before anything writes the table.
@@ -468,6 +472,12 @@ impl LinuxCnc {
             std::thread::sleep(hold);
         }
         Ok(())
+    }
+
+    /// The wheel moves axes, not joints, so it needs teleop mode (`motion(9)`, `axis.L.jog-enable`);
+    /// after a typed command LinuxCNC comes back to manual without it (observed).
+    fn axes_by_hand(&mut self) -> Result<(), CommandError> {
+        self.set("teleop_enable on")
     }
 
     fn set(&mut self, sub: &str) -> Result<(), CommandError> {
@@ -760,6 +770,8 @@ impl Controller for LinuxCnc {
             *position -= offset;
         }
         let velocity = pin(0);
+        let wheel = wheel::read(&mut self.hal).map_err(io_err)?;
+        self.by_hand = wheel.as_ref().is_some_and(|w| w.on);
         #[allow(clippy::cast_possible_truncation)]
         let hal_motion_line = pin(4).map(|v| v.round() as i64);
         // After `set abort`, `get program_line` keeps the last line read while
@@ -810,6 +822,7 @@ impl Controller for LinuxCnc {
                 let shut = pins.get(7).and_then(Option::as_deref) == Some("TRUE");
                 parse::lid(state, shut)
             }),
+            wheel,
             tool: (tool != 0).then_some(tool),
             program: (!program.eq_ignore_ascii_case("NONE")).then_some(program),
             program_line,
@@ -824,7 +837,23 @@ impl Controller for LinuxCnc {
             Command::ResetEmergencyStop => self.set("estop off"),
             Command::PowerOn => self.set("machine on"),
             Command::PowerOff => self.set("machine off"),
-            Command::SetMode(m) => self.set(&format!("mode {}", parse::mode_word(*m))),
+            Command::SetMode(m) => {
+                self.set(&format!("mode {}", parse::mode_word(*m)))?;
+                if self.by_hand && *m == OperatingMode::Manual {
+                    self.axes_by_hand()?;
+                }
+                Ok(())
+            }
+            Command::SetWheel(setting) => {
+                if wheel::read(&mut self.hal).map_err(io_err)?.is_none() {
+                    return Err(CommandError::Unsupported);
+                }
+                if *setting == WheelSetting::On(true) {
+                    self.set("mode manual")?;
+                    self.axes_by_hand()?;
+                }
+                wheel::set(&mut self.hal, setting)
+            }
             Command::HomeAll => self.set("joint_home -1"),
             Command::Home(axis) => {
                 let j = self.joint_of(*axis)?;

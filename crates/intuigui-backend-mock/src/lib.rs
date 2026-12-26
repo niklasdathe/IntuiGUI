@@ -24,10 +24,12 @@ use std::time::Duration;
 // is the same type on native targets and `performance.now()` in the browser.
 use web_time::Instant;
 
+mod wheel;
+
 use intuigui_controller::Controller;
 use intuigui_protocol::{
-    Axis, AxisLimit, Capabilities, Command, CommandError, Event, HIGHEST_TOOL, IoValue, Lid,
-    MachineState, MachineStatus, OperatingMode, ProgramState, SpindleDirection, SpindleStatus,
+    Axis, AxisLimit, Capabilities, Command, CommandError, Event, HIGHEST_TOOL, HandWheel, IoValue,
+    Lid, MachineState, MachineStatus, OperatingMode, ProgramState, SpindleDirection, SpindleStatus,
     ToolChanger, ToolEntry, TopSpeed, WORK_OFFSETS,
 };
 
@@ -72,6 +74,8 @@ pub struct MockConfig {
     pub spindle_load: Option<f64>,
     /// Whether it has a lid that it watches and holds shut.
     pub lid: bool,
+    /// Whether it has a hand wheel with an axis switch and a safe mode.
+    pub wheel: bool,
     /// Whether the screen can end this controller, as it can end LinuxCNC. A demo has
     /// nothing to end.
     pub shut_down: bool,
@@ -101,6 +105,7 @@ impl MockConfig {
             }),
             spindle_load: None,
             lid: false,
+            wheel: false,
             shut_down: false,
         }
     }
@@ -125,6 +130,7 @@ impl MockConfig {
             }),
             spindle_load: Some(0.0),
             lid: true,
+            wheel: true,
             ..MockConfig::modulathe_v2()
         }
     }
@@ -253,6 +259,7 @@ pub struct MockLathe {
     flood: bool,
     mist: bool,
     lid: Option<Lid>,
+    wheel: Option<HandWheel>,
     /// The request to open the lid lapses then.
     unlock_until: Duration,
     /// Path and text of the loaded program; read again at each start, with the offsets
@@ -330,6 +337,7 @@ impl MockLathe {
         };
         MockLathe {
             lid: cfg.lid.then_some(Lid::Locked),
+            wheel: cfg.wheel.then(wheel::at_start),
             unlock_until: Duration::ZERO,
             position: vec![0.0; cfg.axes.len()],
             inch: false,
@@ -620,6 +628,9 @@ impl MockLathe {
             Some(Lid::WaitsForStandstill) if still => Some(Lid::Open),
             lid => lid,
         };
+        if self.lid == Some(Lid::Open) {
+            self.doubt_bar();
+        }
     }
 
     fn require_lid_shut(&self) -> Result<(), CommandError> {
@@ -909,6 +920,7 @@ impl MockLathe {
             flood: self.flood,
             mist: self.mist,
             lid: self.lid,
+            wheel: self.wheel.clone(),
             tool: (self.tool != 0).then_some(self.tool),
             program: self.program.as_ref().map(|(p, _)| p.clone()),
             program_line: self.program_line,
@@ -994,11 +1006,13 @@ impl Controller for MockLathe {
                 self.require_idle()?;
                 self.homing_left = Some(self.cfg.homing_time);
             }
+            Command::SetWheel(setting) => self.set_wheel(setting)?,
             Command::JogIncrement {
                 axis,
                 velocity,
                 distance,
             } => {
+                self.require_no_wheel()?;
                 self.require_on()?;
                 self.require_mode(OperatingMode::Manual)?;
                 let i = self
@@ -1020,6 +1034,7 @@ impl Controller for MockLathe {
                 });
             }
             Command::JogContinuous { axis, velocity } => {
+                self.require_no_wheel()?;
                 self.require_on()?;
                 self.require_mode(OperatingMode::Manual)?;
                 self.require_idle()?;

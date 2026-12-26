@@ -2792,3 +2792,204 @@ msgstr "z. B. G0 X20 Z2"
 
 msgid "Face grooving"
 msgstr "Planeinstechen"
+
+msgid "the lathe cannot hold such a bar"
+msgstr "die Drehmaschine kann eine solche Stange nicht spannen"
+
+msgid "Not ready: switch on, home, shut the lid."
+msgstr "Nicht bereit: einschalten, referenzieren, Haube schließen."
+
+msgid "Enter the bar first."
+msgstr "Erst die Stange eingeben."
+
+msgid "This tool's shape or offset is not known. Measure it on the page Tools."
+msgstr "Form oder Korrektur dieses Werkzeugs ist unbekannt. Auf der Seite Werkzeuge vermessen."
+
+msgid "End of the travel."
+msgstr "Ende des Verfahrwegs."
+
+msgid "Stop: the chuck is next."
+msgstr "Halt: Das Futter ist im Weg."
+
+msgid "Stop: the tailstock is next."
+msgstr "Halt: Der Reitstock ist im Weg."
+
+msgid "Stop: the tool beside this one would touch."
+msgstr "Halt: Das Werkzeug daneben würde anstoßen."
+
+msgid "The spindle does not turn forward. Start it to cut."
+msgstr "Die Spindel dreht nicht vorwärts. Zum Drehen starten."
+
+msgid "Too deep: at most {mm:.1} mm in one cut."
+msgstr "Zu tief: höchstens {mm:.1} mm in einem Schnitt."
+
+msgid "The spindle is too fast for this tool: at most {rpm:.0} rpm."
+msgstr "Die Spindel ist zu schnell für dieses Werkzeug: höchstens {rpm:.0} U/min."
+
+msgid "Stop: the holder or the turret would touch the bar."
+msgstr "Halt: Halter oder Revolver würden die Stange berühren."
+
+msgid "This tool cannot cut in this direction."
+msgstr "Dieses Werkzeug schneidet nicht in dieser Richtung."
+
+msgid "The bar stands out too far: at most {mm:.0} mm, or use the tailstock."
+msgstr "Die Stange steht zu weit vor: höchstens {mm:.0} mm, oder den Reitstock nehmen."
+
+msgid "The spindle motor is over {percent:.0} %. Back out and cut less."
+msgstr "Der Spindelmotor ist über {percent:.0} %. Zurückdrehen und weniger zustellen."
+
+msgid "Turning faster than it can cut: the feed is held at {mm:.3} mm per turn."
+msgstr "Schneller gedreht, als es schneiden kann: Vorschub bleibt bei {mm:.3} mm je Umdrehung."
+
+msgid "Stop: this is the centre of the bar."
+msgstr "Halt: Hier ist die Mitte der Stange."
+
+msgid "Too heavy a cut for the motor or the bar. Cut less deep."
+msgstr "Schnitt zu schwer für Motor oder Stange. Weniger zustellen."
+
+msgid "Steel"
+msgstr "Stahl"
+
+msgid "Stainless steel"
+msgstr "Edelstahl"
+
+msgid "Aluminium"
+msgstr "Aluminium"
+
+msgid "Brass"
+msgstr "Messing"
+
+msgid "Plastic"
+msgstr "Kunststoff"
+
+msgid "Manual machining"
+msgstr "Handbetrieb"
+
+msgid "Work zero"
+msgstr "Werkstücknull"
+
+msgid "Own zero"
+msgstr "Eigene Null"
+
+msgid "Counts from where you pressed Zero."
+msgstr "Zählt ab der Stelle, an der genullt wurde."
+
+msgid "Counts from the zero point of the work."
+msgstr "Zählt ab dem Werkstücknullpunkt."
+
+msgid "The switch beside the wheel is off. Turn it to X or Z."
+msgstr "Der Schalter neben dem Handrad ist aus. Auf X oder Z stellen."
+
+msgid "The wheel moves X."
+msgstr "Das Handrad bewegt X."
+
+msgid "The wheel moves Z."
+msgstr "Das Handrad bewegt Z."
+
+msgid "One click of the wheel changes the display by"
+msgstr "Ein Rastpunkt des Handrads ändert die Anzeige um"
+
+msgid "Step"
+msgstr "Schritt"
+
+msgid "feed up to {f:.3} mm per turn"
+msgstr "Vorschub bis {f:.3} mm je Umdrehung"
+
+msgid "not cutting"
+msgstr "kein Schnitt"
+
+msgid "{rpm:.0} rpm, {feed}"
+msgstr "{rpm:.0} U/min, {feed}"
+
+msgid "Zero {letter}"
+msgstr "{letter} nullen"
+
+msgid "{letter} shall read"
+msgstr "{letter} soll zeigen"
+
+msgid "Set {letter}"
+msgstr "{letter} setzen"
+
+msgid "Bar: Ø{} × {} mm"
+msgstr "Stange: Ø{} × {} mm"
+
+msgid "Bar: measure it and enter it"
+msgstr "Stange: messen und eingeben"
+
+msgid "Bar: the lid was open. Is it still the same one?"
+msgstr "Stange: Die Haube war offen. Ist es noch dieselbe?"
+
+msgid "Length from the jaws"
+msgstr "Länge ab Backen"
+
+msgid "Same bar as before"
+msgstr "Dieselbe Stange wie vorher"
+
+msgid "New bar, not turned yet"
+msgstr "Neue Stange, noch nicht gedreht"
+
+msgid "Bar"
+msgstr "Stange"
+
+msgid "Tailstock: at {} mm, quill {} mm out"
+msgstr "Reitstock: bei {} mm, Pinole {} mm draußen"
+
+msgid "Quill out"
+msgstr "Pinole"
+
+msgid "Moved"
+msgstr "Verschoben"
+
+msgid "Centre in the bar"
+msgstr "Spitze in der Stange"
+
+msgid "Tool: T{n} is in place"
+msgstr "Werkzeug: T{n} ist eingewechselt"
+
+msgid "Tool: none"
+msgstr "Werkzeug: keines"
+
+msgid "Tool number"
+msgstr "Werkzeugnummer"
+
+msgid "Change tool"
+msgstr "Werkzeug wechseln"
+
+msgid "Stop the spindle first."
+msgstr "Erst die Spindel anhalten."
+
+msgid "End manual machining"
+msgstr "Handbetrieb beenden"
+
+msgid "Safe mode is off. Only the ends of the travel stop the tool."
+msgstr "Der sichere Modus ist aus. Nur die Enden des Verfahrwegs halten das Werkzeug auf."
+
+msgid "Safe mode on"
+msgstr "Sicherer Modus ein"
+
+msgid "Safe mode"
+msgstr "Sicherer Modus"
+
+msgid "Without safe mode the tool can run into chuck, tailstock and bar. Switch it off?"
+msgstr "Ohne sicheren Modus kann das Werkzeug in Futter, Reitstock und Stange fahren. Ausschalten?"
+
+msgid "Keep safe mode"
+msgstr "Sicheren Modus behalten"
+
+msgid "Switch safe mode off"
+msgstr "Sicheren Modus ausschalten"
+
+msgid "Safe mode is on"
+msgstr "Sicherer Modus ist ein"
+
+msgid "Only the hand wheel moves the tool."
+msgstr "Nur das Handrad bewegt das Werkzeug."
+
+msgid "End manual machining first."
+msgstr "Erst den Handbetrieb beenden."
+
+msgid "Only the hand wheel moves the tool. Safe mode is on."
+msgstr "Nur das Handrad bewegt das Werkzeug. Der sichere Modus ist ein."
+
+msgid "Safe mode is off: nothing stops the tool before the chuck."
+msgstr "Sicherer Modus ist aus: Nichts hält das Werkzeug vor dem Futter auf."

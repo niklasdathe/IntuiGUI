@@ -16,6 +16,10 @@
 use intuigui_words::tr;
 use serde::{Deserialize, Serialize};
 
+mod wheel;
+
+pub use wheel::{BarMaterial, BarState, HandWheel, Stock, TailstockPlace, WheelHold, WheelSetting};
+
 /// Version of the message format. Raised on every incompatible change, so that a screen
 /// and a bridge of different versions refuse each other instead of misreading fields.
 ///
@@ -28,7 +32,9 @@ use serde::{Deserialize, Serialize};
 /// 5: tools have wear ([`ToolEntry::x_wear`], [`ToolValues::x_wear`]).
 ///
 /// 6: [`Capabilities`] has the axes' limits.
-pub const PROTOCOL_VERSION: u32 = 6;
+///
+/// 7: manual machining with a hand wheel ([`MachineStatus::wheel`], [`Command::SetWheel`]).
+pub const PROTOCOL_VERSION: u32 = 7;
 
 /// A machine axis, by its ISO 841 letter.
 ///
@@ -222,6 +228,8 @@ pub struct MachineStatus {
     pub mist: bool,
     /// The lid, if the controller watches one.
     pub lid: Option<Lid>,
+    /// The hand wheel, if the controller has one that it watches over.
+    pub wheel: Option<HandWheel>,
     /// Tool number in use, `None` for no tool.
     pub tool: Option<u32>,
     /// Loaded program file, if any.
@@ -247,6 +255,11 @@ impl MachineStatus {
     /// Whether the lid lets the machine work: shut and locked, or none that is watched.
     pub fn lid_shut(&self) -> bool {
         matches!(self.lid, None | Some(Lid::Locked | Lid::WaitsForStandstill))
+    }
+
+    /// Whether only the hand wheel may move the slides now.
+    pub fn by_hand(&self) -> bool {
+        self.wheel.as_ref().is_some_and(|w| w.on)
     }
 
     /// Whether nothing moves or turns and no program is under way. A spindle that still
@@ -345,6 +358,8 @@ pub enum Command {
     /// Open the latch of the lid, for a machine that has one ([`MachineStatus::lid`]). The
     /// controller does it once nothing turns or moves; it holds a shut lid by itself again.
     UnlockLid,
+    /// Set something for the hand wheel, for a machine that has one ([`MachineStatus::wheel`]).
+    SetWheel(WheelSetting),
     /// The operator has put this tool in place (0: none): the controller takes it as the
     /// tool in use and applies its offsets. Nothing moves and no tool change runs.
     ///
@@ -655,6 +670,7 @@ mod tests {
             flood: false,
             mist: false,
             lid: None,
+            wheel: None,
             tool: None,
             program: None,
             program_line: 0,
