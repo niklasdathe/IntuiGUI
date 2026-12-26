@@ -423,6 +423,7 @@ impl Work<'_> {
         full.rapid(self.home);
         let outline = tool_outline(self.tool).unwrap_or_default();
         Operation {
+            section: None,
             kind,
             tool_id: self.tool.id.clone(),
             tool_name: self.tool.name.clone(),
@@ -449,7 +450,6 @@ impl Work<'_> {
             roughing: None,
             centre: Vec::new(),
             peak_cuts: Vec::new(),
-            section: None,
         }
     }
 

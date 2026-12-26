@@ -607,6 +607,8 @@ impl CyclesPage {
             _ => None,
         };
         let scene = Scene {
+            // the German comes with IntuiGUI PR 190
+            language: Default::default(),
             plan,
             selected,
             scrub: 1.0,

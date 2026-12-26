@@ -29,30 +29,33 @@ toml = { version = "1", default-features = false, features = ["parse", "serde", 
 # The browser demo (intuigui-app on wasm32).
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
 web-sys = "0.3"
 # Random numbers of the operating system, for the key in the viewer's address.
 getrandom = "0.4"
 # The QR code that opens the viewer on a phone; the tests read it back with rqrr.
 qrcodegen = "1.8"
 rqrr = "0.11"
+# Reads the 3D file for phones as a second implementation of glTF, in the tests only.
+gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
 egui = { version = "0.38", default-features = false }
 # The Intui theme shared with IntuiCAM (IntuiCAM docs/theme.md), pinned like IntuiCAM pins solidcore.
-intuicam-theme = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "e334203873b779b0f0409182322c773c808e4532" }
-intuicam-view = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "e334203873b779b0f0409182322c773c808e4532" }
-intuicam-project = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "e334203873b779b0f0409182322c773c808e4532" }
+intuicam-theme = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
+intuicam-view = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
+intuicam-project = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
 # The job hand-off from IntuiCAM (IntuiCAM docs/job-handoff.md): the manifest and its gate.
-intuicam-job = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "e334203873b779b0f0409182322c773c808e4532" }
+intuicam-job = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
 # Reads the STEP and STL parts of the program page (roadmap phase 5), through solidcore.
-intuicam-io = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "e334203873b779b0f0409182322c773c808e4532" }
-intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "e334203873b779b0f0409182322c773c808e4532" }
-intuicam-cam = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "e334203873b779b0f0409182322c773c808e4532" }
-intuicam-geom = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "e334203873b779b0f0409182322c773c808e4532" }
-intuicam-analysis = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "e334203873b779b0f0409182322c773c808e4532" }
+intuicam-io = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
+intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
+intuicam-cam = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
+intuicam-geom = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
+intuicam-analysis = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
 # The measurement report (#75).
-intuicam-report = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "e334203873b779b0f0409182322c773c808e4532" }
-intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "e334203873b779b0f0409182322c773c808e4532" }
+intuicam-report = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
+intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
 # Writes the G-code of the cycles page (roadmap step 6.1).
-intuicam-post = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "e334203873b779b0f0409182322c773c808e4532" }
+intuicam-post = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
 # The plane regions IntuiCAM plans in; the version IntuiCAM uses.
 geo = { version = "0.34", default-features = false }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland", "accesskit"] }

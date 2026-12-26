@@ -9,7 +9,7 @@
 //! Drawn in the lathe's Z/X plane per ISO 841: Z to the right, X (a radius) up.
 
 use egui::{Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
-use intuicam_nc::{Motion, MotionKind, NcProgram};
+use intuicam_nc::{Dialect, Motion, MotionKind, NcProgram, Start};
 use intuigui_protocol::{Axis, AxisValues, MachineStatus, ProgramState};
 use intuigui_words::tr;
 
@@ -67,6 +67,20 @@ pub fn strip_semicolon_comments(text: &str) -> String {
     out
 }
 
+/// Reads `text` as a LinuxCNC (RS274NGC) lathe program: as IntuiCAM writes them, or else as
+/// one written by hand that sets every mode it needs.
+///
+/// # Errors
+///
+/// The line that is not understood, and why.
+pub fn read_program(text: &str) -> Result<NcProgram, String> {
+    if let Ok(p) = intuicam_nc::read(&strip_semicolon_comments(text), Dialect::LinuxCnc) {
+        return Ok(p);
+    }
+    let by_hand = intuicam_nc::read_by_hand(text, &Start::default());
+    by_hand.map(|p| p.program).map_err(|e| e.to_string())
+}
+
 fn axis(v: &AxisValues, a: Axis) -> Option<f64> {
     v.iter().find(|(x, _)| *x == a).map(|(_, v)| *v)
 }
@@ -75,17 +89,18 @@ impl Backplot {
     /// Reads `text` as a LinuxCNC (RS274NGC) lathe program.
     pub fn read(text: &str) -> Backplot {
         Backplot {
-            program: intuicam_nc::read(
-                &strip_semicolon_comments(text),
-                intuicam_nc::Dialect::LinuxCnc,
-            )
-            .map_err(|e| e.to_string()),
+            program: read_program(text),
             trace: Vec::new(),
             was_running: false,
             centre: (0.0, 0.0),
             scale: 1.0,
             fitted: false,
         }
+    }
+
+    /// Shows `program` in place of what was read, and keeps the trace and the view.
+    pub fn show(&mut self, program: Result<NcProgram, String>) {
+        self.program = program;
     }
 
     /// The motions read, or why the program could not be read.

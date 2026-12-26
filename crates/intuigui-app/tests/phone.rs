@@ -107,6 +107,39 @@ fn a_viewer_sees_what_the_lathe_s_screen_shows() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+// Reference: the feed names the file and its groups; the `gltf` crate, another reader of glTF
+// 2.0, finds as many of them. The operator never opened the 3D page.
+#[test]
+fn the_machine_s_shapes_come_with_the_feed() {
+    let dir = page_dir("shapes");
+    let mut h = harness(&dir);
+    h.state_mut().phone.switch_on();
+    let begin = std::time::Instant::now();
+    let machine = loop {
+        h.step();
+        if let Some(m) = latest(door(&h)).snapshot.machine_3d {
+            break m;
+        }
+        assert!(begin.elapsed().as_secs() < 60, "no shapes");
+        sleep(Duration::from_millis(100));
+    };
+    assert!(machine.simplified);
+    let (port, key) = door(&h);
+    let path = intuigui_bridge::feed::model_path(machine.revision);
+    let request = format!("GET /{key}/{path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    let mut all = Vec::new();
+    send(port, &request)
+        .read_to_end(&mut all)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let body = all.windows(4).position(|w| w == b"\r\n\r\n");
+    let body = &all[body.unwrap_or_else(|| panic!("no head")) + 4..];
+    let file = gltf::Gltf::from_slice(body).unwrap_or_else(|e| panic!("{e}"));
+    let groups = file.nodes().find(|n| n.name() == Some("machine"));
+    let groups = groups.unwrap_or_else(|| panic!("no machine"));
+    assert_eq!(groups.children().count(), machine.moves.len());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 // Reference: RFC 9110 section 9.2.1 (safe methods do not change the server's state) and
 // the mock lathe's own status as the witness: whatever a phone sends, in the protocol's
 // own words or as a query, the machine stays as it is.

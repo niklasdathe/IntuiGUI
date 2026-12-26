@@ -29,6 +29,11 @@ fn plain() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/plain")
 }
 
+/// More of what an operator writes (issue #151).
+fn kinds() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/kinds")
+}
+
 fn status(h: &mut H) -> MachineStatus {
     let c = h.state_mut().machine.controller_mut();
     c.status().unwrap_or_else(|e| panic!("{e}"))
@@ -78,7 +83,12 @@ fn blocked(h: &mut H, file: &str, says: &str, line: Option<u32>) {
     h.get_by_label_contains(&format!("Blocked: {says}"));
     assert!(!enabled(h, "Run program"), "{file}");
     let from = h.state().machine.log().entries().len();
-    let path = std::fs::canonicalize(plain().join(file)).unwrap_or_default();
+    let dir = if plain().join(file).exists() {
+        plain()
+    } else {
+        kinds()
+    };
+    let path = std::fs::canonicalize(dir.join(file)).unwrap_or_default();
     send(
         h,
         &[
@@ -149,11 +159,29 @@ fn linuxcnc_stops_what_the_page_blocks_and_runs_the_rest() {
     let path = std::fs::canonicalize(plain().join("fine.ngc")).unwrap_or_default();
     assert_eq!(status(&mut h).program, Some(path.display().to_string()));
     runs(&mut h, "warnings.ngc", "3 warnings");
+    h.state_mut().machine.set_program_dir(kinds());
+    h.step();
     runs(
         &mut h,
-        "subroutine.ngc",
+        "block_delete.ngc",
         "This program could not be checked.",
     );
+    runs(&mut h, "subroutine.ngc", "No problem found.");
+    runs(&mut h, "start_modes.ngc", "No problem found.");
+    blocked(
+        &mut h,
+        "past_loop.ngc",
+        "Line 5 goes 13 mm past the upper X",
+        Some(5),
+    );
+    blocked(
+        &mut h,
+        "past_inch.ngc",
+        "Line 4 goes 9.2 mm past the upper X",
+        Some(4),
+    );
+    h.state_mut().machine.set_program_dir(plain());
+    h.step();
     blocked(
         &mut h,
         "past_x.ngc",
