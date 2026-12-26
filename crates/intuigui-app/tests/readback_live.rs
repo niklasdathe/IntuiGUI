@@ -151,8 +151,22 @@ fn linuxcnc_stops_what_the_page_blocks_and_runs_the_rest() {
     runs(&mut h, "warnings.ngc", "3 warnings");
     runs(
         &mut h,
-        "subroutine.ngc",
+        "block_delete.ngc",
         "This program could not be checked.",
+    );
+    runs(&mut h, "subroutine.ngc", "No problem found.");
+    runs(&mut h, "start_modes.ngc", "No problem found.");
+    blocked(
+        &mut h,
+        "past_loop.ngc",
+        "Line 5 goes 13 mm past the upper X",
+        Some(5),
+    );
+    blocked(
+        &mut h,
+        "past_inch.ngc",
+        "Line 4 goes 9.2 mm past the upper X",
+        Some(4),
     );
     blocked(
         &mut h,

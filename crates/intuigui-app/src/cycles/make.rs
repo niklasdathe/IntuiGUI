@@ -449,6 +449,7 @@ impl Work<'_> {
             roughing: None,
             centre: Vec::new(),
             peak_cuts: Vec::new(),
+            section: None,
         }
     }
 

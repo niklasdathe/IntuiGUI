@@ -102,8 +102,18 @@ fn a_program_the_machine_would_stop_does_not_start() {
     assert!(enabled(&h, "Run program") && enabled(&h, "One line"));
     shot(&mut h, "program-warnings.png");
 
+    press(&mut h, "past_loop.ngc");
+    h.get_by_label_contains("Blocked: Line 5 goes 13 mm past the upper X limit");
+    press(&mut h, "past_inch.ngc");
+    h.get_by_label_contains("Blocked: Line 4 goes 9.2 mm past the upper X limit");
+    press(&mut h, "start_modes.ngc");
+    h.get_by_label("No problem found. Collisions are not checked.");
     press(&mut h, "subroutine.ngc");
-    h.get_by_label_contains("This program could not be checked. Line 3: ");
+    h.get_by_label("No problem found. Collisions are not checked.");
+    shot(&mut h, "program-subroutine.png");
+
+    press(&mut h, "block_delete.ngc");
+    h.get_by_label_contains("This program could not be checked. Line 4: ");
     assert!(enabled(&h, "Run program"));
 
     press(&mut h, "fine.ngc");

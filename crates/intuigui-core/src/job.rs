@@ -65,6 +65,42 @@ impl JobCheck {
         self.why_not().is_none()
     }
 
+    /// A cleared program with what was found of its way on this machine (issue #150,
+    /// [`crate::readback::check_travel`]): a move past a limit blocks it.
+    #[must_use]
+    pub fn and_travel(self, travel: &[Finding]) -> JobCheck {
+        let JobCheck::Clear {
+            job,
+            part,
+            setup,
+            work_offset,
+            worst,
+            mut findings,
+            tools,
+        } = self
+        else {
+            return self;
+        };
+        findings.extend_from_slice(travel);
+        let past = travel.iter().find(|f| f.severity == Severity::Critical);
+        if let Some(past) = past {
+            return JobCheck::Blocked {
+                job,
+                reasons: vec![past.message.clone()],
+                findings,
+            };
+        }
+        JobCheck::Clear {
+            job,
+            part,
+            setup,
+            work_offset,
+            worst,
+            findings,
+            tools,
+        }
+    }
+
     /// The tools the program calls, for a program IntuiCAM cleared.
     #[must_use]
     pub fn tools(&self) -> &[Tool] {

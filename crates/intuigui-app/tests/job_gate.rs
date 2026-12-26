@@ -23,7 +23,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_mock::{MockConfig, MockLathe};
-use intuigui_protocol::{Command, MachineStatus, ProgramState, ToolEntry};
+use intuigui_protocol::{Axis, Command, MachineStatus, OperatingMode, ProgramState, ToolEntry};
 
 type H = Harness<'static, IntuiGui>;
 
@@ -129,6 +129,36 @@ fn shot(h: &mut H, name: &str) {
         )
         .unwrap_or_else(|e| panic!("save: {e}"));
     }
+}
+
+// Reference: closed form: with the zero point 80 mm further towards the chuck, Z-64 of line
+// 58 is Z-144 on the machine, 24 mm past its limit of Z-120 (the sim's ModuLathe v2). With the zero point back where it was, IntuiCAM's release counts again (issue #150).
+#[test]
+fn a_zero_point_the_part_does_not_fit_at_blocks_a_checked_program() {
+    let mut h = page(jobs());
+    press(&mut h, "collar.ngc");
+    assert!(enabled(&h, "Run program") && enabled(&h, "One line"));
+    let touch_off = |h: &mut H, position: f64| {
+        for cmd in [
+            Command::SetMode(OperatingMode::ManualDataInput),
+            Command::TouchOffWork {
+                axis: Axis::Z,
+                position,
+            },
+        ] {
+            let c = h.state_mut().machine.controller_mut();
+            c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
+        }
+        h.step();
+        h.step();
+    };
+    touch_off(&mut h, 80.0);
+    h.get_by_label_contains("Blocked: Line 58 goes 24 mm past the lower Z limit");
+    assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
+    shot(&mut h, "program-blocked-zero.png");
+    touch_off(&mut h, 0.0);
+    h.get_by_label("Checked by IntuiCAM (setup 1): read the notes");
+    assert!(enabled(&h, "Run program") && enabled(&h, "One line"));
 }
 
 #[test]

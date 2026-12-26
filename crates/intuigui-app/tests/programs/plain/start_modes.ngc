@@ -1,0 +1,6 @@
+; Sets no modes: the ones the machine is in count.
+S900 M3
+G0 X34 Z5
+G1 Z-6 F600
+G0 Z5
+M30
