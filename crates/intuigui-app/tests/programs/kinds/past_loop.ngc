@@ -1,0 +1,8 @@
+; One round too many: the fourth G91 X30 leaves the travel.
+G21 G18 G90 G7 G94
+G0 X40 Z0
+o1 repeat [5]
+  G91 G0 X30
+o1 endrepeat
+G90
+M30

@@ -2,11 +2,10 @@
 //! how long each move takes.
 
 use intuicam_nc::timing::estimate_cycle_time;
-use intuicam_nc::{Dialect, NcProgram};
 use intuicam_tooling::MachineProfile;
 use intuigui_words::tr;
 
-use crate::backplot::strip_semicolon_comments;
+use crate::backplot::read_program;
 
 /// The planned time of a program, line by line.
 #[derive(Debug, Clone, PartialEq)]
@@ -37,8 +36,7 @@ impl Plan {
         ]
         .into_iter()
         .find(|p| Some(p.name.as_str()) == machine)?;
-        let program: NcProgram =
-            intuicam_nc::read(&strip_semicolon_comments(text), Dialect::LinuxCnc).ok()?;
+        let program = read_program(text).ok()?;
         let mut begins: Vec<(usize, f64)> = Vec::new();
         let mut total = 0.0;
         for s in &estimate_cycle_time(&program, &profile).segments {

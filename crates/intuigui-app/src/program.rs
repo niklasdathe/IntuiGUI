@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use egui::{Button, Frame, RichText, ScrollArea, Ui};
+use intuicam_job::Finding;
 use intuigui_core::intuicam::say;
 use intuigui_core::job::{self, JobCheck, ToolProblem};
 use intuigui_core::readback::{self, Plain};
@@ -100,9 +101,12 @@ pub struct ProgramPage {
     selected: Option<(PathBuf, Vec<String>)>,
     /// IntuiCAM's check of the selected program.
     check: JobCheck,
-    /// The selected program, when no job file names it: it is read back here (issue #148).
+    /// The selected program, which is read back here: whole when no job file names it (issue
+    /// #148), else for the machine's travel (#150).
     plain: Option<Plain>,
-    /// The machine as it is set up now, which a plain program is held against.
+    /// Where a program with a job file leaves the machine's travel.
+    travel: Vec<Finding>,
+    /// The machine as it is set up now, which the program is held against.
     setup: readback::Setup,
     /// The file picked in the list (a project's program is run from another path).
     picked: Option<PathBuf>,
@@ -249,6 +253,7 @@ impl ProgramPage {
             selected: None,
             check: JobCheck::NotChecked,
             plain: None,
+            travel: Vec::new(),
             setup: readback::Setup::default(),
             picked: None,
             project: None,
@@ -368,12 +373,12 @@ impl ProgramPage {
         match self.read(path) {
             Ok(bytes) => {
                 let text = String::from_utf8_lossy(&bytes);
-                self.backplot = Some(crate::backplot::Backplot::read(&readback::spaced(&text)));
+                self.backplot = Some(crate::backplot::Backplot::read(&text));
                 self.selected =
                     Some((path.to_path_buf(), text.lines().map(String::from).collect()));
                 let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
                 self.check = job::check_program(name, &bytes, &self.job_files(path));
-                self.plain = (self.check == JobCheck::NotChecked).then(|| Plain::read(&text));
+                self.plain = Some(Plain::new(&text));
                 self.read_back();
                 self.error = None;
                 true
@@ -388,10 +393,18 @@ impl ProgramPage {
         }
     }
 
-    /// Holds a plain program against the machine as it is set up now.
+    /// Holds the program against the machine as it is set up now.
     fn read_back(&mut self) {
-        if let Some(p) = &self.plain {
-            self.check = JobCheck::ReadBack(p.check(&self.setup));
+        self.travel.clear();
+        let Some(p) = &self.plain else { return };
+        let read = p.read(&self.setup);
+        if matches!(self.check, JobCheck::NotChecked | JobCheck::ReadBack(_)) {
+            self.check = JobCheck::ReadBack(readback::check(&read, &self.setup));
+            if let Some(b) = &mut self.backplot {
+                b.show(read.map(|p| p.program));
+            }
+        } else {
+            self.travel = readback::check_travel(&read, &self.setup);
         }
     }
 
@@ -581,6 +594,8 @@ impl ProgramPage {
         }
         self.error = None;
         self.check = check_made(&m.file, m.text.as_bytes(), &m.manifest);
+        self.plain = Some(Plain::new(&m.text));
+        self.read_back();
         self.backplot = Some(crate::backplot::Backplot::read(&m.text));
         self.selected = Some((path, m.text.lines().map(String::from).collect()));
         if let Some((_, manifest)) = &mut self.scan {
@@ -715,8 +730,16 @@ impl ProgramPage {
         }
     }
 
+    /// Whether the zero point of the part on the page is still to be set, or its program to
+    /// be made again: until then the travel says nothing.
+    fn zero_is_open(&self) -> bool {
+        self.part.as_ref().is_some_and(OpenPart::holds_back)
+            || self.scan.as_ref().is_some_and(|(s, _)| s.holds_back())
+    }
+
     /// IntuiCAM's check, blocked as well when the job's tools are not in the
-    /// controller's table as IntuiCAM planned them.
+    /// controller's table as IntuiCAM planned them, or when the program leaves the
+    /// machine's travel with the zero point as it is now (issue #150).
     fn effective_check(&self) -> JobCheck {
         let problems = self.tool_problems();
         match &self.check {
@@ -731,6 +754,9 @@ impl ProgramPage {
                 }],
                 findings: findings.clone(),
             },
+            clear @ JobCheck::Clear { .. } if !self.zero_is_open() => {
+                clear.clone().and_travel(&self.travel)
+            }
             other => other.clone(),
         }
     }
@@ -806,6 +832,8 @@ impl ProgramPage {
                         findings: Vec::new(),
                     },
                 };
+                self.plain = Some(Plain::new(&program));
+                self.read_back();
                 self.backplot = Some(crate::backplot::Backplot::read(&program));
                 self.selected = Some((out, program.lines().map(String::from).collect()));
                 self.project = Some(OpenProject::new(job));
@@ -1353,7 +1381,7 @@ impl ProgramPage {
                 let name = p.job.part_name().to_string();
                 let what = match p.job.plan() {
                     Ok(plan) => tr!("{name}  ·  {} operations", plan.operations.len()),
-                    Err(e) => e.to_string(),
+                    Err(e) => say(&e.to_string()).into_owned(),
                 };
                 two_views(ui, &mut p.show_plan, tr!("Plan"), |ui| {
                     ui.label(

@@ -15,9 +15,13 @@
 //!   it; here the operator may start the spindle by hand), a speed above the spindle's top
 //!   speed, and constant surface speed without a highest speed.
 //!
-//! The reader is strict: it refuses every word outside the subset it knows, some of which the
-//! controller does run (subroutines, `G91`, `G20`). Such a program is reported as not checked,
-//! with the line, and may start.
+//! The program is read as the machine would run it from where it stands now, with the modes
+//! in force, loops and subroutines included (`intuicam_nc::hand`, issue #151). What the reader
+//! does not know (`G41`, `G71`, probing, a parameter an earlier program set) it refuses,
+//! though the controller may run it. Such a program is reported as not checked, with the
+//! line, and may start.
+//!
+//! A program IntuiCAM made is held against the machine's limits only ([`check_travel`]).
 //!
 //! Collisions with the bar, the chuck and the tools are not checked: a plain program says
 //! nothing about them.
@@ -26,7 +30,7 @@ use intuicam_geom::lathe::Zr;
 use intuicam_job::{Finding, Severity, Source};
 use intuicam_nc::limits::{arc_bounds, tool_envelopes};
 use intuicam_nc::read::SpindleSpeed;
-use intuicam_nc::{Dialect, Motion, MotionKind, NcProgram};
+use intuicam_nc::{ByHand, Modes, Motion, MotionKind, NcProgram, Start, read_by_hand};
 use intuigui_protocol::{
     Axis, AxisLimit, AxisValues, MachineStatus, ProgramState, SpindleDirection, ToolEntry,
     TopSpeed, WORK_OFFSETS,
@@ -61,6 +65,10 @@ pub struct Setup {
     pub tool_offset: Zr,
     /// Tool in use, 0 for none.
     pub tool: u32,
+    /// Where the slides stand on the machine, mm, if the controller says.
+    pub position: Option<Zr>,
+    /// The modes in force, which count until the program sets its own.
+    pub modes: Modes,
     /// The spindle turns.
     pub spindle_turns: bool,
     /// Every tool in the tool table with its offset, mm; `None` before the table was read.
@@ -95,10 +103,30 @@ impl Setup {
         );
         self.work_offset = s.work_offset_number();
         self.tool = s.tool.unwrap_or(0);
+        self.position =
+            (!s.machine_position.is_empty()).then(|| Zr::new(steady(machine.z), steady(machine.r)));
+        self.modes = Modes::from_codes(s.active_codes.iter().map(String::as_str));
         self.spindle_turns = s
             .spindles
             .first()
             .is_some_and(|s| s.direction != SpindleDirection::Stopped);
+    }
+
+    /// The machine as the program finds it, for IntuiCAM's reader.
+    fn start(&self) -> Start {
+        // a controller that names no offset still says the one in use; `G54` is the first
+        let work_offset = self.work_offset.unwrap_or(1);
+        Start {
+            modes: self.modes,
+            position: self.position,
+            work_offset: Some(work_offset),
+            work_offsets: vec![(work_offset, self.zero)],
+            tool: Some(self.tool),
+            tool_offset: Some(self.tool_offset),
+            tools: self.tools.clone(),
+            homes: [None, None],
+            spindle_turns: self.spindle_turns,
+        }
     }
 
     /// Takes the controller's tool table.
@@ -111,102 +139,9 @@ impl Setup {
     }
 }
 
-/// `text` with one space before each word. LinuxCNC ignores spaces and tabs in a block, so
-/// `G0X40 Z 5` is `G0 X40 Z5` (LinuxCNC documentation, "G-code overview", "Format of a line");
-/// IntuiCAM's reader wants them apart. Comments, and lines with parameters, expressions,
-/// subroutines or a block delete, stay as they are: the reader refuses those with its own
-/// words. Every line keeps its number.
-#[must_use]
-pub fn spaced(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + text.len() / 4);
-    for (i, line) in text.split('\n').enumerate() {
-        if i > 0 {
-            out.push('\n');
-        }
-        let code = without_comments(line);
-        let first = code.trim_start().chars().next();
-        if code.contains(['#', '[', '<', '=', '/']) || matches!(first, Some('o' | 'O')) {
-            out.push_str(line);
-            continue;
-        }
-        let mut inside = false;
-        let mut rest = false;
-        for c in line.chars() {
-            let comment = rest || inside || matches!(c, '(' | ';');
-            match c {
-                '(' if !rest => inside = true,
-                ')' if !rest => inside = false,
-                ';' if !inside => rest = true,
-                _ => {}
-            }
-            if comment || !c.is_whitespace() {
-                if !comment && c.is_ascii_alphabetic() {
-                    out.push(' ');
-                }
-                out.push(c);
-            }
-        }
-    }
-    out
-}
-
-/// A line without its `(…)` and `;` comments.
-fn without_comments(line: &str) -> String {
-    let mut inside = false;
-    let mut out = String::new();
-    for c in line.chars() {
-        match c {
-            ';' if !inside => break,
-            '(' => inside = true,
-            ')' if inside => inside = false,
-            _ if !inside => out.push(c),
-            _ => {}
-        }
-    }
-    out
-}
-
-/// What a line says about offsets and the spindle. The reader keeps none of it per motion.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-struct Words {
-    /// `M6`: the tool changes.
-    change: bool,
-    /// `G43` (true) or `G49`.
-    tool_offset: Option<bool>,
-    /// `G54` (1) to `G59` (6).
-    work_offset: Option<u8>,
-    /// `M3`, `M4`, `M5` or `M6`: the program has the spindle in hand from here.
-    spindle: bool,
-}
-
-impl Words {
-    fn of(line: &str) -> Words {
-        let mut w = Words::default();
-        for word in without_comments(line).split_whitespace() {
-            let word = word.to_ascii_uppercase();
-            let Some((letter, number)) = word.split_at_checked(1) else {
-                continue;
-            };
-            let Ok(n) = number.parse::<u8>() else {
-                continue;
-            };
-            match (letter, n) {
-                ("M", 6) => (w.change, w.spindle) = (true, true),
-                ("M", 3..=5) => w.spindle = true,
-                ("G", 43) => w.tool_offset = Some(true),
-                ("G", 49) => w.tool_offset = Some(false),
-                ("G", 54..=59) => w.work_offset = Some(n - 53),
-                _ => {}
-            }
-        }
-        w
-    }
-}
-
-/// A plain program, read.
+/// A program, to be held against the machine.
 pub struct Plain {
-    program: Result<NcProgram, String>,
-    words: Vec<Words>,
+    text: String,
 }
 
 /// What reading a plain program back found.
@@ -303,94 +238,106 @@ impl Found {
 }
 
 impl Plain {
-    /// Reads `text` as a LinuxCNC (RS274NGC) lathe program.
+    /// Takes `text`, a LinuxCNC (RS274NGC) lathe program.
     #[must_use]
-    pub fn read(text: &str) -> Plain {
-        let text = spaced(text);
-        Plain {
-            program: intuicam_nc::read(&text, Dialect::LinuxCnc).map_err(|e| {
-                let what = crate::intuicam::say(e.message.trim_end_matches('.'));
-                tr!("Line {}: {what}.", e.line)
-            }),
-            words: text.lines().map(Words::of).collect(),
-        }
+    pub fn new(text: &str) -> Plain {
+        Plain { text: text.into() }
     }
 
-    /// Holds the program against the machine.
-    #[must_use]
-    pub fn check(&self, setup: &Setup) -> Checked {
-        let mut found = Found::default();
-        let unread = match &self.program {
-            Ok(p) => {
-                missing_tools(p, setup, &mut found);
-                self.motions(p, setup, &mut found);
-                None
-            }
-            Err(e) => Some(e.clone()),
-        };
-        found.say("collisions", Severity::Info, not_checked().into());
-        Checked {
-            unread,
-            findings: found.worst_first(),
-        }
-    }
-
-    fn motions(&self, p: &NcProgram, setup: &Setup, found: &mut Found) {
-        if setup.limits.is_empty() {
-            let text = tr!(
-                "The machine does not say how far its axes may go, so the program was \
-                        not checked for that."
-            );
-            found.say("no limits", Severity::Info, text.into());
-        }
-        // what is in force at the motion's line; `None`: not known
-        let mut tool = Some(setup.tool);
-        let mut tool_offset = Some(setup.tool_offset);
-        let mut zero = Some(setup.zero);
-        let mut spindle_turns = setup.spindle_turns;
-        let mut lines = self.words.iter().enumerate().peekable();
-        for m in &p.motions {
-            // a line's words take effect before its motion ("Order of Execution")
-            while let Some((i, w)) = lines.next_if(|(i, _)| *i < m.line) {
-                if w.change {
-                    let selected = p.selected_tools.iter().rfind(|(line, _)| *line <= i + 1);
-                    tool = selected.map(|(_, t)| *t);
-                }
-                match w.tool_offset {
-                    Some(true) => tool_offset = tool.and_then(|t| offset_of(t, setup)),
-                    Some(false) => tool_offset = Some(Zr::new(0.0, 0.0)),
-                    None => {}
-                }
-                if let Some(n) = w.work_offset {
-                    zero = (setup.work_offset == Some(n)).then_some(setup.zero);
-                    if zero.is_none() && !setup.limits.is_empty() {
-                        let name = WORK_OFFSETS[usize::from(n) - 1];
-                        let text = tr!(
-                            "Line {} changes to {name}, which is not in use now. The moves \
-                             after it were not checked against the machine's limits.",
-                            i + 1
-                        );
-                        found.say(name, Severity::Info, text);
-                    }
-                }
-                if w.spindle {
-                    spindle_turns = false;
-                }
-            }
-            limits(m, zero, tool_offset, &setup.limits, found);
-            spindle(m, spindle_turns, setup.top_speed, found);
-        }
+    /// Reads the program as the machine would run it now, or says why that cannot be done.
+    ///
+    /// # Errors
+    ///
+    /// The line that is not understood, in words for the operator.
+    pub fn read(&self, setup: &Setup) -> Result<ByHand, String> {
+        read_by_hand(&self.text, &setup.start()).map_err(|e| {
+            let what = crate::intuicam::say(e.message.trim_end_matches('.'));
+            tr!("Line {}: {what}.", e.line)
+        })
     }
 }
 
-/// The offset of a tool; 0 without a tool, `None` when the table does not say.
-fn offset_of(tool: u32, setup: &Setup) -> Option<Zr> {
-    if tool == 0 {
-        return Some(Zr::new(0.0, 0.0));
+/// Holds a plain program, as [`Plain::read`] gave it, against the machine.
+#[must_use]
+pub fn check(read: &Result<ByHand, String>, setup: &Setup) -> Checked {
+    let mut found = Found::default();
+    let unread = match read {
+        Ok(p) => {
+            missing_tools(&p.program, setup, &mut found);
+            if setup.limits.is_empty() {
+                let text = tr!(
+                    "The machine does not say how far its axes may go, so the program was \
+                            not checked for that."
+                );
+                found.say("no limits", Severity::Info, text.into());
+            }
+            travel(p, setup, &mut found);
+            for m in &p.program.motions {
+                spindle(m, setup.top_speed, &mut found);
+            }
+            None
+        }
+        Err(e) => Some(e.clone()),
+    };
+    found.say("collisions", Severity::Info, not_checked().into());
+    Checked {
+        unread,
+        findings: found.worst_first(),
     }
-    let tools = setup.tools.as_ref()?;
-    tools.iter().find(|(n, _)| *n == tool).map(|(_, o)| *o)
 }
+
+/// Holds a program that IntuiCAM made against the machine (issue #150). IntuiCAM checks
+/// that it fits the travel, but not where the zero point was set. Everything else is in its
+/// job file.
+#[must_use]
+pub fn check_travel(read: &Result<ByHand, String>, setup: &Setup) -> Vec<Finding> {
+    let mut found = Found::default();
+    if let Ok(p) = read {
+        travel(p, setup, &mut found);
+    }
+    found.worst_first()
+}
+
+/// Whether the machine can go everywhere the program does.
+fn travel(p: &ByHand, setup: &Setup, found: &mut Found) {
+    if setup.limits.is_empty() {
+        return;
+    }
+    for (line, n) in &p.unknown_offsets {
+        let name = WORK_OFFSETS[usize::from(*n) - 1];
+        let text = tr!(
+            "Line {} changes to {name}, which is not in use now. The moves \
+             after it were not checked against the machine's limits.",
+            line
+        );
+        found.say(name, Severity::Info, text);
+    }
+    // in the order of their lines, whole moves and those known in one axis only
+    let mut spans: Vec<(usize, Span)> = Vec::new();
+    for (m, shift) in p.program.motions.iter().zip(&p.shifts) {
+        if let Some(s) = shift {
+            let (lo, hi) = bounds(m);
+            let span = [
+                Some((lo.z + s.z, hi.z + s.z)),
+                Some((lo.r + s.r, hi.r + s.r)),
+            ];
+            spans.push((m.line, span));
+        }
+    }
+    for l in &p.loose {
+        if let Some(s) = l.shift {
+            let at = |v: Option<f64>, s: f64| v.map(|v| (v + s, v + s));
+            spans.push((l.line, [at(l.z, s.z), at(l.r, s.r)]));
+        }
+    }
+    spans.sort_by_key(|(line, _)| *line);
+    for (line, span) in spans {
+        limits(line, span, &setup.limits, found);
+    }
+}
+
+/// Least and greatest machine position of a move in Z and X, where known.
+type Span = [Option<(f64, f64)>; 2];
 
 fn missing_tools(p: &NcProgram, setup: &Setup, found: &mut Found) {
     if p.selected_tools.is_empty() {
@@ -415,24 +362,15 @@ fn missing_tools(p: &NcProgram, setup: &Setup, found: &mut Found) {
     }
 }
 
-/// Whether the motion stays within the machine's limits.
-fn limits(
-    m: &Motion,
-    zero: Option<Zr>,
-    tool_offset: Option<Zr>,
-    limits: &[AxisLimit],
-    found: &mut Found,
-) {
-    let (lo, hi) = bounds(m);
-    let shift = zero.zip(tool_offset).map(|(a, b)| a + b);
+/// Whether a move stays within the machine's limits.
+fn limits(line: usize, [z, x]: Span, limits: &[AxisLimit], found: &mut Found) {
     for l in limits {
-        let span = match (l.axis, shift) {
-            // `G53`: a machine coordinate, which nothing shifts
-            (Axis::X, _) if m.machine_x => (m.to.r, m.to.r),
-            (Axis::X, Some(s)) => (lo.r + s.r, hi.r + s.r),
-            (Axis::Z, Some(s)) => (lo.z + s.z, hi.z + s.z),
-            _ => continue,
+        let span = match l.axis {
+            Axis::X => x,
+            Axis::Z => z,
+            _ => None,
         };
+        let Some(span) = span else { continue };
         for (side, past) in [
             (tr!("lower"), l.min - span.0),
             (tr!("upper"), span.1 - l.max),
@@ -445,7 +383,7 @@ fn limits(
                     tr!(
                         "Line {} goes {} mm past the {side} {axis} limit. That is with the zero \
                          point and tool offsets as they are now.",
-                        m.line,
+                        line,
                         mm(past)
                     ),
                 );
@@ -455,10 +393,10 @@ fn limits(
 }
 
 /// Whether the spindle turns when the motion cuts, and not faster than it can.
-fn spindle(m: &Motion, turns: bool, top: Option<TopSpeed>, found: &mut Found) {
+fn spindle(m: &Motion, top: Option<TopSpeed>, found: &mut Found) {
     let line = m.line;
     if !m.spindle.running {
-        if !matches!(m.kind, MotionKind::Rapid) && m.from != m.to && !turns {
+        if !matches!(m.kind, MotionKind::Rapid) && m.from != m.to {
             let text = tr!("Line {line} moves at a feed while the spindle stands still.");
             found.say("still", Severity::Quality, text);
         }
@@ -515,8 +453,12 @@ mod tests {
 
     const HEAD: &str = "G21 G18 G90 G7 G94 F100\n";
 
+    fn read_and_check(program: &str, setup: &Setup) -> Checked {
+        super::check(&Plain::new(program).read(setup), setup)
+    }
+
     fn check(program: &str, setup: &Setup) -> Checked {
-        let c = Plain::read(&format!("{HEAD}{program}\nM30\n")).check(setup);
+        let c = read_and_check(&format!("{HEAD}{program}\nM30\n"), setup);
         assert_eq!(c.unread, None, "{program}");
         c
     }
@@ -655,8 +597,6 @@ mod tests {
     // count, and `;` outside parentheses starts a comment.
     #[test]
     fn words_may_run_together() {
-        assert_eq!(spaced("N10G0X40 Z 5(a B); c D"), " N10 G0 X40 Z5(a B); c D");
-        assert_eq!(spaced("#1=5\nG0X#1\r\no100 sub"), "#1=5\nG0X#1\r\no100 sub");
         let c = check("G0X40Z5\nG0X200", &modulathe());
         assert!(c.why_not().is_some_and(|w| w.starts_with("Line 3")));
     }
@@ -665,9 +605,72 @@ mod tests {
     // and blocks nothing.
     #[test]
     fn a_program_it_cannot_read_is_said_and_may_run() {
-        let c = Plain::read("G21 G18 G90 G7 G94\nG299 X3\nM30\n").check(&modulathe());
+        let c = read_and_check("G21 G18 G90 G7 G94\nG299 X3\nM30\n", &modulathe());
         assert_eq!(c.unread.as_deref(), Some("Line 2: G299 is not read."));
         assert_eq!(c.why_not(), None);
         assert_eq!(c.worst(), Some(Severity::Info));
+    }
+
+    // Reference: LinuxCNC G-code reference ("G43", "G91", "G20", "G28") and "O codes"; closed
+    // form as above. That LinuxCNC stops on the same lines: `readback_live.rs`.
+    #[test]
+    fn more_kinds_of_programs_are_held_against_the_limits() {
+        let s = modulathe();
+        assert_eq!(
+            past("T2 M6 G43 H2\nG0 X120 Z0", &s),
+            ["Line 3 goes 3 mm past the upper X limit"]
+        );
+        assert_eq!(
+            past("G0 X40 Z0\nG91\no1 repeat [4]\nG0 X30\no1 endrepeat", &s),
+            ["Line 5 goes 13 mm past the upper X limit"]
+        );
+        assert_eq!(
+            past("G20 G0 X1 Z0\nX6", &s),
+            ["Line 3 goes 9.2 mm past the upper X limit"]
+        );
+        // the first move after a tool change gives one axis: it counts for that one
+        assert_eq!(
+            past("T1 M6 G43\nG0 X140\nZ5", &s),
+            ["Line 3 goes 3 mm past the upper X limit"]
+        );
+        // where G28 goes is the machine's affair
+        assert!(past("G0 X40 Z0\nG28\nX20 Z5", &s).is_empty());
+    }
+
+    // Reference: as above; the modes at the start are the machine's, from its status.
+    #[test]
+    fn a_program_starts_from_the_machine_as_it_is() {
+        let s = Setup {
+            modes: Modes::from_codes(["G18", "G21", "G91", "G7", "G94"]),
+            position: Some(Zr::new(270.0, 20.0)),
+            ..modulathe()
+        };
+        let c = read_and_check("G0 Z15\nM30\n", &s);
+        assert!(
+            c.why_not()
+                .is_some_and(|w| w.starts_with("Line 1 goes 5 mm past the upper Z"))
+        );
+        let c = read_and_check("G0 Z15\nM30\n", &modulathe());
+        assert!(c.unread.is_some(), "no modes known: not guessed");
+    }
+
+    // Reference: closed form as above; a program IntuiCAM made has the rest in its job file.
+    #[test]
+    fn programs_with_a_job_file_are_held_against_the_travel_only() {
+        let text = format!("{HEAD}T9 M6\nG0 X40 Z5\nG1 Z-25\nM30\n");
+        let checked = |s: &Setup| super::check_travel(&Plain::new(&text).read(s), s);
+        assert_eq!(checked(&modulathe()), []);
+        let shifted = Setup {
+            zero: Zr::new(-100.0, 0.0),
+            ..modulathe()
+        };
+        let found = checked(&shifted);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].severity, Severity::Critical);
+        assert!(
+            found[0]
+                .message
+                .starts_with("Line 4 goes 5 mm past the lower Z")
+        );
     }
 }
