@@ -524,6 +524,8 @@ fn a_part_is_scanned_on_its_bar_and_then_parted_off() {
     press(&mut h, "Run program");
     run_out(&mut h, &lathe, 0.2);
     h.get_by_label("Measure the part, then part it off.");
+    h.get_by_label_contains("The part is turned. Leave it in the chuck");
+    assert!(h.query_by_label_contains("let it stand out").is_none());
     picture(&mut h, "turned");
 
     press(&mut h, "Scan the finished part");
@@ -574,6 +576,10 @@ fn two_programs_from_a_folder_are_run_in_their_order() {
     let (mut h, lathe) = page(MockConfig::modulathe_v2(), &dir, Scanner::simulated(), 60.0);
     press(&mut h, "collar_shaft_part_off.ngc");
     h.get_by_label_contains("Run collar_shaft.ngc first.");
+    // on a raw bar it would cut off an unturned piece, so it is asked once
+    assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
+        press(&mut h, "It is turned and still in the chuck");
+    assert!(enabled(&h, "Run program"));
     press(&mut h, "collar_shaft.ngc");
     assert!(h.query_by_label_contains("Run collar_shaft").is_none());
     assert!(h.query_by_label("Part it off").is_none());
@@ -581,6 +587,33 @@ fn two_programs_from_a_folder_are_run_in_their_order() {
     run_out(&mut h, &lathe, 0.2);
     press(&mut h, "Part it off");
     assert_eq!(picked(&h), read(&dir.join("collar_shaft_part_off.ngc")));
+    assert!(enabled(&h, "Run program"));
+    press(&mut h, "Run program");
+    run_out(&mut h, &lathe, 0.2);
+    // the part is off: the next one has to be turned first
+    h.get_by_label("It is turned and still in the chuck");
+    assert!(!enabled(&h, "Run program"));
+}
+
+// Reference: none outside; a regression test. The turned part can be taken out and another
+// one turned: the page then asks for the bar as before the first one.
+#[test]
+fn a_new_bar_can_be_put_in_instead_of_parting_off() {
+    let dir = folder(&["steps/collar_shaft.step"]);
+    let (mut h, lathe) = page(MockConfig::modulathe_v2(), &dir, Scanner::simulated(), 60.0);
+    press(&mut h, "collar_shaft.step");
+    wait_for(&mut h, "Plan the part");
+    choose(&mut h, "Material", "Carbon steel C45");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "It is held like this");
+    press(&mut h, "It is held like this and the zero is set");
+    press(&mut h, "Run program");
+    run_out(&mut h, &lathe, 0.2);
+    press(&mut h, "Put a new bar in");
+    h.get_by_label_contains("let it stand out");
+    assert!(h.query_by_label("Part it off").is_none());
+    assert!(!enabled(&h, "Run program"));
+    press(&mut h, "It is held like this and the zero is set");
     assert!(enabled(&h, "Run program"));
 }
 
