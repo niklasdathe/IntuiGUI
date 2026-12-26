@@ -160,6 +160,8 @@ package, and a Raspberry Pi, have not been tried here.
 
 ## Watch from a phone or another computer
 
+![The code on the lathe's screen, the phone's page, and the page after watching was switched off and on](docs/images/viewer-key.png)
+
 Press **Watch on a phone** at the foot of the screen, then **Show on phones**, and scan the
 code. It shows the machine's state, how far the program is, the tool position, spindle,
 toolpath and the last messages. It is off after every start; `intuigui --viewer` switches it
@@ -167,11 +169,15 @@ on by itself.
 
 - **It cannot control the machine.** The feed goes one way, the server refuses everything
   but reading and is built without the controller interface (checked in CI).
-- There is no password and no encryption: while it is on, everybody in the same network can
-  look. Computers outside the local network get no answer.
+- **Only someone with the code can watch.** The code holds a random key that changes every time
+  watching is switched on, so old links stop working and the page then asks to scan again.
+  Without the key the lathe's computer shows nothing. The connection is not encrypted:
+  somebody who records the network could still read along. Computers outside the local
+  network get no answer.
 - The time left is IntuiCAM's estimate at 100 % feed. It is missing for machines
   IntuiCAM does not know and for programs with loops.
-- "Add to Home Screen" works as far as the phone allows it for a page without HTTPS.
+- "Add to Home Screen" works as far as the phone allows it for a page without HTTPS, and only
+  until the code changes.
 - If the page says "No contact" although IntuiGUI runs, look whether the computer's own
   firewall lets port 8080 through (`--viewer-port` takes another one).
 

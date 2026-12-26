@@ -43,6 +43,8 @@ pub enum News {
     Old(f64),
     /// The lathe's screen speaks another version of the feed.
     OtherVersion,
+    /// The key in this page's address is no longer the lathe's.
+    OldCode,
 }
 
 /// The page.
@@ -51,6 +53,7 @@ pub struct ViewerPage {
     /// The last event and when it came, seconds.
     last: Option<(Update, f64)>,
     other_version: bool,
+    old_code: bool,
     program: Option<Program>,
 }
 
@@ -70,6 +73,11 @@ impl ViewerPage {
             // Another version may not even parse.
             _ => self.other_version = true,
         }
+    }
+
+    /// The server refuses this page's key: the lathe's screen has a new code by now.
+    pub fn refused(&mut self) {
+        self.old_code = true;
     }
 
     /// The revision of the program text the page needs, if it does not have it.
@@ -97,6 +105,9 @@ impl ViewerPage {
 
     /// Whether what is shown can be relied on at `now`.
     pub fn news(&self, now: f64) -> News {
+        if self.old_code {
+            return News::OldCode;
+        }
         if self.other_version {
             return News::OtherVersion;
         }
@@ -203,6 +214,12 @@ fn muted(ui: &Ui, words: &str) -> RichText {
 fn state_bar(ui: &mut Ui, news: News, snapshot: Option<&Snapshot>) {
     let status = snapshot.map(|s| &s.status);
     let (role, title, detail) = match (news, status) {
+        (News::OldCode, _) => (
+            Role::Abnormal,
+            tr!("Scan the code again"),
+            tr!("The lathe's screen shows a new code every time watching is switched on.")
+                .to_string(),
+        ),
         (News::OtherVersion, _) => (
             Role::Abnormal,
             tr!("Load this page again"),

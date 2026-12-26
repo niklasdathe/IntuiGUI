@@ -1,4 +1,6 @@
 [build]
+# The page lies below a key that changes (issue #155), so its links are relative.
+public_url = "./"
 # Fixed names: the server on the lathe sends the files by name and never lets a phone
 # keep an old one.
 filehash = false

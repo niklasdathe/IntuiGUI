@@ -22,26 +22,33 @@ struct Inbox {
     events: VecDeque<String>,
     program: Option<(u64, String)>,
     asking: bool,
+    /// The server does not take this page's key.
+    refused: bool,
 }
 
 struct Feed {
     source: Option<EventSource>,
     opened: f64,
     on_message: Closure<dyn FnMut(MessageEvent)>,
+    ctx: egui::Context,
+    inbox: Rc<RefCell<Inbox>>,
 }
 
 impl Feed {
     fn new(ctx: egui::Context, inbox: Rc<RefCell<Inbox>>) -> Feed {
+        let (repaint, events) = (ctx.clone(), inbox.clone());
         let on_message = Closure::new(move |e: MessageEvent| {
             if let Some(data) = e.data().as_string() {
-                inbox.borrow_mut().events.push_back(data);
-                ctx.request_repaint();
+                events.borrow_mut().events.push_back(data);
+                repaint.request_repaint();
             }
         });
         Feed {
             source: None,
             opened: f64::NEG_INFINITY,
             on_message,
+            ctx,
+            inbox,
         }
     }
 
@@ -50,14 +57,42 @@ impl Feed {
             .source
             .as_ref()
             .is_none_or(|s| s.ready_state() == EventSource::CLOSED);
+        if self.inbox.borrow().refused {
+            return;
+        }
         if closed && now - self.opened >= RETRY_S {
             self.opened = now;
+            if self.source.is_some() {
+                self.ask_why();
+            }
             self.source = EventSource::new(FEED_PATH).ok();
             if let Some(s) = &self.source {
                 s.set_onmessage(Some(self.on_message.as_ref().unchecked_ref()));
             }
         }
     }
+}
+
+impl Feed {
+    /// An `EventSource` does not say why it was closed; the status of a `HEAD` does.
+    fn ask_why(&self) {
+        let (inbox, ctx) = (self.inbox.clone(), self.ctx.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            if status_of(FEED_PATH).await == Some(403) {
+                inbox.borrow_mut().refused = true;
+                ctx.request_repaint();
+            }
+        });
+    }
+}
+
+async fn status_of(path: &str) -> Option<u16> {
+    let head = web_sys::RequestInit::new();
+    head.set_method("HEAD");
+    let response = web_sys::window()?.fetch_with_str_and_init(path, &head);
+    let response = wasm_bindgen_futures::JsFuture::from(response).await.ok()?;
+    let response: web_sys::Response = response.dyn_into().ok()?;
+    Some(response.status())
 }
 
 struct App {
@@ -99,10 +134,14 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let now = self.started.elapsed().as_secs_f64();
         self.feed.keep_open(now);
-        let (events, program) = {
+        let (events, program, refused) = {
             let mut inbox = self.inbox.borrow_mut();
-            (std::mem::take(&mut inbox.events), inbox.program.take())
+            let events = std::mem::take(&mut inbox.events);
+            (events, inbox.program.take(), inbox.refused)
         };
+        if refused {
+            self.page.refused();
+        }
         for e in events {
             self.page.receive(&e, now);
         }

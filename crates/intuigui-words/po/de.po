@@ -18,6 +18,12 @@ msgstr "Diese Seite neu laden"
 msgid "IntuiGUI on the lathe has been updated."
 msgstr "IntuiGUI an der Drehmaschine wurde aktualisiert."
 
+msgid "Scan the code again"
+msgstr "Code neu scannen"
+
+msgid "The lathe's screen shows a new code every time watching is switched on."
+msgstr "Die Drehmaschine zeigt bei jedem Einschalten des Zusehens einen neuen Code."
+
 msgid "Looking for the lathe"
 msgstr "Drehmaschine wird gesucht"
 
@@ -490,8 +496,8 @@ msgstr "Telefone können nicht zusehen: {e}."
 msgid "Watch on a phone: on"
 msgstr "Am Telefon zusehen: an"
 
-msgid "Point the phone's camera at the code. The phone has to be in the same network. Watching now: {viewers}."
-msgstr "Die Kamera des Telefons auf den Code richten. Das Telefon muss im selben Netz sein. Es sehen zu: {viewers}."
+msgid "Point the phone's camera at the code. The phone has to be in the same network. Only someone with this code can watch; it is a new one every time. Watching now: {viewers}."
+msgstr "Die Kamera des Telefons auf den Code richten. Das Telefon muss im selben Netz sein. Nur wer diesen Code hat, kann zusehen; er ist jedes Mal neu. Es sehen zu: {viewers}."
 
 msgid "This computer is in no network, so no phone can reach it."
 msgstr "Dieser Rechner ist in keinem Netz, kein Telefon kann ihn erreichen."

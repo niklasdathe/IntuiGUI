@@ -5,11 +5,12 @@ use intuigui_protocol::{Axis, MachineStatus, PROTOCOL_VERSION};
 use serde::{Deserialize, Serialize};
 
 /// Where the server sends the snapshots, as server-sent events (WHATWG HTML,
-/// "Server-sent events"): a stream from the server to the browser, with no way back.
-pub const FEED_PATH: &str = "/feed";
+/// "Server-sent events"): a stream from the server to the browser, with no way back. As
+/// the other paths, relative to the page, whose address holds the key.
+pub const FEED_PATH: &str = "feed";
 
 /// Where the text of the program is, see [`ProgramFile`].
-pub const PROGRAM_PATH: &str = "/program";
+pub const PROGRAM_PATH: &str = "program";
 
 /// How often the server sends at least, seconds, also when nothing changes.
 pub const HEARTBEAT_S: f64 = 1.0;
