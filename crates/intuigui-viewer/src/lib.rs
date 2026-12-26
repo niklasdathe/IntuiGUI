@@ -11,6 +11,8 @@
 
 pub mod backplot;
 pub mod design;
+pub mod glb;
+pub mod machine3d;
 pub mod page;
 pub mod progress;
 pub mod state;

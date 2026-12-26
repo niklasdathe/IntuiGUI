@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 
-use intuigui_bridge::feed::{HEARTBEAT_S, Snapshot, Update};
+use intuigui_bridge::feed::{HEARTBEAT_S, Machine3d, Snapshot, Update, model_path};
 use intuigui_bridge::server::{MOST_CONNECTIONS, Page, Server};
 
 fn server() -> Server {
@@ -184,7 +184,7 @@ fn only_the_page_s_files_are_served() {
 #[test]
 fn without_the_key_there_is_nothing_to_see() {
     let s = server();
-    s.publish(snapshot("private"), Some("private"));
+    s.publish(snapshot("private"), Some("private"), None);
     let key = s.key();
     let other = server();
     assert_ne!(key, other.key());
@@ -219,7 +219,7 @@ fn without_the_key_there_is_nothing_to_see() {
 #[test]
 fn a_foreign_host_name_gets_nothing() {
     let s = server();
-    s.publish(snapshot("private"), None);
+    s.publish(snapshot("private"), None, None);
     for host in ["Host: evil.example:8080\r\n", ""] {
         for path in ["/", "/feed", "/program"] {
             let path = format!("/{}{path}", s.key());
@@ -234,22 +234,54 @@ fn a_foreign_host_name_gets_nothing() {
 #[test]
 fn a_viewer_gets_every_change_and_the_program() {
     let s = server();
-    s.publish(snapshot("one"), Some("G0 X10\nM2"));
+    s.publish(snapshot("one"), Some("G0 X10\nM2"), None);
     let mut e = Events::open(&s);
     let first = e.next().unwrap_or_else(|| panic!("closed"));
     assert_eq!(first.snapshot.status, Err("one".into()));
     let revision = first.snapshot.program.map(|p| p.revision);
     assert_eq!(get(&s, "/program?revision=1").1, b"G0 X10\nM2");
 
-    s.publish(snapshot("two"), Some("G0 X10\nM2"));
+    s.publish(snapshot("two"), Some("G0 X10\nM2"), None);
     let second = e.next().unwrap_or_else(|| panic!("closed"));
     assert_eq!(second.snapshot.status, Err("two".into()));
     assert_eq!(second.snapshot.program.map(|p| p.revision), revision);
 
-    s.publish(snapshot("two"), Some("G0 X20\nM2"));
+    s.publish(snapshot("two"), Some("G0 X20\nM2"), None);
     let third = e.next().unwrap_or_else(|| panic!("closed"));
     assert_ne!(third.snapshot.program.map(|p| p.revision), revision);
     assert_eq!(get(&s, "/program").1, b"G0 X20\nM2");
+}
+
+// Reference: IANA media type `model/gltf-binary`. Shapes go out only under the revision that
+// the feed names, so that they never stand where others belong.
+#[test]
+fn the_shapes_go_with_their_revision() {
+    let s = server();
+    let publish = |revision, file: &[u8]| {
+        let mut now = snapshot("one");
+        now.machine_3d = Some(Machine3d {
+            revision,
+            moves: vec![[0.0; 12]],
+            up: [1.0, 0.0, 0.0],
+            centre: [0.0; 3],
+            radius: 1.0,
+            bar_diameter: 30,
+            simplified: true,
+            station: None,
+        });
+        s.publish(now, None, Some(&file.into()));
+    };
+    let get = |revision| get(&s, &format!("/{}", model_path(revision)));
+    publish(1, b"first");
+    let (head, body) = get(1);
+    assert!(head.contains("Content-Type: model/gltf-binary"), "{head}");
+    assert_eq!(body, b"first");
+    assert!(get(2).0.starts_with("HTTP/1.1 404 "));
+    publish(2, b"second");
+    assert_eq!(get(2).1, b"second");
+    assert!(get(1).0.starts_with("HTTP/1.1 404 "));
+    s.publish(snapshot("none"), None, None);
+    assert!(get(2).0.starts_with("HTTP/1.1 404 "));
 }
 
 // No outside reference: when the lathe's screen hangs, the feed goes on and says how old
@@ -257,7 +289,7 @@ fn a_viewer_gets_every_change_and_the_program() {
 #[test]
 fn the_age_grows_while_nothing_is_published() {
     let s = server();
-    s.publish(snapshot("one"), None);
+    s.publish(snapshot("one"), None, None);
     let mut e = Events::open(&s);
     let begin = Instant::now();
     let ages: Vec<f64> = (0..3)
@@ -271,7 +303,7 @@ fn the_age_grows_while_nothing_is_published() {
 #[test]
 fn switching_off_ends_every_connection() {
     let s = server();
-    s.publish(snapshot("one"), None);
+    s.publish(snapshot("one"), None, None);
     let mut e = Events::open(&s);
     assert!(e.next().is_some());
     assert_eq!(s.viewers(), 1);
@@ -286,7 +318,7 @@ fn switching_off_ends_every_connection() {
 #[test]
 fn one_viewer_too_many_is_turned_away() {
     let s = server();
-    s.publish(snapshot("one"), None);
+    s.publish(snapshot("one"), None, None);
     let open: Vec<Events> = (0..MOST_CONNECTIONS).map(|_| Events::open(&s)).collect();
     let (head, _) = get(&s, "/");
     assert!(head.starts_with("HTTP/1.1 503 "), "{head}");

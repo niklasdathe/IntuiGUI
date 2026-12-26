@@ -5,12 +5,12 @@ use std::path::Path;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use intuigui_bridge::feed::{Message, MessageKind, ProgramFile, Snapshot, Update};
+use intuigui_bridge::feed::{Machine3d, Message, MessageKind, ProgramFile, Snapshot, Update};
 use intuigui_protocol::{
     Axis, MachineState, MachineStatus, OperatingMode, ProgramState, SpindleDirection, SpindleStatus,
 };
 use intuigui_viewer::page::{News, ViewerPage, only_watching};
-use intuigui_viewer::{design, progress::Plan};
+use intuigui_viewer::{design, glb, progress::Plan};
 
 const SHAFT: &str = include_str!("../../intuigui-app/demo/shaft.ngc");
 /// An iPhone 12 to 14 (Apple Human Interface Guidelines, "Layout": 390 × 844 pt).
@@ -177,6 +177,68 @@ fn there_is_nothing_to_press() {
         ] {
             assert_eq!(h.query_all_by_role(role).count(), 0, "{role:?}");
         }
+    }
+}
+
+/// The feed with a 3D machine of `revision`: one group with a box in it.
+fn with_machine(revision: u64) -> (String, Vec<u8>) {
+    let up = [-1.0, 0.0, 0.0];
+    let mut u =
+        Update::parse(&update(Ok(status(19, 11.0, -10.0)), 0.0)).unwrap_or_else(|e| panic!("{e}"));
+    u.snapshot.machine_3d = Some(Machine3d {
+        revision,
+        moves: vec![[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]],
+        up,
+        centre: [0.0; 3],
+        radius: 30.0,
+        bar_diameter: 20,
+        simplified: false,
+        station: Some(3),
+    });
+    let solid = intuicam_geom::mesh::box_mesh([-9.0; 3].into(), [9.0; 3].into());
+    let part = glb::Part {
+        name: "box".into(),
+        color: egui::Color32::from_rgb(200, 100, 50),
+        mesh: intuicam_geom::SurfaceMesh {
+            positions: solid.positions,
+            triangles: solid.triangles,
+            ..Default::default()
+        },
+    };
+    let group = glb::Group {
+        name: "static".into(),
+        parts: vec![part],
+    };
+    (serde_json_string(&u), glb::write(&[group], up.into()))
+}
+
+// No outside reference: the shapes are asked for once for each revision, a file that is no
+// machine is said to be none and not asked for again, and there is still nothing to press.
+// That the picture is the lathe's: `twin.rs` of `intuigui-app`.
+#[test]
+fn the_machine_is_shown_once_its_shapes_are_there() {
+    for size in [PHONE, egui::vec2(1100.0, 700.0)] {
+        let mut h = cutting(size, 19);
+        assert_eq!(h.state().page.wants_shapes(), None);
+        let (event, file) = with_machine(4);
+        h.state_mut().page.receive(&event, 0.0);
+        steps(&mut h);
+        h.get_by_label("Loading the 3D machine …");
+        assert_eq!(h.state().page.wants_shapes(), Some(4));
+        h.state_mut().page.set_shapes(4, &file);
+        assert_eq!(h.state().page.wants_shapes(), None);
+        steps(&mut h);
+        h.get_by_label_contains("Uncut bar Ø20");
+        h.get_by_label_contains("Turret at station 3");
+        for role in [egui::accesskit::Role::Button, egui::accesskit::Role::Slider] {
+            assert_eq!(h.query_all_by_role(role).count(), 0, "{role:?}");
+        }
+        h.state_mut().page.receive(&with_machine(5).0, 0.0);
+        assert_eq!(h.state().page.wants_shapes(), Some(5));
+        h.state_mut().page.set_shapes(5, b"not a machine");
+        assert_eq!(h.state().page.wants_shapes(), None);
+        steps(&mut h);
+        h.get_by_label_contains("cannot be read");
     }
 }
 

@@ -160,11 +160,13 @@ package, and a Raspberry Pi, have not been tried here.
 
 ## Watch from a phone or another computer
 
+![A program running, on the phone's page: state, position and toolpath, and scrolled down to the machine in 3D](docs/images/viewer-machine.png)
+
 ![The code on the lathe's screen, the phone's page, and the page after watching was switched off and on](docs/images/viewer-key.png)
 
 Press **Watch on a phone** at the foot of the screen, then **Show on phones**, and scan the
 code. It shows the machine's state, how far the program is, the tool position, spindle,
-toolpath and the last messages. It is off after every start; `intuigui --viewer` switches it
+toolpath, the machine in 3D and the last messages. It is off after every start; `intuigui --viewer` switches it
 on by itself.
 
 - **It cannot control the machine.** The feed goes one way, the server refuses everything
@@ -174,6 +176,9 @@ on by itself.
   Without the key the lathe's computer shows nothing. The connection is not encrypted:
   somebody who records the network could still read along. Computers outside the local
   network get no answer.
+- The 3D machine is the one of the lathe's 3D twin page: same shapes, same view, moved ten
+  times a second. A finger turns it, two fingers zoom, a double tap puts it back. The bar is
+  drawn uncut. The Intui lathe's own shapes are 16 MB, sent once per visit.
 - The time left is IntuiCAM's estimate at 100 % feed. It is missing for machines
   IntuiCAM does not know and for programs with loops.
 - "Add to Home Screen" works as far as the phone allows it for a page without HTTPS, and only

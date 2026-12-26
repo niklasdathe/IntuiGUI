@@ -150,6 +150,9 @@ parts of `solidcraft-viewport-gpu` are adapted from google/model-viewer, Apache-
 | gl_generator v0.14.0 | Apache-2.0 | https://github.com/brendanzab/gl-rs/ | build time |
 | glam v0.34.3 | MIT OR Apache-2.0 | https://github.com/bitshifter/glam-rs | built in |
 | glow v0.17.0 | MIT OR Apache-2.0 OR Zlib | https://github.com/grovesNL/glow | built in |
+| gltf v1.4.1 | MIT OR Apache-2.0 | https://github.com/gltf-rs/gltf | tests only |
+| gltf-derive v1.4.1 | MIT OR Apache-2.0 | https://github.com/gltf-rs/gltf | tests only |
+| gltf-json v1.4.1 | MIT OR Apache-2.0 | https://github.com/gltf-rs/gltf | tests only |
 | glutin_wgl_sys v0.6.1 | Apache-2.0 | https://github.com/rust-windowing/glutin | built in |
 | gpu-allocator v0.28.0 | MIT OR Apache-2.0 | https://github.com/Traverse-Research/gpu-allocator | built in |
 | guillotiere v0.7.0 | MIT/Apache-2.0 | https://github.com/nical/guillotiere | built in |
@@ -168,6 +171,7 @@ parts of `solidcraft-viewport-gpu` are adapted from google/model-viewer, Apache-
 | i_tree v0.20.0 | MIT | https://github.com/iShape-Rust/iTree | built in |
 | image v0.25.10 | MIT OR Apache-2.0 | https://github.com/image-rs/image | built in |
 | indexmap v2.15.0 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/indexmap | built in |
+| inflections v1.1.1 | MIT | https://docs.rs/inflections | tests only |
 | intuicam-analysis v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-cam v0.1.0 | LicenseRef-Proprietary |  | built in |
 | intuicam-geom v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
@@ -194,6 +198,7 @@ parts of `solidcraft-viewport-gpu` are adapted from google/model-viewer, Apache-
 | khronos_api v3.1.0 | Apache-2.0 | https://github.com/brendanzab/gl-rs/ | build time |
 | kittest v0.5.0 | MIT OR Apache-2.0 | https://github.com/rerun-io/kittest | tests only |
 | kurbo v0.13.1 | Apache-2.0 OR MIT | https://github.com/linebender/kurbo | built in |
+| lazy_static v1.5.1 | MIT OR Apache-2.0 | https://github.com/rust-lang-nursery/lazy-static.rs | tests only |
 | libc v0.2.191 | MIT OR Apache-2.0 | https://github.com/rust-lang/libc | built in |
 | libloading v0.8.9 | ISC | https://github.com/nagisa/rust_libloading/ | built in |
 | libm v0.2.16 | MIT | https://github.com/rust-lang/compiler-builtins | built in |

@@ -181,6 +181,8 @@ pub struct MachinePage {
     history: Vec<String>,
     view: View,
     twin: crate::twin::Twin,
+    /// Whether phones can watch the 3D twin while another page shows.
+    watched: bool,
     program: crate::program::ProgramPage,
     cycles: crate::cycles::CyclesPage,
     tools: crate::tools::ToolsPage,
@@ -224,6 +226,7 @@ impl MachinePage {
             history: Vec::new(),
             view: View::Machine,
             twin: crate::twin::Twin::of(controller.capabilities().machine.as_deref()),
+            watched: false,
             program: crate::program::ProgramPage::new(None),
             cycles: crate::cycles::CyclesPage::default(),
             tools: crate::tools::ToolsPage::default(),
@@ -251,6 +254,18 @@ impl MachinePage {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn set_model_folder(&mut self, folder: std::path::PathBuf) {
         self.twin.set_model_folder(folder);
+    }
+
+    /// The 3D twin for phones, as [`crate::phone`] sends it; `None` until it is ready.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn twin_to_phones(&mut self) -> Option<crate::phone::ToPhones> {
+        self.twin.to_phones(self.status.as_ref().ok()?)
+    }
+
+    /// Keeps what the 3D twin needs up to date while phones can watch it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_watched(&mut self, watched: bool) {
+        self.watched = watched;
     }
 
     /// Whether the machine's own 3D model is still being read.
@@ -336,11 +351,11 @@ impl MachinePage {
         } else {
             TOOL_TABLE_EVERY
         };
-        if matches!(
+        let wanted = matches!(
             self.view,
             View::Program | View::Cycles | View::Tools | View::Twin
-        ) && self.tools_read.is_none_or(|t| t.elapsed() >= every)
-        {
+        );
+        if (wanted || self.watched) && self.tools_read.is_none_or(|t| t.elapsed() >= every) {
             self.tools_read = Some(web_time::Instant::now());
             let table = self.controller.tool_table().map_err(|e| e.to_string());
             self.twin
