@@ -1,0 +1,6 @@
+; Written in inches: X6 is 152.4 mm, the travel ends at 134 mm.
+G20 G18 G90 G7 G94
+G0 X1 Z0
+G0 X6
+G21
+M30

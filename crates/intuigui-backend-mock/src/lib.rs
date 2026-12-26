@@ -915,6 +915,8 @@ impl MockLathe {
             active_codes: [
                 "G18",
                 if self.inch { "G20" } else { "G21" },
+                "G90",
+                "G94",
                 if self.diameter_mode { "G7" } else { "G8" },
                 WORK_OFFSETS[self.work],
                 if self.tool_offset_on { "G43" } else { "G49" },
