@@ -45,9 +45,11 @@ fn press(h: &mut Harness<'static, IntuiGui>, label: &str) {
     }
 }
 
-fn port(h: &Harness<'static, IntuiGui>) -> u16 {
+/// Port and key.
+fn door(h: &Harness<'static, IntuiGui>) -> (u16, String) {
     let server = h.state().phone.server();
-    server.unwrap_or_else(|| panic!("off")).address().port()
+    let server = server.unwrap_or_else(|| panic!("off"));
+    (server.address().port(), server.key().into())
 }
 
 fn send(port: u16, request: &str) -> TcpStream {
@@ -60,8 +62,9 @@ fn send(port: u16, request: &str) -> TcpStream {
 }
 
 /// The first event of a feed opened now.
-fn latest(port: u16) -> Update {
-    let mut c = send(port, "GET /feed HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+fn latest((port, key): (u16, String)) -> Update {
+    let request = format!("GET /{key}/feed HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    let mut c = send(port, &request);
     let mut all = String::new();
     let mut buffer = [0; 4096];
     loop {
@@ -95,7 +98,7 @@ fn a_viewer_sees_what_the_lathe_s_screen_shows() {
         press(&mut h, label);
         sleep(Duration::from_millis(120));
         h.step();
-        let seen = latest(port(&h));
+        let seen = latest(door(&h));
         assert_eq!(seen.snapshot.status, Ok(status(&h)), "after {label}");
         assert_eq!(status(&h).state, state);
         assert_eq!(seen.snapshot.notice.as_deref(), Some(demo::notice()));
@@ -115,7 +118,7 @@ fn nothing_a_viewer_sends_reaches_the_machine() {
     press(&mut h, "Reset emergency stop");
     press(&mut h, "Switch on");
     let before = status(&h);
-    let port = port(&h);
+    let (port, key) = door(&h);
     let commands = [
         Command::EmergencyStop,
         Command::PowerOff,
@@ -140,12 +143,14 @@ fn nothing_a_viewer_sends_reaches_the_machine() {
         let query: String = body.bytes().map(|b| format!("%{b:02X}")).collect();
         let n = body.len();
         for request in [
-            format!("POST /feed HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {n}\r\n\r\n{body}"),
             format!(
-                "PUT /command HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {n}\r\n\r\n{body}"
+                "POST /{key}/feed HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {n}\r\n\r\n{body}"
             ),
-            format!("GET /program?command={query} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"),
-            format!("GET /feed HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n{body}\n"),
+            format!(
+                "PUT /{key}/command HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {n}\r\n\r\n{body}"
+            ),
+            format!("GET /{key}/program?command={query} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"),
+            format!("GET /{key}/feed HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n{body}\n"),
             format!("{body}\r\n\r\n"),
         ] {
             let mut c = send(port, &request);
@@ -172,7 +177,8 @@ fn the_code_on_the_screen_opens_the_page() {
         h.get_by_label("This computer is in no network, so no phone can reach it.");
         return;
     };
-    let link = phone::link(ip, port(&h));
+    let (port, key) = door(&h);
+    let link = phone::link(ip, port, &key);
     h.get_by_label(link.as_str());
     let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
     let grey = image::DynamicImage::ImageRgba8(img).to_luma8();
@@ -188,7 +194,9 @@ fn the_code_on_the_screen_opens_the_page() {
     // It is off when the operator says so.
     press(&mut h, "Stop showing");
     assert!(h.state().phone.server().is_none());
-    h.get_by_label("Show on phones");
+    // The next time it is another code: who could watch before cannot any more.
+    press(&mut h, "Show on phones");
+    assert_ne!(door(&h).1, key);
     let _ = std::fs::remove_dir_all(dir);
 }
 

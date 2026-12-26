@@ -1887,6 +1887,7 @@ dependencies = [
 name = "intuigui-bridge"
 version = "0.0.0"
 dependencies = [
+ "getrandom",
  "intuigui-protocol",
  "intuigui-words",
  "serde",
