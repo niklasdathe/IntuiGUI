@@ -22,6 +22,11 @@ fn plain() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/plain")
 }
 
+/// More of what an operator writes (issue #151).
+fn kinds() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/kinds")
+}
+
 fn press(h: &mut H, label: &str) {
     h.get_by_label(label).click();
     h.step();
@@ -102,6 +107,17 @@ fn a_program_the_machine_would_stop_does_not_start() {
     assert!(enabled(&h, "Run program") && enabled(&h, "One line"));
     shot(&mut h, "program-warnings.png");
 
+    press(&mut h, "fine.ngc");
+    h.get_by_label("No problem found. Collisions are not checked.");
+    press(&mut h, "Run program");
+    assert_eq!(state(&mut h).program_state, ProgramState::Running);
+}
+
+// Reference: closed form for the ways past the limit; that LinuxCNC stops these programs on
+// the lines named and runs the others to their end is checked in `readback_live.rs`.
+#[test]
+fn subroutines_loops_inches_and_programs_without_modes_are_followed() {
+    let mut h = page(kinds(), egui::Theme::Light);
     press(&mut h, "past_loop.ngc");
     h.get_by_label_contains("Blocked: Line 5 goes 13 mm past the upper X limit");
     press(&mut h, "past_inch.ngc");
@@ -115,11 +131,6 @@ fn a_program_the_machine_would_stop_does_not_start() {
     press(&mut h, "block_delete.ngc");
     h.get_by_label_contains("This program could not be checked. Line 4: ");
     assert!(enabled(&h, "Run program"));
-
-    press(&mut h, "fine.ngc");
-    h.get_by_label("No problem found. Collisions are not checked.");
-    press(&mut h, "Run program");
-    assert_eq!(state(&mut h).program_state, ProgramState::Running);
 }
 
 // Reference: closed form: with the zero point 118 mm further towards the chuck, Z-6 is Z-124

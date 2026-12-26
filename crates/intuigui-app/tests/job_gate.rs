@@ -155,7 +155,12 @@ fn a_zero_point_the_part_does_not_fit_at_blocks_a_checked_program() {
     touch_off(&mut h, 80.0);
     h.get_by_label_contains("Blocked: Line 58 goes 24 mm past the lower Z limit");
     assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
+    // the whole sentence says what it depends on
+    read_notes(&mut h);
+    let why = "That is with the zero point and tool offsets as they are now.";
+    assert!(h.query_all_by_label_contains(why).count() > 1);
     shot(&mut h, "program-blocked-zero.png");
+    press(&mut h, "Back to the program");
     touch_off(&mut h, 0.0);
     h.get_by_label("Checked by IntuiCAM (setup 1): read the notes");
     assert!(enabled(&h, "Run program") && enabled(&h, "One line"));
