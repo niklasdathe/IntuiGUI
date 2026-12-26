@@ -4,6 +4,9 @@
 //! `HEAD` of a fixed list of names, one connection per request. Anything else is refused
 //! before it is looked at, and the body of a request is never read.
 //!
+//! The page and the 3D machine go out compressed (`gzip`, RFC 1952) to browsers that take it,
+//! and a browser keeps the 3D machine for as long as the address holds.
+//!
 //! Who gets an answer: only addresses of the local network (RFC 1918, RFC 3927 and this
 //! machine), and only requests that name the machine by its address, `localhost` or a
 //! `.local` name (RFC 6762), so that a web page from elsewhere cannot read the feed by
@@ -19,9 +22,11 @@ use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::Path;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
+
+use flate2::{Compression, write::GzEncoder};
 
 use crate::feed::{FEED_PATH, HEARTBEAT_S, PROGRAM_PATH, ProgramFile, Snapshot, model_path};
 
@@ -30,6 +35,8 @@ pub const MOST_CONNECTIONS: usize = 32;
 
 /// The port, unless another is asked for: IANA's `http-alt`.
 pub const DEFAULT_PORT: u16 = 8080;
+
+const MODEL_KIND: &str = "model/gltf-binary";
 
 const LONGEST_REQUEST: usize = 8 * 1024;
 const REQUEST_TIME: Duration = Duration::from_secs(5);
@@ -47,10 +54,39 @@ const CONTENT_POLICY: &str = "default-src 'none'; script-src 'self' 'unsafe-inli
      style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; \
      frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
+/// A file on its way to browsers. It is compressed when the first browser asks, not before:
+/// the lathe's screen never waits for that.
+#[derive(Debug)]
+struct File {
+    kind: &'static str,
+    plain: Arc<[u8]>,
+    /// `None` inside where it would not get smaller.
+    small: OnceLock<Option<Vec<u8>>>,
+}
+
+impl File {
+    fn new(kind: &'static str, plain: Arc<[u8]>) -> File {
+        File {
+            kind,
+            plain,
+            small: OnceLock::new(),
+        }
+    }
+
+    fn small(&self) -> Option<&[u8]> {
+        let make = || {
+            let mut out = GzEncoder::new(Vec::new(), Compression::default());
+            out.write_all(&self.plain).ok()?;
+            out.finish().ok().filter(|s| s.len() < self.plain.len())
+        };
+        self.small.get_or_init(make).as_deref()
+    }
+}
+
 /// The files of the viewer's page, held in memory by name.
 #[derive(Debug, Clone, Default)]
 pub struct Page {
-    files: BTreeMap<String, (&'static str, Arc<[u8]>)>,
+    files: BTreeMap<String, Arc<File>>,
 }
 
 impl Page {
@@ -84,7 +120,8 @@ impl Page {
             _ => return,
         };
         let path = if name == "index.html" { "" } else { name };
-        self.files.insert(path.into(), (kind, bytes.into()));
+        self.files
+            .insert(path.into(), Arc::new(File::new(kind, bytes.into())));
     }
 }
 
@@ -99,7 +136,7 @@ struct Latest {
     program: Arc<str>,
     revision: u64,
     /// The shapes of the 3D machine and their revision.
-    model: Option<(u64, Arc<[u8]>)>,
+    model: Option<(u64, Arc<File>)>,
     connections: usize,
     /// Those of them that follow the feed.
     viewers: usize,
@@ -195,9 +232,13 @@ impl Server {
         model: Option<&Arc<[u8]>>,
     ) {
         let mut latest = self.shared.lock();
-        latest.model = (snapshot.machine_3d.as_ref())
-            .zip(model)
-            .map(|(m, file)| (m.revision, file.clone()));
+        let shapes = snapshot.machine_3d.as_ref().zip(model);
+        let had = latest.model.take();
+        latest.model = shapes.map(|(m, file)| {
+            // the same file again is compressed already
+            had.filter(|(revision, f)| *revision == m.revision && Arc::ptr_eq(&f.plain, file))
+                .unwrap_or_else(|| (m.revision, Arc::new(File::new(MODEL_KIND, file.clone()))))
+        });
         latest.reported = Instant::now();
         if let Some(text) = program {
             if *latest.program != *text || latest.revision == 0 {
@@ -385,6 +426,29 @@ fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
+/// Whether an `Accept-Encoding` header takes `gzip` (RFC 9110 section 12.5.3): named itself or
+/// by `*`, and not with a weight of 0 (section 12.4.2).
+fn takes_gzip(accepted: &str) -> bool {
+    let weight = |name: &str| {
+        accepted.split(',').find_map(|one| {
+            let mut words = one.split(';').map(str::trim);
+            let coding = words.next()?;
+            // the old name of the same, section 8.4.1.3
+            let is = coding.eq_ignore_ascii_case(name)
+                || (name == "gzip" && coding.eq_ignore_ascii_case("x-gzip"));
+            let q = words.find_map(|w| {
+                let (n, v) = w.split_once('=')?;
+                n.eq_ignore_ascii_case("q")
+                    .then(|| v.trim().parse::<f64>().unwrap_or(0.0))
+            });
+            is.then(|| q.unwrap_or(1.0))
+        })
+    };
+    weight("gzip")
+        .or_else(|| weight("*"))
+        .is_some_and(|q| q > 0.0)
+}
+
 fn serve(mut stream: TcpStream, connection: &Connection, page: &Page) -> std::io::Result<()> {
     stream.set_nonblocking(false)?;
     stream.set_write_timeout(Some(WRITE_TIME))?;
@@ -411,6 +475,7 @@ fn serve(mut stream: TcpStream, connection: &Connection, page: &Page) -> std::io
         let why = "Too many viewers at once.\n";
         return answer(&mut stream, "503 Service Unavailable", why, with_body);
     }
+    let takes_gzip = header(&head, "accept-encoding").is_some_and(takes_gzip);
     let shared = &connection.shared;
     let path = target.split('?').next().unwrap_or_default();
     let path = match below(path, &shared.key) {
@@ -439,23 +504,12 @@ fn serve(mut stream: TcpStream, connection: &Connection, page: &Page) -> std::io
         path if path.ends_with(".glb") => {
             let model = shared.lock().model.clone();
             match model.filter(|(revision, _)| model_path(*revision) == path) {
-                Some((_, file)) => {
-                    let kind = "model/gltf-binary";
-                    let length = Some(file.len());
-                    send(&mut stream, "200 OK", kind, length, &file, with_body)
-                }
+                Some((_, file)) => send_file(&mut stream, &file, KEEP, takes_gzip, with_body),
                 None => answer(&mut stream, "404 Not Found", "Not here.\n", with_body),
             }
         }
         path => match page.files.get(path) {
-            Some((kind, bytes)) => send(
-                &mut stream,
-                "200 OK",
-                kind,
-                Some(bytes.len()),
-                bytes,
-                with_body,
-            ),
+            Some(file) => send_file(&mut stream, file, FORGET, takes_gzip, with_body),
             None => answer(&mut stream, "404 Not Found", "Not here.\n", with_body),
         },
     }
@@ -484,11 +538,50 @@ fn answer(stream: &mut TcpStream, code: &str, why: &str, with_body: bool) -> std
     )
 }
 
+/// Sends one of our files, compressed where that is taken and helps.
+fn send_file(
+    stream: &mut TcpStream,
+    file: &File,
+    keep: &str,
+    takes_gzip: bool,
+    with_body: bool,
+) -> std::io::Result<()> {
+    let small = takes_gzip.then(|| file.small()).flatten();
+    // `Vary`: what is kept for one browser is not given to another that takes no `gzip`
+    // (RFC 9110 section 12.5.5).
+    let more = match small {
+        Some(_) => format!("{keep}Vary: Accept-Encoding\r\nContent-Encoding: gzip\r\n"),
+        None => format!("{keep}Vary: Accept-Encoding\r\n"),
+    };
+    let body = small.unwrap_or(&file.plain);
+    let length = Some(body.len());
+    send_with(stream, "200 OK", file.kind, length, &more, body, with_body)
+}
+
+/// After an update of the package the phone gets the new page.
+const FORGET: &str = "Cache-Control: no-store\r\n";
+
+/// Other shapes come under another address: the revision is in the name, and every server draws
+/// a new key. So the browser may keep them and need not ask (RFC 9111 section 5.2.2, RFC 8246).
+const KEEP: &str = "Cache-Control: private, max-age=86400, immutable\r\n";
+
 fn send(
     stream: &mut TcpStream,
     code: &str,
     kind: &str,
     length: Option<usize>,
+    body: &[u8],
+    with_body: bool,
+) -> std::io::Result<()> {
+    send_with(stream, code, kind, length, FORGET, body, with_body)
+}
+
+fn send_with(
+    stream: &mut TcpStream,
+    code: &str,
+    kind: &str,
+    length: Option<usize>,
+    more: &str,
     body: &[u8],
     with_body: bool,
 ) -> std::io::Result<()> {
@@ -498,11 +591,10 @@ fn send(
     } else {
         ""
     };
-    // `no-store`: after an update of the package the phone gets the new page.
     write!(
         stream,
-        "HTTP/1.1 {code}\r\nContent-Type: {kind}\r\n{length}{allow}Connection: close\r\n\
-         Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\
+        "HTTP/1.1 {code}\r\nContent-Type: {kind}\r\n{length}{allow}{more}Connection: close\r\n\
+         X-Content-Type-Options: nosniff\r\n\
          Referrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n\
          Content-Security-Policy: {CONTENT_POLICY}\r\n\r\n"
     )?;
@@ -607,6 +699,26 @@ mod tests {
             ("", None),
         ] {
             assert_eq!(below(path, "abc"), inside, "{path}");
+        }
+    }
+
+    // Reference: RFC 9110 section 12.5.3, its own examples, and section 12.4.2 (`q=0`).
+    #[test]
+    fn gzip_goes_only_to_who_takes_it() {
+        for (accepted, taken) in [
+            ("compress, gzip", true),
+            ("", false),
+            ("*", true),
+            ("compress;q=0.5, gzip;q=1.0", true),
+            ("gzip;q=1.0, identity; q=0.5, *;q=0", true),
+            ("gzip, deflate, br, zstd", true),
+            ("GZIP", true),
+            ("gzip;q=0", false),
+            ("gzip; q=0.000, *", false),
+            ("identity", false),
+            ("br", false),
+        ] {
+            assert_eq!(takes_gzip(accepted), taken, "{accepted}");
         }
     }
 

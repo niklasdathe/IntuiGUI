@@ -11,12 +11,14 @@
 //! is taken for a part.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use egui::{Align2, Color32, Pos2, RichText, ScrollArea, Sense, Shape, Stroke, Ui, Vec2};
 use intuicam_analysis::FeatureKind;
 use intuicam_analysis::features::Side as Surface;
 use intuicam_cam::Plan;
+use intuicam_cam::simulate::remove;
 use intuicam_geom::lathe::Zr;
 use intuicam_project::{
     FitRequest, Job, OperationOverride, PlanOverrides, Settings, ThreadRequest,
@@ -29,7 +31,7 @@ use intuicam_tooling::{
     JawType, MachineProfile, Material, StatedMaterial, TailstockUse, ToolKind, ToolLibrary,
     builtin_materials, material_from_file,
 };
-use intuicam_view::lathe::{MaterialCache, Scene, View2};
+use intuicam_view::lathe::{MaterialCache, PlaybackFrame, Scene, View2, triangulate};
 use intuigui_core::intuicam::say;
 use intuigui_protocol::{
     Axis, Command, MachineState, MachineStatus, ProgramState, ToolEntry, WORK_OFFSETS,
@@ -358,6 +360,16 @@ fn bar(p: &Plan) -> String {
     )
 }
 
+/// The bar as the plan's program leaves it, for the drawing.
+fn turned_bar(p: &Plan) -> Arc<Vec<[Zr; 3]>> {
+    let cuts: Vec<_> = p
+        .operations
+        .iter()
+        .map(|o| (o.outline.clone(), o.path.clone()))
+        .collect();
+    Arc::new(triangulate(&remove(&p.workpiece.stock(), &cuts)))
+}
+
 /// Where the tailstock has to stand, on the scale of its rail. IntuiCAM's program stops for
 /// each move of it, but one has to know before the bar is in the chuck.
 fn tailstock(p: &Plan, s: &Settings) -> Option<String> {
@@ -548,11 +560,17 @@ pub struct OpenPart {
     held: [bool; 2],
     /// The program shown was seen running.
     ran: bool,
+    /// The part is turned and waits in the chuck to be parted off (issue #192).
+    turned: bool,
+    /// A new bar is put in although a turned part waited.
+    new_bar: bool,
     show: Show,
     form: Option<OpForm>,
     picked_op: Option<usize>,
     view: View2,
     cache: MaterialCache,
+    /// What the program shown leaves of the bar, triangulated.
+    left: Option<Arc<Vec<[Zr; 3]>>>,
     /// Height the current step took in the last frame, px.
     step_height: f32,
 }
@@ -633,11 +651,14 @@ impl OpenPart {
             parting: false,
             held: [false; 2],
             ran: false,
+            turned: false,
+            new_bar: false,
             show: Show::Part,
             form: None,
             picked_op: None,
             view: View2::default(),
             cache: MaterialCache::default(),
+            left: None,
             step_height: STEP,
         }
     }
@@ -695,6 +716,7 @@ impl OpenPart {
         self.form = None;
         self.view = View2::default();
         self.cache.clear();
+        self.left = None;
     }
 
     /// Whether the programs changed since this was last asked.
@@ -737,6 +759,13 @@ impl OpenPart {
     pub fn go_and_part_off(&mut self) {
         self.show_parting(true);
         self.held[self.at()] = true;
+    }
+
+    /// Takes whether the program shown has turned the part and another one parts it off. Returns
+    /// whether the operator has put a new bar in instead, once.
+    pub fn sees_turned(&mut self, turned: bool) -> bool {
+        self.turned = turned;
+        std::mem::take(&mut self.new_bar)
     }
 
     /// The part is off its bar: the next one starts with a bar in the chuck.
@@ -858,8 +887,19 @@ impl OpenPart {
         if !say.is_empty() {
             say.push(tr!("Set them right on the Tools page.").into());
         }
+        say.extend(self.stop_not_set(table));
         say.extend(self.other_names(table));
         self.of_tools = (!say.is_empty()).then(|| say.join(" "));
+    }
+
+    /// The bar stop has no length in the tool table. The bar is pulled out to it, so a wrong
+    /// length is a wrong stick-out. It is said and does not hold the program back, because 0 is
+    /// right where the others are measured against the stop.
+    fn stop_not_set(&self, table: &[ToolEntry]) -> Option<String> {
+        let number = self.shown()?.plan.bar_stop.as_ref()?.stop.tool;
+        let there = table.iter().find(|e| e.number == number)?;
+        (there.z_offset == 0.0)
+            .then(|| tr!("The bar stop T{number} has the length 0. Was it set on the Tools page?"))
     }
 
     /// Tools of the side shown that have another name in the machine's tool table. The names
@@ -1044,6 +1084,8 @@ impl OpenPart {
             Some(tr!("Back to the set-up"))
         } else if self.planned.is_none() {
             Some(tr!("Plan the part"))
+        } else if self.show == Show::Part && self.turned {
+            Some(tr!("Put a new bar in"))
         } else if self.show == Show::Part && !self.held[self.at()] {
             Some(if self.parting {
                 tr!("It is turned and still in the chuck")
@@ -1115,6 +1157,8 @@ impl OpenPart {
                 // back to the set-up
             } else if self.planned.is_none() {
                 self.start_plan();
+            } else if self.turned {
+                (self.turned, self.new_bar) = (false, true);
             } else {
                 let at = self.at();
                 self.held[at] = true;
@@ -1178,11 +1222,19 @@ impl OpenPart {
                 p.sides.get(self.side)
             };
             if let Some(s) = shown {
+                let left = &mut self.left;
+                let turned = self.turned && self.show == Show::Part;
+                let playback = turned.then(|| PlaybackFrame {
+                    material: left.get_or_insert_with(|| turned_bar(&s.plan)).clone(),
+                    operation: None,
+                    tool_at: s.plan.tool_change,
+                    readout: Vec::new(),
+                });
                 let scene = Scene {
                     plan: &s.plan,
                     selected: self.picked_op,
                     scrub: 1.0,
-                    playback: None,
+                    playback,
                     language: intuigui_core::intuicam::language(),
                 };
                 intuicam_view::lathe::show(ui, &mut self.view, &mut self.cache, &scene);
@@ -1493,6 +1545,12 @@ impl OpenPart {
         let Some(side) = self.shown() else {
             return false;
         };
+        if self.turned {
+            ui.label(tr!(
+                "The part is turned. Leave it in the chuck, just as it is, until it is parted off."
+            ));
+            return true;
+        }
         error_note(ui, self.error.as_deref(), &self.note);
         error_note(ui, self.of_tools.as_deref(), "");
         error_note(ui, side.slender.as_deref(), "");

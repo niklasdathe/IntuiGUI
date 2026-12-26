@@ -260,8 +260,8 @@ msgstr "untere"
 msgid "upper"
 msgstr "obere"
 
-msgid "Line {} goes {} mm past the {side} {axis} limit. That is with the zero point and tool offsets as they are now."
-msgstr "Zeile {0} fährt {1} mm über die {side} Grenze von {axis}. Das gilt für den jetzigen Nullpunkt und die jetzigen Werkzeugmaße."
+msgid "Check the zero point: line {} goes {} mm past the {side} {axis} limit. That is with the zero point and tool offsets as they are now."
+msgstr "Nullpunkt prüfen: Zeile {0} fährt {1} mm über die {side} Grenze von {axis}. Das gilt für den jetzigen Nullpunkt und die jetzigen Werkzeugmaße."
 
 msgid "Line {line} moves at a feed while the spindle stands still."
 msgstr "Zeile {line} fährt im Vorschub, während die Spindel steht."
@@ -3069,3 +3069,27 @@ msgstr "Eine Sekunde Halten, mit der jetzt gewählten Geschwindigkeit."
 
 msgid "X+ {s} mm: from Ø{d0:.3} to Ø{d1:.3}"
 msgstr "X+ {s} mm: von Ø{d0:.3} auf Ø{d1:.3}"
+
+msgid "Put a new bar in"
+msgstr "Neue Stange einlegen"
+
+msgid "The part is turned. Leave it in the chuck, just as it is, until it is parted off."
+msgstr "Das Teil ist gedreht. Lassen Sie es genau so im Futter, bis es abgestochen ist."
+
+msgid "The bar stop T{number} has the length 0. Was it set on the Tools page?"
+msgstr "Der Stangenanschlag T{number} hat die Länge 0. Wurde er auf der Seite Werkzeuge gesetzt?"
+
+msgid "the bar stop was pushed away. Stop the program and start it again"
+msgstr "der Stangenanschlag wurde weggedrückt. Das Programm stoppen und neu starten"
+
+msgid "Station {station} must hold {tool}."
+msgstr "In Station {station} muss {tool} sein."
+
+msgid "The bar must not stand out more than {out} mm from the jaws."
+msgstr "Die Stange darf höchstens {out} mm aus den Backen stehen."
+
+msgid "Check it, then press Continue."
+msgstr "Prüfen, dann Weiter drücken."
+
+msgid "The tailstock must stand at {at} on its scale, quill back."
+msgstr "Der Reitstock muss bei {at} auf seiner Skala stehen, Pinole zurück."

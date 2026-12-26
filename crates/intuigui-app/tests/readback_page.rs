@@ -90,14 +90,16 @@ fn shot(h: &mut H, name: &str) {
 fn a_program_the_machine_would_stop_does_not_start() {
     let mut h = page(plain(), egui::Theme::Light);
     press(&mut h, "past_x.ngc");
-    let why = "Line 6 goes 133 mm past the upper X limit. That is with the zero point and tool offsets \
+    let why = "Check the zero point: line 6 goes 133 mm past the upper X limit. That is with the zero point and tool offsets \
                as they are now.";
     h.get_by_label(&format!("Blocked: {why}"));
     assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
     shot(&mut h, "program-blocked-limit.png");
 
     press(&mut h, "past_arc.ngc");
-    h.get_by_label_contains("Blocked: Line 5 goes 9.056 mm past the upper X limit");
+    h.get_by_label_contains(
+        "Blocked: Check the zero point: line 5 goes 9.056 mm past the upper X limit",
+    );
     press(&mut h, "no_tool.ngc");
     h.get_by_label("Blocked: Line 5 calls T77, which is not in the machine's tool table.");
     assert!(!enabled(&h, "Run program"));
@@ -119,9 +121,13 @@ fn a_program_the_machine_would_stop_does_not_start() {
 fn subroutines_loops_inches_and_programs_without_modes_are_followed() {
     let mut h = page(kinds(), egui::Theme::Light);
     press(&mut h, "past_loop.ngc");
-    h.get_by_label_contains("Blocked: Line 5 goes 13 mm past the upper X limit");
+    h.get_by_label_contains(
+        "Blocked: Check the zero point: line 5 goes 13 mm past the upper X limit",
+    );
     press(&mut h, "past_inch.ngc");
-    h.get_by_label_contains("Blocked: Line 4 goes 9.2 mm past the upper X limit");
+    h.get_by_label_contains(
+        "Blocked: Check the zero point: line 4 goes 9.2 mm past the upper X limit",
+    );
     press(&mut h, "start_modes.ngc");
     h.get_by_label("No problem found. Collisions are not checked.");
     press(&mut h, "subroutine.ngc");
@@ -151,7 +157,9 @@ fn a_moved_zero_point_is_seen_at_once() {
     send(&mut h, &zero);
     h.step();
     h.step();
-    h.get_by_label_contains("Blocked: Line 7 goes 4 mm past the lower Z limit");
+    h.get_by_label_contains(
+        "Blocked: Check the zero point: line 7 goes 4 mm past the lower Z limit",
+    );
     assert!(!enabled(&h, "Run program"));
 }
 
@@ -171,7 +179,9 @@ fn a_program_edited_after_it_was_picked_is_read_again() {
     write(&text.replacen("Z-6", "Z-600", 1));
     press(&mut h, "Run program");
     assert_eq!(state(&mut h).program_state, ProgramState::Idle);
-    h.get_by_label_contains("Blocked: Line 7 goes 480 mm past the lower Z limit");
+    h.get_by_label_contains(
+        "Blocked: Check the zero point: line 7 goes 480 mm past the lower Z limit",
+    );
 }
 
 // Reference: the file system; the operator's way through it as in the issue: into a folder and

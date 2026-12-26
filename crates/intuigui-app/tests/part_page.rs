@@ -600,11 +600,14 @@ fn a_file_that_is_no_part_is_named() {
 #[test]
 fn the_bar_is_pulled_out_against_the_turrets_stop() {
     let dir = folder();
-    let open = || {
-        let c = MockConfig::intui_lathe();
-        page_in(&dir, c, PANEL, table("collar_shaft_bar_stop.tbl"))
+    let open = |length: f64| {
+        let mut tools = table("collar_shaft_bar_stop.tbl");
+        for t in tools.iter_mut().filter(|t| t.number == 9) {
+            t.z_offset = length;
+        }
+        page_in(&dir, MockConfig::intui_lathe(), PANEL, tools)
     };
-    let mut h = open();
+    let mut h = open(12.5);
     press(&mut h, "collar_shaft.step");
     wait_for(&mut h, "Plan the part");
     choose(&mut h, "Material", "Carbon steel C45");
@@ -619,6 +622,7 @@ fn the_bar_is_pulled_out_against_the_turrets_stop() {
     h.get_by_label_contains("at most 63 mm from the jaws");
     h.get_by_label_contains("pull it out to 69 mm");
     h.get_by_label_contains("zero 68 mm in front of the jaws");
+    assert!(h.query_by_label_contains("has the length 0").is_none());
     picture(&mut h, "bar-stop-hold");
 
     // the tool on the jaws' front: their place in the program is 68 mm behind the zero
@@ -641,11 +645,14 @@ fn the_bar_is_pulled_out_against_the_turrets_stop() {
     drop(h);
 
     // the choice is saved, and a lathe without a stop does not offer it
-    let mut h = open();
+    let mut h = open(0.0);
     press(&mut h, "collar_shaft.step");
     wait_for(&mut h, "Set up as the last time.");
     press(&mut h, "Plan the part");
     wait_for(&mut h, "pull it out to 69 mm");
+    // a stop that was never set is named
+    h.get_by_label("The bar stop T9 has the length 0. Was it set on the Tools page?");
+    picture(&mut h, "bar-stop-not-set");
     drop(h);
     let lathe = MockConfig::modulathe_v2();
     let tools = lathe.tools.clone();

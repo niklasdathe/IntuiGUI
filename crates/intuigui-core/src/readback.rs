@@ -381,8 +381,8 @@ fn limits(line: usize, [z, x]: Span, limits: &[AxisLimit], found: &mut Found) {
                     format!("{axis} {side}"),
                     Severity::Critical,
                     tr!(
-                        "Line {} goes {} mm past the {side} {axis} limit. That is with the zero \
-                         point and tool offsets as they are now.",
+                        "Check the zero point: line {} goes {} mm past the {side} {axis} limit. \
+                         That is with the zero point and tool offsets as they are now.",
                         line,
                         mm(past)
                     ),
@@ -472,7 +472,9 @@ mod tests {
     fn past(program: &str, setup: &Setup) -> Vec<String> {
         let all = found(program, setup, Severity::Critical);
         let end = ". That is with the zero point and tool offsets as they are now.";
-        all.iter().map(|m| m.replace(end, "")).collect()
+        let start = "Check the zero point: line";
+        let short = |m: &String| m.replace(end, "").replace(start, "Line");
+        all.iter().map(short).collect()
     }
 
     // Reference: closed form: machine position = programmed + work offset + tool offset, X
@@ -598,7 +600,7 @@ mod tests {
     #[test]
     fn words_may_run_together() {
         let c = check("G0X40Z5\nG0X200", &modulathe());
-        assert!(c.why_not().is_some_and(|w| w.starts_with("Line 3")));
+        assert!(c.why_not().is_some_and(|w| w.contains("line 3 goes")));
     }
 
     // Reference: none outside; the rule of this module: what the reader does not know is said
@@ -646,10 +648,9 @@ mod tests {
             ..modulathe()
         };
         let c = read_and_check("G0 Z15\nM30\n", &s);
-        assert!(
-            c.why_not()
-                .is_some_and(|w| w.starts_with("Line 1 goes 5 mm past the upper Z"))
-        );
+        assert!(c.why_not().is_some_and(|w| {
+            w.starts_with("Check the zero point: line 1 goes 5 mm past the upper Z")
+        }));
         let c = read_and_check("G0 Z15\nM30\n", &modulathe());
         assert!(c.unread.is_some(), "no modes known: not guessed");
     }
@@ -670,7 +671,7 @@ mod tests {
         assert!(
             found[0]
                 .message
-                .starts_with("Line 4 goes 5 mm past the lower Z")
+                .starts_with("Check the zero point: line 4 goes 5 mm past the lower Z")
         );
     }
 }
