@@ -12,7 +12,7 @@
       "work_offset": null,
       "program": {
         "file": "slender_shaft.ngc",
-        "sha256": "4de0c0ce41cc8cbd189b8541f237629ac38cbbcb7dafb3083bf250608484e3d7",
+        "sha256": "e72f00e77190ab2a8c58a6d64b8c494a048fd28a76720fd8ca0a2b0fdf7a6fe5",
         "bytes": 3725,
         "dialect": "linuxcnc"
       },
@@ -48,7 +48,7 @@
         {
           "source": "plan",
           "severity": "info",
-          "message": "slender part: held in the chuck and a tailstock centre (ISO 6411-A3.15/6.7); under the 115 N finishing force it bends 0.001 mm at most, 76 mm out of the chuck, instead of 0.046 mm"
+          "message": "slender part: held in the chuck and a tailstock centre (ISO 6411-A3.15/6.7); under the 115 N finishing force it bends 0.001 mm at most, 76 mm out of the chuck, instead of 0.047 mm"
         },
         {
           "source": "plan",
