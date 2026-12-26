@@ -2780,3 +2780,30 @@ msgstr "z. B. G0 X20 Z2"
 
 msgid "Face grooving"
 msgstr "Planeinstechen"
+
+msgid "Bar stop"
+msgstr "Stangenanschlag"
+
+msgid "Bar Ø{} × {} mm: let it stand out at most {} mm from the jaws. The program stops for you to pull it out to {} mm."
+msgstr "Stange Ø{} × {} mm: höchstens {} mm aus den Backen stehen lassen. Das Programm hält an, um sie auf {} mm herauszuziehen."
+
+msgid "{word} is zero {} mm in front of the jaws"
+msgstr "{word} ist null {} mm vor den Backen"
+
+msgid "To set it, touch the jaws' front with the tool in place, then press."
+msgstr "Zum Setzen mit dem Werkzeug im Halter die Vorderseite der Backen berühren, dann drücken."
+
+msgid "The stop was pushed away by {} mm. Stop the program and start it again."
+msgstr "Der Anschlag wurde um {} mm weggedrückt. Programm abbrechen und neu starten."
+
+msgid "Unlock the lid and open it to pull the bar out."
+msgstr "Haube entriegeln und öffnen, um die Stange herauszuziehen."
+
+msgid "Bar at the stop, chuck clamped, key out? Then press Continue."
+msgstr "Stange am Anschlag, Futter gespannt, Schlüssel abgezogen? Dann Fortsetzen drücken."
+
+msgid "Pull the bar out to the stop, {} mm out of the jaws. Clamp it, take the key out, shut the lid."
+msgstr "Stange bis zum Anschlag ziehen, {} mm aus den Backen. Spannen, Schlüssel abziehen, Haube schließen."
+
+msgid "Pull the bar out to the stop, {} mm out of the jaws. Clamp it, take the key out, then press Continue."
+msgstr "Stange bis zum Anschlag ziehen, {} mm aus den Backen. Spannen, Schlüssel abziehen, dann Fortsetzen drücken."

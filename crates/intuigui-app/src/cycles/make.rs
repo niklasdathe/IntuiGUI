@@ -449,6 +449,7 @@ impl Work<'_> {
             roughing: None,
             centre: Vec::new(),
             peak_cuts: Vec::new(),
+            section: None,
         }
     }
 
@@ -1845,6 +1846,7 @@ fn plan_of(
         warnings: Vec::new(),
         drilled_bores: Vec::new(),
         partial_parting: None,
+        bar_stop: None,
         threads_without_tool: Vec::new(),
         bore_unmade: false,
         uncut_grooves: Vec::new(),

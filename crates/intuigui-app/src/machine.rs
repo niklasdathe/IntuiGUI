@@ -185,6 +185,7 @@ pub struct MachinePage {
     cycles: crate::cycles::CyclesPage,
     tools: crate::tools::ToolsPage,
     stop: crate::stop::StopWatch,
+    bar_pull: crate::stop::BarPull,
     /// A note at the end of the page tabs on every page, such as the browser demo's
     /// "not a machine" line.
     pub notice: Option<fn() -> &'static str>,
@@ -228,6 +229,7 @@ impl MachinePage {
             cycles: crate::cycles::CyclesPage::default(),
             tools: crate::tools::ToolsPage::default(),
             stop: crate::stop::StopWatch::default(),
+            bar_pull: crate::stop::BarPull::default(),
             controller,
         }
     }
@@ -447,6 +449,7 @@ impl MachinePage {
             .program
             .running(&status)
             .and_then(|p| self.stop.asks(&status, p));
+        let asks = self.bar_pull.step(asks.as_deref(), &status).or(asks);
         banner(
             ui,
             &headline(&status),

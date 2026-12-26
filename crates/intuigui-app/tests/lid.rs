@@ -214,3 +214,40 @@ fn every_state_of_the_lid_says_what_to_do() {
         assert_eq!(next_step(&s).map(|a| a.label), step, "{lid:?}");
     }
 }
+
+// Reference: the comments before the stop are IntuiCAM's (`tests/programs/steps/SOURCE.md`,
+// `collar_shaft_bar_stop.ngc.expected`), and the lid is `linuxcnc-lathe-sim`'s, whose bar stop
+// run (`tests/test_lid.py` there) goes through the same steps. The words are our own.
+#[test]
+fn the_bar_is_pulled_out_against_the_stop_step_by_step() {
+    let dir = std::env::temp_dir().join("intuigui-bar-stop");
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    let text = "G21 G8 G94 G54\nG0 X30 Z20\nG0 Z1\n\
+        (PULL THE BAR OUT UNTIL IT JUST TOUCHES THE STOP, THEN CLAMP THE CHUCK)\n\
+        (IT THEN STANDS 69 MM OUT OF THE JAWS)\n\
+        (TAKE THE CHUCK KEY OUT, SHUT THE LID, THEN CYCLE START)\nM00\nG0 Z20\nM2\n";
+    std::fs::write(dir.join("bar.ngc"), text).unwrap_or_else(|e| panic!("{e}"));
+    let lathe = Lathe::new();
+    lathe.send(&READY);
+    let mut h = screen(&lathe);
+    h.state_mut().machine.set_program_dir(dir);
+    press(&mut h, "Program");
+    press(&mut h, "bar.ngc");
+    press(&mut h, "Run program");
+    lathe.get().advance(Duration::from_secs(5));
+    assert_eq!(lathe.now().program_state, ProgramState::Paused);
+    h.step();
+    h.step();
+    h.get_by_label("Unlock the lid and open it to pull the bar out.");
+    press(&mut h, "Unlock lid");
+    h.step();
+    h.get_by_label_contains("Pull the bar out to the stop, 69 mm out of the jaws.");
+    assert!(!enabled(&h, "Continue"));
+    shot(&mut h, "bar-stop-pull");
+    lathe.get().shut_lid();
+    h.step();
+    h.step();
+    h.get_by_label_contains("Then press Continue.");
+    press(&mut h, "Continue");
+    assert_eq!(lathe.now().program_state, ProgramState::Running);
+}

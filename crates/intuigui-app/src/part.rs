@@ -13,7 +13,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
-use egui::{Align2, Color32, Pos2, RichText, ScrollArea, Sense, Shape, Stroke, Ui, Vec2};
+use egui::{
+    Align, Align2, Color32, Layout, Pos2, RichText, ScrollArea, Sense, Shape, Stroke, Ui, Vec2,
+};
 use intuicam_analysis::FeatureKind;
 use intuicam_analysis::features::Side as Surface;
 use intuicam_cam::Plan;
@@ -90,6 +92,9 @@ struct Saved {
     /// Files from before there was a choice (issue #132) leave it parked.
     #[serde(default)]
     tailstock: TailstockUse,
+    /// Files from before there was a choice (issue #188) set the bar by measuring.
+    #[serde(default)]
+    bar_stop: bool,
     first_side: PlanOverrides,
     second_side: PlanOverrides,
 }
@@ -309,6 +314,16 @@ fn plan(mut job: Job, stem: &str) -> Result<Box<Planned>, String> {
 fn bar(p: &Plan) -> String {
     let w = &p.workpiece;
     let out = w.stock_front - w.chuck_face;
+    if let Some(b) = &p.bar_stop {
+        return tr!(
+            "Bar Ø{} × {} mm: let it stand out at most {} mm from the jaws. The program stops \
+             for you to pull it out to {} mm.",
+            mm(2.0 * w.stock_radius),
+            mm(out + w.grip_length),
+            mm(b.loose_stick_out()),
+            mm(out)
+        );
+    }
     tr!(
         "Bar Ø{} × {} mm: let it stand out {} mm from the jaws.",
         mm(2.0 * w.stock_radius),
@@ -450,6 +465,8 @@ pub struct OpenPart {
     tailstock: TailstockUse,
     /// Where the tailstock stands on its scale, as typed.
     reading: String,
+    /// The program begins with pulling the bar out against the turret's stop.
+    bar_stop: bool,
     /// The choice whose own page is open.
     detail: Option<Detail>,
     /// What became of the saved choices.
@@ -539,6 +556,7 @@ impl OpenPart {
             threads,
             tailstock,
             reading,
+            bar_stop: of_last.is_some_and(|s| s.bar_stop),
             detail: None,
             note,
             save: None,
@@ -814,6 +832,7 @@ impl OpenPart {
         let tools = self.library().clone();
         let machine = self.machines[self.machine].clone();
         let threads = self.threads.iter().map(|t| request(*t)).collect();
+        let bar_stop = self.bar_stop && machine.bar_stop.is_some();
         let picked = self.tools.map(|i| self.libraries[i].id.clone());
         let Some(r) = &mut self.read else { return };
         let s = &mut r.job.settings;
@@ -824,6 +843,7 @@ impl OpenPart {
         s.analysis.stock.diameter = bar;
         s.threads = threads;
         s.tailstock = tailstock;
+        s.bar_stop = bar_stop;
         let saved = Saved {
             format: SAVED_FORMAT.into(),
             version: SAVED_VERSION,
@@ -837,6 +857,7 @@ impl OpenPart {
             threads: self.threads.clone(),
             fits: s.fits.clone(),
             tailstock,
+            bar_stop,
             first_side: s.overrides.clone(),
             second_side: s.op2_overrides.clone(),
         };
@@ -1040,7 +1061,21 @@ impl OpenPart {
             return false;
         };
         let about = format!("Ø{} × {} mm. {}", mm(size.0), mm(size.1), self.note);
-        ui.label(about.trim_end());
+        // beside the drawing it turns, where the row of the bar has no room for it
+        ui.horizontal(|ui| {
+            let right = Layout::right_to_left(Align::Center);
+            ui.with_layout(right, |ui| {
+                if choice(ui, tr!("Turn round"), flip) {
+                    self.turn_round();
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(egui::Label::new(about.trim_end()).wrap());
+                });
+            });
+        });
+        if self.read.is_none() {
+            return false;
+        }
         let notes = self
             .read
             .as_ref()
@@ -1098,8 +1133,10 @@ impl OpenPart {
             ui.add_space(space::S);
             field(ui, tr!("Finish Ra"), &mut self.finish, "µm", Keys::Number);
             ui.add_space(space::S);
-            if choice(ui, tr!("Turn round"), flip) {
-                self.turn_round();
+            if self.machines[self.machine].bar_stop.is_some()
+                && choice(ui, tr!("Bar stop"), self.bar_stop)
+            {
+                self.bar_stop ^= true;
             }
         });
         let bar = self.bar_diameter();
@@ -1316,11 +1353,17 @@ impl OpenPart {
             .get(usize::from(offset) - 1)
             .copied()
             .unwrap_or(tr!("The zero"));
-        let front = side.plan.workpiece.stock_front;
-        let place = if front.abs() < 5e-4 {
+        // where the front end is to stand is not known before the bar is pulled out, but where
+        // the jaws are is
+        let to_stop = side.plan.bar_stop.is_some();
+        let w = &side.plan.workpiece;
+        let touched = if to_stop { w.chuck_face } else { w.stock_front };
+        let place = if to_stop {
+            tr!("{word} is zero {} mm in front of the jaws", mm(-touched))
+        } else if touched.abs() < 5e-4 {
             tr!("{word} is zero on the front end")
         } else {
-            tr!("{word} is zero {} mm behind the front end", mm(front))
+            tr!("{word} is zero {} mm behind the front end", mm(touched))
         };
         let now = (status.work_offset_number() == Some(offset)).then(|| {
             let z = tools::value(&status.work_offset, Axis::Z);
@@ -1331,7 +1374,9 @@ impl OpenPart {
         let can = status.state == MachineState::On && homed && status.tool.is_some_and(|t| t > 0);
         muted(
             ui,
-            if can {
+            if can && to_stop {
+                tr!("To set it, touch the jaws' front with the tool in place, then press.")
+            } else if can {
                 tr!("To set it, touch the front end with the tool in place, then press.")
             } else {
                 tr!("To set it, the machine has to be on and homed with a tool in place.")
@@ -1352,7 +1397,7 @@ impl OpenPart {
             }
             commands.push(Command::TouchOffWork {
                 axis: Axis::Z,
-                position: front,
+                position: touched,
             });
             out.push(commands);
         }
