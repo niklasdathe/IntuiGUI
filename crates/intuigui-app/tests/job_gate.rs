@@ -240,7 +240,7 @@ fn an_intuicam_project_is_checked_like_a_job() {
 
 // Reference: the collar job's tools (T1 r 0.4, T2 r 0.4, T7 r 0.1, all orientation 2;
 // written by IntuiCAM) against the sim's ModuLathe v2 table, the same Paulimot set
-// (`tool.tbl` at 284356f, issue #69): nothing differs and the program may run.
+// (`tool.tbl` at 72d7692, issue #69): nothing differs and the program may run.
 #[test]
 fn the_sims_own_tool_table_holds_the_jobs_tools() {
     let mut h = page_with(jobs(), MockConfig::modulathe_v2().tools);
@@ -252,7 +252,7 @@ fn the_sims_own_tool_table_holds_the_jobs_tools() {
 }
 
 // Reference: the same job and table, with a 0.2 mm insert in T2 and T7 taken out (as in
-// the sim's table up to f45808c). The start is blocked and both are named.
+// the sim's table up to 0309b48). The start is blocked and both are named.
 #[test]
 fn tools_not_in_the_machines_table_block_the_start() {
     let mut tools = MockConfig::modulathe_v2().tools;

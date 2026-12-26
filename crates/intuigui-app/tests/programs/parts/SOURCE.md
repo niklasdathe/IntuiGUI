@@ -1,6 +1,6 @@
 # Test parts
 
-- `collar_shaft.intuicam` was made by IntuiCAM's own CLI at IntuiCAM commit `b2cc025`, from
+- `collar_shaft.intuicam` was made by IntuiCAM's own CLI at IntuiCAM commit `90e7e1c`, from
   IntuiCAM's `assets/models/collar_shaft.step`:
 
   ```sh
@@ -9,7 +9,7 @@
   ```
 
 - `collar_shaft.ngc` is what the CLI posts from that project at the current pin, IntuiCAM
-  commit `f175bdb`: `intuicam plan collar_shaft.intuicam -o collar_shaft.ngc`.
+  commit `fee140d`: `intuicam plan collar_shaft.intuicam -o collar_shaft.ngc`.
 
 After a move to another IntuiCAM commit, post `collar_shaft.ngc` again and record its
 LinuxCNC moves again (`tests/reference/backplot/record.py`).
