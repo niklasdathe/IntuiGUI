@@ -18,6 +18,18 @@ msgstr "Diese Seite neu laden"
 msgid "IntuiGUI on the lathe has been updated."
 msgstr "IntuiGUI an der Drehmaschine wurde aktualisiert."
 
+msgid "Loading the 3D machine …"
+msgstr "3D-Maschine wird geladen …"
+
+msgid "The 3D machine cannot be read: {why}"
+msgstr "Die 3D-Maschine lässt sich nicht lesen: {why}"
+
+msgid "Uncut bar Ø{}"
+msgstr "Rohe Stange Ø{}"
+
+msgid "Simplified shapes"
+msgstr "Vereinfachte Formen"
+
 msgid "Scan the code again"
 msgstr "Code neu scannen"
 

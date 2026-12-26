@@ -2,7 +2,7 @@
 //! back but which program text it needs.
 
 use egui::{Align, Color32, Frame, Label, Layout, RichText, ScrollArea, Ui, vec2};
-use intuigui_bridge::feed::{MessageKind, STALE_S, Snapshot, Update, shown_position};
+use intuigui_bridge::feed::{Machine3d, MessageKind, STALE_S, Snapshot, Update, shown_position};
 use intuigui_protocol::{
     MachineStatus, OperatingMode, PROTOCOL_VERSION, ProgramState, SpindleDirection,
 };
@@ -10,6 +10,7 @@ use intuigui_words::tr;
 
 use crate::backplot::Backplot;
 use crate::design::{self, Role, space, text};
+use crate::machine3d::{self, Shapes};
 use crate::progress::{Plan, about};
 use crate::state;
 
@@ -55,6 +56,8 @@ pub struct ViewerPage {
     other_version: bool,
     old_code: bool,
     program: Option<Program>,
+    /// The shapes of the 3D machine and their revision, or why they cannot be read.
+    shapes: Option<(u64, Result<Shapes, String>)>,
 }
 
 impl ViewerPage {
@@ -96,6 +99,21 @@ impl ViewerPage {
             text,
             machine,
         });
+    }
+
+    /// The revision of the 3D machine's shapes that the page needs, if it does not have them.
+    pub fn wants_shapes(&self) -> Option<u64> {
+        let wanted = self.snapshot()?.machine_3d.as_ref()?.revision;
+        (self.shapes.as_ref().map(|(r, _)| *r) != Some(wanted)).then_some(wanted)
+    }
+
+    /// The 3D machine's shapes, for the revision asked for.
+    pub fn set_shapes(&mut self, revision: u64, file: &[u8]) {
+        let mut shapes = Shapes::read(file);
+        if let (Ok(new), Some((_, Ok(old)))) = (&mut shapes, &self.shapes) {
+            new.look_like(old);
+        }
+        self.shapes = Some((revision, shapes));
     }
 
     /// The last snapshot.
@@ -165,6 +183,8 @@ impl ViewerPage {
             .program
             .as_mut()
             .filter(|p| Some(p.revision) == shown && shown.is_some());
+        let machine = snapshot.machine_3d.as_ref();
+        let shapes = &mut self.shapes;
         if ui.available_width() >= WIDE {
             let height = ui.available_height();
             ui.horizontal_top(|ui| {
@@ -179,16 +199,26 @@ impl ViewerPage {
                     },
                 );
                 ui.add_space(space::S);
-                ui.vertical(|ui| toolpath(ui, status, program));
+                ui.vertical(|ui| {
+                    if let Some(now) = machine {
+                        let half = (ui.available_height() - space::S) / 2.0;
+                        in_height(ui, half, |ui| machine_3d(ui, now, shapes));
+                        ui.add_space(space::S);
+                    }
+                    toolpath(ui, status, program);
+                });
             });
         } else {
-            // The messages lie under the toolpath; a small phone scrolls to them.
+            // The machine and the messages lie under the toolpath; a phone scrolls to them.
             ScrollArea::vertical().show(ui, |ui| {
                 let room = ui.available_height();
                 let top = ui.cursor().top();
                 values(ui, status, program.as_deref());
                 let left = room - (ui.cursor().top() - top) - space::S;
-                let below = if snapshot.messages.is_empty() {
+                let below = if machine.is_some() {
+                    // enough of the machine to see that there is more below
+                    100.0
+                } else if snapshot.messages.is_empty() {
                     0.0
                 } else {
                     110.0
@@ -198,6 +228,10 @@ impl ViewerPage {
                     |ui| toolpath(ui, status, program),
                 );
                 ui.add_space(space::S);
+                if let Some(now) = machine {
+                    in_height(ui, MACHINE_HEIGHT, |ui| machine_3d(ui, now, shapes));
+                    ui.add_space(space::S);
+                }
                 messages(ui, &snapshot);
             });
         }
@@ -379,6 +413,33 @@ fn toolpath(ui: &mut Ui, s: &MachineStatus, program: Option<&mut Program>) {
                 tr!("No program is loaded.")
             };
             ui.label(muted(ui, why));
+        }
+    }
+}
+
+/// Room of the 3D machine on a phone, points: enough above and below it stays free to scroll
+/// the page by, because a finger on the machine turns it.
+const MACHINE_HEIGHT: f32 = 340.0;
+
+fn in_height(ui: &mut Ui, height: f32, body: impl FnOnce(&mut Ui)) {
+    let size = vec2(ui.available_width(), height);
+    ui.allocate_ui(size, |ui| {
+        ui.set_min_size(size);
+        body(ui);
+    });
+}
+
+fn machine_3d(ui: &mut Ui, now: &Machine3d, shapes: &mut Option<(u64, Result<Shapes, String>)>) {
+    match shapes {
+        Some((revision, Ok(s))) if *revision == now.revision => {
+            machine3d::caption(ui, now);
+            s.ui(ui, now);
+        }
+        Some((revision, Err(why))) if *revision == now.revision => {
+            ui.label(muted(ui, &tr!("The 3D machine cannot be read: {why}")));
+        }
+        _ => {
+            ui.label(muted(ui, tr!("Loading the 3D machine …")));
         }
     }
 }

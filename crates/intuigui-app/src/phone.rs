@@ -20,6 +20,7 @@ use qrcodegen::{QrCode, QrCodeEcc};
 use crate::design::{self, Role, space, text};
 use crate::log::Kind;
 use crate::machine::MachinePage;
+pub use crate::twin_shapes::ToPhones;
 
 /// The button at the foot of the screen.
 #[must_use]
@@ -132,7 +133,8 @@ impl Phone {
     }
 
     /// Hands what `page` shows to the viewers.
-    pub fn publish(&mut self, page: &MachinePage) {
+    pub fn publish(&mut self, page: &mut MachinePage) {
+        page.set_watched(self.server.is_some());
         let Some(server) = &self.server else { return };
         if self.published.is_some_and(|t| t.elapsed() < PUBLISH_EVERY) {
             return;
@@ -142,7 +144,10 @@ impl Phone {
             .status()
             .and_then(|s| page.program_page().running(s))
             .map(|lines| lines.join("\n"));
-        server.publish(snapshot(page), program.as_deref());
+        let (machine_3d, shapes) = page.twin_to_phones().unzip();
+        let mut now = snapshot(page);
+        now.machine_3d = machine_3d;
+        server.publish(now, program.as_deref(), shapes.as_ref());
     }
 
     /// The button that opens the panel; it says when the lathe is being shown.

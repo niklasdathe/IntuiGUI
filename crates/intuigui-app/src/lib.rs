@@ -27,6 +27,8 @@ pub mod stick;
 pub mod stop;
 pub mod tools;
 mod twin;
+#[cfg(not(target_arch = "wasm32"))]
+mod twin_shapes;
 mod words;
 
 use intuigui_controller::Controller;
@@ -173,7 +175,7 @@ impl IntuiGui {
                 self.save_settings(None);
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    self.phone.publish(&self.machine);
+                    self.phone.publish(&mut self.machine);
                     self.phone.panel(ui.ctx());
                 }
                 self.closing.ui(ui, &mut self.machine);
