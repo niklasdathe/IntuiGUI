@@ -267,6 +267,7 @@ mod tests {
         let mut m = Manifest::new("IntuiCAM test", "pin", "ModuLathe v2", "C45");
         m.setups.push(Setup {
             number: 1,
+            step: intuicam_job::Step::default(),
             work_offset: Some("G54".into()),
             program: ProgramFile::new("pin.ngc", PROGRAM, "linuxcnc"),
             blank: String::new(),
