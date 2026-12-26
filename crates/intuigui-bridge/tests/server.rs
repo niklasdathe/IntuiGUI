@@ -252,6 +252,19 @@ fn a_viewer_gets_every_change_and_the_program() {
     assert_eq!(get(&s, "/program").1, b"G0 X20\nM2");
 }
 
+fn shown(revision: u64) -> Machine3d {
+    Machine3d {
+        revision,
+        moves: vec![[0.0; 12]],
+        up: [1.0, 0.0, 0.0],
+        centre: [0.0; 3],
+        radius: 1.0,
+        bar_diameter: 30,
+        simplified: true,
+        station: None,
+    }
+}
+
 // Reference: IANA media type `model/gltf-binary`. Shapes go out only under the revision that
 // the feed names, so that they never stand where others belong.
 #[test]
@@ -259,16 +272,7 @@ fn the_shapes_go_with_their_revision() {
     let s = server();
     let publish = |revision, file: &[u8]| {
         let mut now = snapshot("one");
-        now.machine_3d = Some(Machine3d {
-            revision,
-            moves: vec![[0.0; 12]],
-            up: [1.0, 0.0, 0.0],
-            centre: [0.0; 3],
-            radius: 1.0,
-            bar_diameter: 30,
-            simplified: true,
-            station: None,
-        });
+        now.machine_3d = Some(shown(revision));
         s.publish(now, None, Some(&file.into()));
     };
     let get = |revision| get(&s, &format!("/{}", model_path(revision)));
@@ -282,6 +286,53 @@ fn the_shapes_go_with_their_revision() {
     assert!(get(1).0.starts_with("HTTP/1.1 404 "));
     s.publish(snapshot("none"), None, None);
     assert!(get(2).0.starts_with("HTTP/1.1 404 "));
+}
+
+// Reference: gzip (RFC 1952) as `flate2` unpacks it, and RFC 9110 section 8.4 (Content-Encoding),
+// 12.5.5 (Vary); RFC 9111 section 5.2.2 and RFC 8246 (what a browser may keep).
+#[test]
+fn big_files_go_out_small() {
+    let mut page = Page::default();
+    let text = b"<!DOCTYPE html>".repeat(1000);
+    page.add("index.html", text.clone());
+    let local = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+    let s = Server::start(local, page).unwrap_or_else(|e| panic!("{e}"));
+    let shapes: Vec<u8> = (0..40_000_u32)
+        .flat_map(|i| (i / 7).to_le_bytes())
+        .collect();
+    let mut now = snapshot("one");
+    now.machine_3d = Some(shown(1));
+    s.publish(now, None, Some(&shapes.clone().into()));
+    let ask = |method: &str, path: &str, accept: &str| {
+        let key = s.key();
+        let head = format!("{method} /{key}/{path} HTTP/1.1\r\nHost: 127.0.0.1\r\n");
+        ask(&s, &format!("{head}{accept}\r\n"))
+    };
+    let kept = "Cache-Control: private, max-age=86400, immutable";
+    for (path, whole, keep) in [
+        ("", &text, "Cache-Control: no-store"),
+        (&model_path(1), &shapes, kept),
+    ] {
+        let (head, body) = ask("GET", path, "");
+        assert_eq!(&body, whole);
+        assert!(!head.contains("Content-Encoding"), "{head}");
+        assert!(head.contains("Vary: Accept-Encoding"), "{head}");
+        let taken = "Accept-Encoding: gzip, deflate\r\n";
+        let (head, body) = ask("GET", path, taken);
+        assert!(head.contains("Content-Encoding: gzip"), "{head}");
+        assert!(head.contains(&format!("Content-Length: {}", body.len())));
+        assert!(head.contains("Vary: Accept-Encoding"), "{head}");
+        assert_eq!(head.matches("Cache-Control").count(), 1);
+        assert!(head.contains(keep), "{head}");
+        assert!(body.len() * 3 < whole.len(), "{}", body.len());
+        let mut unpacked = Vec::new();
+        flate2::read::GzDecoder::new(&body[..])
+            .read_to_end(&mut unpacked)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(&unpacked, whole);
+        // Reference: RFC 9110 section 9.3.2, the same head without the body
+        assert_eq!(ask("HEAD", path, taken), (head, Vec::new()));
+    }
 }
 
 // No outside reference: when the lathe's screen hangs, the feed goes on and says how old
