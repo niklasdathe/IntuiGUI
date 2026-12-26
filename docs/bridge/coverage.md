@@ -72,6 +72,7 @@ linuxcnc-grpc, both on the simulator, in CI only.
 | Feed / spindle override | `feedrate(f)`, `spindleoverride(f)` | rsh `set feed_override`, `set spindle_override` |
 | Rapid override | `rapidrate(f)` | **gap** (`halui` pins, if loaded) |
 | Spindle on / off / faster / slower | `spindle(…)` | rsh `set spindle` |
+| Manual machining by hand wheel (#196) | none | `halcmd setp` on the component `wheel` of `linuxcnc-lathe-sim`; its state is read with the other pins |
 | Coolant | `flood(…)`, `mist(…)` | rsh `set flood`, `set mist` |
 | Tool offset / reload table | `tool_offset(…)`, `load_tool_table()` | rsh `set tool_offset`, `set load_tool_table` |
 | Tool in place, tool values, touch-off, zero points | `mdi(text)` | rsh `set mdi` with `M61`, `G43`, `G10 L1` / `L10` / `L20`, `G54` … `G59.3` (#96) |

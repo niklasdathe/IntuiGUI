@@ -726,7 +726,7 @@ impl MachinePage {
             }
             self.by_hand.setup(&mut parts[1], status, wheel, out);
         } else {
-            for (i, r) in layout::columns(area, [0.415, 0.31, 0.275])
+            for (i, r) in layout::columns(area, [0.415, 0.30, 0.285])
                 .into_iter()
                 .enumerate()
             {
@@ -738,10 +738,10 @@ impl MachinePage {
         let side = &mut parts[2];
         for a in next_step(status).into_iter().chain(other_actions(status)) {
             // stops and the lid stay at hand; the rest waits until manual machining ends
-            if status.lid != Some(Lid::Locked) || a.commands == [Command::UnlockLid] {
-                if plain_button(side, a.label, true).clicked() {
-                    out.push((a.label.into(), a.commands));
-                }
+            if (status.lid != Some(Lid::Locked) || a.commands == [Command::UnlockLid])
+                && plain_button(side, a.label, true).clicked()
+            {
+                out.push((a.label.into(), a.commands));
             }
         }
         self.spindle_panel(side, status, allow, out);

@@ -43,7 +43,11 @@ fn wait(c: &mut LinuxCnc, what: &str, mut is: impl FnMut(&MachineStatus) -> bool
         if is(&s) {
             return;
         }
-        assert!(t0.elapsed() < Duration::from_secs(20), "{what}: {s:?}");
+        assert!(
+            t0.elapsed() < Duration::from_secs(20),
+            "{what}: {s:?} {:?}",
+            c.events()
+        );
         sleep(Duration::from_millis(50));
     }
 }
@@ -90,10 +94,11 @@ fn the_wheel_is_set_and_read_from_the_screen() {
         &mut c,
         &[
             Command::SetMode(OperatingMode::ManualDataInput),
-            Command::ManualDataInput("G53 G0 X60 Z100".into()),
+            Command::ManualDataInput("G53 G0 X120 Z100".into()),
         ],
     );
-    wait(&mut c, "at X 60", |s| {
+    // X is typed as a diameter (`G7`); the turret turns only from X 104 outwards
+    wait(&mut c, "at X 120", |s| {
         s.machine_position
             .iter()
             .any(|(a, v)| *a == Axis::X && (v - 60.0).abs() < 1e-3)
@@ -171,8 +176,10 @@ fn the_wheel_is_set_and_read_from_the_screen() {
     );
 
     // on to the end of the travel
-    setp(&bin, "wheel.counts", 200);
+    let mut counts = 0;
     wait(&mut c, "end", |s| {
+        counts += 10;
+        setp(&bin, "wheel.counts", counts);
         s.wheel
             .as_ref()
             .is_some_and(|w| w.held == Some(WheelHold::EndOfTravel))

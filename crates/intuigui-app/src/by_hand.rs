@@ -293,7 +293,13 @@ impl ByHand {
     pub fn setup(&mut self, ui: &mut Ui, s: &MachineStatus, w: &HandWheel, out: &mut Out) {
         if !self.filled {
             self.filled = true;
-            self.diameter = w.stock.diameter.to_string();
+            // 0: no bar was entered yet
+            let d = w.stock.diameter;
+            self.diameter = if d > 0.0 {
+                d.to_string()
+            } else {
+                String::new()
+            };
             self.length = w.stock.length.to_string();
             self.material = w.stock.material;
             self.tail = w.tailstock.position.to_string();
@@ -341,7 +347,7 @@ impl ByHand {
         };
         card(ui, &title, |ui| {
             ui.horizontal_wrapped(|ui| {
-                field(ui, tr!("Diameter"), &mut self.diameter);
+                field(ui, "Ø", &mut self.diameter);
                 field(ui, tr!("Sticks out"), &mut self.length);
             });
             ui.horizontal_wrapped(|ui| {
