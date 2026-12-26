@@ -1,0 +1,116 @@
+{
+  "format": "intuicam-job",
+  "version": 1,
+  "generator": "IntuiCAM 0.1.0",
+  "part": "collar_shaft",
+  "machine": "ModuLathe v2",
+  "material": "Carbon steel C45 (1.0503), normalized",
+  "findings": [],
+  "setups": [
+    {
+      "number": 1,
+      "step": "turning",
+      "work_offset": null,
+      "program": {
+        "file": "collar_shaft.ngc",
+        "sha256": "89eceac535c391c00af5f60b5701ee1b484f7f06f7fc8d03b65c199d05fe0955",
+        "bytes": 4427,
+        "dialect": "linuxcnc"
+      },
+      "blank": "Ø32.0 mm bar, part 60.0 mm long",
+      "tools": [
+        {
+          "number": 1,
+          "name": "SCLCR1212-06 right, turning, facing, chamfering",
+          "nose_radius_mm": 0.4,
+          "orientation": 2
+        },
+        {
+          "number": 13,
+          "name": "DIN 1897 stub drill Ø12 (MK2 chuck)",
+          "nose_radius_mm": 0.0,
+          "orientation": 0
+        },
+        {
+          "number": 2,
+          "name": "SDJCR1212-07 right, turning",
+          "nose_radius_mm": 0.4,
+          "orientation": 2
+        }
+      ],
+      "cycle_time_s": 308.39960674474526,
+      "released_unverified": false,
+      "findings": [
+        {
+          "source": "plan",
+          "severity": "incomplete",
+          "message": "no grooving blade fits the 3.00 mm groove at z -21.00"
+        },
+        {
+          "source": "plan",
+          "severity": "incomplete",
+          "message": "the drills leave 0.20 × 0.20 mm of material in the bore at z 0.00…-0.20, Ø12.000…Ø12.400 (a drill's point cone or an unbroken edge): no boring bar follows them"
+        },
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "workholding: VDI 3106 asks for 27813 N of clamping force with its safety factors, the chuck gives 14000 N (drilling with 7.3 N·m and 3300 N of thrust)"
+        },
+        {
+          "source": "plan",
+          "severity": "info",
+          "message": "edges: 4 sharp edge(s) broken 0.2 × 45° (ISO 13715 −0.1 / −0.3)"
+        },
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "1 sharp edge(s) of the back face are left as parted off: break them in a second setup or by hand (ISO 13715 −0.1 / −0.3)"
+        },
+        {
+          "source": "plan",
+          "severity": "info",
+          "message": "1-position toolpost (manual change) stops the program 3 times for the operator to change tools"
+        },
+        {
+          "source": "plan",
+          "severity": "info",
+          "message": "the part stays on its bar: a program of its own parts it off"
+        }
+      ]
+    },
+    {
+      "number": 1,
+      "step": "parting_off",
+      "work_offset": null,
+      "program": {
+        "file": "collar_shaft_part_off.ngc",
+        "sha256": "29dde1b948ab122d999155d1ea0abe07cb878f77502c7b3c0f9f5e92df1c42c4",
+        "bytes": 1193,
+        "dialect": "linuxcnc"
+      },
+      "blank": "Blank: the turned part, still on its bar",
+      "tools": [
+        {
+          "number": 7,
+          "name": "QA1212R-03 parting and grooving, CK3",
+          "nose_radius_mm": 0.1,
+          "orientation": 2
+        }
+      ],
+      "cycle_time_s": 79.24906267375765,
+      "released_unverified": false,
+      "findings": [
+        {
+          "source": "plan",
+          "severity": "incomplete",
+          "message": "PARTIAL PARTING: tool qa-1212 reaches 13.4 mm, the bar needs 15.4 mm; a web of Ø4.2 mm remains at z −60.00 (3.5 mm cut width). Cut it off by hand (saw) after the program."
+        },
+        {
+          "source": "plan",
+          "severity": "info",
+          "message": "1-position toolpost (manual change) stops the program 1 times for the operator to change tools"
+        }
+      ]
+    }
+  ]
+}

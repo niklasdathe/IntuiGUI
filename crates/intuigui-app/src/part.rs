@@ -90,6 +90,9 @@ struct Saved {
     /// Files from before there was a choice (issue #132) leave it parked.
     #[serde(default)]
     tailstock: TailstockUse,
+    /// Whether parting off is a program of its own; `None` where nobody chose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    part_off_apart: Option<bool>,
     first_side: PlanOverrides,
     second_side: PlanOverrides,
 }
@@ -157,7 +160,11 @@ impl Side {
 /// A planned part.
 struct Planned {
     sides: Vec<Side>,
-    /// The programs, one for each side, and the job file; or why there are none.
+    /// Parting off, where it is a program of its own (IntuiCAM issue 552). Only a part made in
+    /// one set-up has it.
+    parting: Option<Side>,
+    /// The programs, one for each side and one for parting off, and the job file; or why there
+    /// are none.
     files: Result<Vec<(String, String)>, String>,
 }
 
@@ -275,6 +282,7 @@ fn cuts(tools: &ToolLibrary, thread: &MetricThread) -> bool {
 /// Plans the part in as many set-ups as it needs and posts its programs.
 fn plan(mut job: Job, stem: &str) -> Result<Box<Planned>, String> {
     let settings = job.settings.clone();
+    let mut parting = None;
     let sides = if job.has_second_setup() {
         let m = job.setups().map_err(|e| e.to_string())?;
         let grip = m.datum_transfer.as_ref().map_or_else(
@@ -297,12 +305,27 @@ fn plan(mut job: Job, stem: &str) -> Result<Box<Planned>, String> {
         let second = second.map(|s| Side::new(s.plan.clone(), grip, &settings));
         std::iter::once(first).chain(second).collect()
     } else {
-        let plan = job.plan().map_err(|e| e.to_string())?.clone();
+        // with a finding that stops the programs the whole plan is shown, as `files` says why
+        let whole = job.plan().map_err(|e| e.to_string())?.clone();
+        let mut plans = job
+            .step_programs()
+            .map(|steps| steps.into_iter().map(|s| s.plan).collect::<Vec<_>>())
+            .unwrap_or_default()
+            .into_iter();
+        let plan = plans.next().unwrap_or(whole);
+        parting = plans.next().map(|p| {
+            let hold = tr!("Leave the part in the chuck, just as it was turned.").to_string();
+            Side::new(p, hold, &settings)
+        });
         let hold = bar(&plan);
         vec![Side::new(plan, hold, &settings)]
     };
     let files = job.machine_files(stem).map_err(|e| e.to_string());
-    Ok(Box::new(Planned { sides, files }))
+    Ok(Box::new(Planned {
+        sides,
+        parting,
+        files,
+    }))
 }
 
 /// How the bar is held, from the plan it was made for.
@@ -450,6 +473,10 @@ pub struct OpenPart {
     tailstock: TailstockUse,
     /// Where the tailstock stands on its scale, as typed.
     reading: String,
+    /// Whether parting off is a program of its own; `None`: it is on a lathe with a scanner,
+    /// which can only see a part that is still on its bar.
+    apart: Option<bool>,
+    has_scanner: bool,
     /// The choice whose own page is open.
     detail: Option<Detail>,
     /// What became of the saved choices.
@@ -463,9 +490,11 @@ pub struct OpenPart {
     /// The programs changed, and the page has not taken the new ones yet.
     changed: bool,
     side: usize,
-    /// Whether each side was said to be held as asked.
+    /// The program that parts off is shown, not the one that turns.
+    parting: bool,
+    /// Whether the part was said to be held as asked, for each program ([`Self::at`]).
     held: [bool; 2],
-    /// The program of the side shown was seen running.
+    /// The program shown was seen running.
     ran: bool,
     show: Show,
     form: Option<OpForm>,
@@ -539,6 +568,8 @@ impl OpenPart {
             threads,
             tailstock,
             reading,
+            apart: of_last.and_then(|s| s.part_off_apart),
+            has_scanner: false,
             detail: None,
             note,
             save: None,
@@ -546,6 +577,7 @@ impl OpenPart {
             planned: None,
             changed: false,
             side: 0,
+            parting: false,
             held: [false; 2],
             ran: false,
             show: Show::Part,
@@ -595,6 +627,7 @@ impl OpenPart {
 
     fn look_at(&mut self, side: usize) {
         self.side = side;
+        self.parting = false;
         self.ran = false;
         self.picked_op = None;
         self.form = None;
@@ -612,16 +645,64 @@ impl OpenPart {
         self.planned.as_ref()?.files.as_deref().ok()
     }
 
-    /// The program of the side shown, by its file name.
+    /// The place of the program shown among the programs. A part has two sides or a program
+    /// that parts off, never both.
+    fn at(&self) -> usize {
+        self.side + usize::from(self.parting)
+    }
+
+    /// The side shown, or its parting off.
+    fn shown(&self) -> Option<&Side> {
+        let p = self.planned.as_ref()?;
+        if self.parting {
+            p.parting.as_ref()
+        } else {
+            p.sides.get(self.side)
+        }
+    }
+
+    /// Takes whether the lathe has a scanner.
+    pub fn sees_scanner(&mut self, there: bool) {
+        self.has_scanner = there;
+    }
+
+    fn parts_off_apart(&self) -> bool {
+        self.apart.unwrap_or(self.has_scanner)
+    }
+
+    /// Goes on to the program that parts off, once the one before it has run to its end: the
+    /// part is still held as it was turned, so nothing is asked again.
+    pub fn go_and_part_off(&mut self) {
+        self.show_parting(true);
+        self.held[self.at()] = true;
+    }
+
+    /// The part is off its bar: the next one starts with a bar in the chuck.
+    pub fn is_off(&mut self) {
+        if self.parting {
+            self.show_parting(false);
+            self.held = [false; 2];
+            self.note = tr!("Take the part off the machine. For the next one, start here.").into();
+        }
+    }
+
+    fn show_parting(&mut self, parting: bool) {
+        self.look_at(self.side);
+        self.parting = parting;
+        self.show = Show::Part;
+        self.changed = true;
+    }
+
+    /// The program shown, by its file name.
     pub fn program(&self) -> Option<&str> {
         // the job file comes last
         let (_, programs) = self.files()?.split_last()?;
-        programs.get(self.side).map(|(name, _)| name.as_str())
+        programs.get(self.at()).map(|(name, _)| name.as_str())
     }
 
     /// Whether the program may not start yet although there is one.
     pub fn holds_back(&self) -> bool {
-        !self.held[self.side]
+        !self.held[self.at()]
     }
 
     /// What has to be done next before the program can run.
@@ -638,6 +719,8 @@ impl OpenPart {
             }
         } else if self.files().is_none() {
             tr!("Change the plan.")
+        } else if self.parting {
+            tr!("Turn the part first.")
         } else if self.side == 0 {
             tr!("Put the bar in the chuck.")
         } else {
@@ -651,13 +734,9 @@ impl OpenPart {
     ///
     /// Why it cannot be scanned there.
     pub fn as_made(&self) -> Result<crate::scan_cycle::Made, &'static str> {
-        let (Some(r), Some(p)) = (&self.read, &self.planned) else {
+        let (Some(r), Some(side)) = (&self.read, self.shown()) else {
             return Err(tr!("The part is not planned."));
         };
-        let side = p
-            .sides
-            .get(self.side)
-            .ok_or(tr!("The part is not planned."))?;
         crate::scan_cycle::Made::of(&r.job, &side.plan, self.side > 0)
     }
 
@@ -689,7 +768,8 @@ impl OpenPart {
             self.ran = true;
         } else if self.ran {
             self.ran = false;
-            self.held[self.side] = false;
+            let at = self.at();
+            self.held[at] = false;
             self.show = Show::Part;
         }
     }
@@ -723,10 +803,7 @@ impl OpenPart {
     /// Tools of the side shown that have another name in the machine's tool table. The names
     /// are for people, so this is said and does not hold the program back.
     fn other_names(&self, table: &[ToolEntry]) -> Vec<String> {
-        let (Some(r), Some(p)) = (&self.read, &self.planned) else {
-            return Vec::new();
-        };
-        let Some(side) = p.sides.get(self.side) else {
+        let (Some(r), Some(side)) = (&self.read, self.shown()) else {
             return Vec::new();
         };
         let used = |n: u32| side.plan.operations.iter().any(|o| o.tool_number == n);
@@ -814,6 +891,7 @@ impl OpenPart {
         let tools = self.library().clone();
         let machine = self.machines[self.machine].clone();
         let threads = self.threads.iter().map(|t| request(*t)).collect();
+        let apart = self.parts_off_apart();
         let picked = self.tools.map(|i| self.libraries[i].id.clone());
         let Some(r) = &mut self.read else { return };
         let s = &mut r.job.settings;
@@ -824,6 +902,7 @@ impl OpenPart {
         s.analysis.stock.diameter = bar;
         s.threads = threads;
         s.tailstock = tailstock;
+        s.part_off_separately = apart;
         let saved = Saved {
             format: SAVED_FORMAT.into(),
             version: SAVED_VERSION,
@@ -837,6 +916,7 @@ impl OpenPart {
             threads: self.threads.clone(),
             fits: s.fits.clone(),
             tailstock,
+            part_off_apart: self.apart,
             first_side: s.overrides.clone(),
             second_side: s.op2_overrides.clone(),
         };
@@ -899,8 +979,12 @@ impl OpenPart {
             Some(tr!("Back to the set-up"))
         } else if self.planned.is_none() {
             Some(tr!("Plan the part"))
-        } else if self.show == Show::Part && !self.held[self.side] {
-            Some(tr!("It is held like this and the zero is set"))
+        } else if self.show == Show::Part && !self.held[self.at()] {
+            Some(if self.parting {
+                tr!("It is turned and still in the chuck")
+            } else {
+                tr!("It is held like this and the zero is set")
+            })
         } else {
             None
         };
@@ -967,7 +1051,8 @@ impl OpenPart {
             } else if self.planned.is_none() {
                 self.start_plan();
             } else {
-                self.held[self.side] = true;
+                let at = self.at();
+                self.held[at] = true;
             }
         }
         if (shown.content_size.y - self.step_height).abs() > 0.5 {
@@ -980,6 +1065,7 @@ impl OpenPart {
 
     fn tabs(&mut self, ui: &mut Ui, idle: bool) {
         let sides = self.planned.as_ref().map_or(1, |p| p.sides.len());
+        let parts_off = self.planned.as_ref().is_some_and(|p| p.parting.is_some());
         ui.horizontal(|ui| {
             for (show, label) in [
                 (Show::Part, tr!("Set-up")),
@@ -1006,12 +1092,27 @@ impl OpenPart {
                     }
                 });
             }
+            if parts_off {
+                ui.add_space(space::M);
+                ui.add_enabled_ui(idle, |ui| {
+                    if choice(ui, tr!("Parting off"), self.parting) {
+                        let show = self.show;
+                        self.show_parting(!self.parting);
+                        self.show = show;
+                    }
+                });
+            }
         });
     }
 
     fn drawing(&mut self, ui: &mut Ui) {
         if let Some(p) = &self.planned {
-            if let Some(s) = p.sides.get(self.side) {
+            let shown = if self.parting {
+                p.parting.as_ref()
+            } else {
+                p.sides.get(self.side)
+            };
+            if let Some(s) = shown {
                 let scene = Scene {
                     plan: &s.plan,
                     selected: self.picked_op,
@@ -1040,7 +1141,20 @@ impl OpenPart {
             return false;
         };
         let about = format!("Ø{} × {} mm. {}", mm(size.0), mm(size.1), self.note);
-        ui.label(about.trim_end());
+        let apart = self.parts_off_apart();
+        let wide = ui.available_width();
+        ui.allocate_ui_with_layout(
+            Vec2::new(wide, design::TOUCH_MIN),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                if choice(ui, tr!("Measure, then part off"), apart) {
+                    self.apart = Some(!apart);
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(about.trim_end()).wrap());
+                });
+            },
+        );
         let notes = self
             .read
             .as_ref()
@@ -1295,7 +1409,7 @@ impl OpenPart {
 
     /// Step 2: the bar in the chuck, and the zero. Returns whether there is a program to run.
     fn hold(&mut self, ui: &mut Ui, status: &MachineStatus, out: &mut Vec<Vec<Command>>) -> bool {
-        let Some(side) = self.planned.as_ref().and_then(|p| p.sides.get(self.side)) else {
+        let Some(side) = self.shown() else {
             return false;
         };
         error_note(ui, self.error.as_deref(), &self.note);
@@ -1304,6 +1418,17 @@ impl OpenPart {
         ui.label(&side.hold);
         if let Some(t) = &side.tailstock {
             ui.label(t);
+        }
+        if self.parting {
+            muted(
+                ui,
+                if self.held[self.at()] {
+                    tr!("The program can run. It cuts the part off its bar.")
+                } else {
+                    tr!("First run the program that turns the part. This one only cuts it off.")
+                },
+            );
+            return self.files().is_some();
         }
         let two = self.planned.as_ref().is_some_and(|p| p.sides.len() > 1);
         // a part made in two set-ups names its offsets, G54 and G55
@@ -1337,7 +1462,7 @@ impl OpenPart {
                 tr!("To set it, the machine has to be on and homed with a tool in place.")
             },
         );
-        let held = self.held[self.side];
+        let held = self.held[self.at()];
         let w = ui.available_width() - space::S;
         if button(
             ui,
@@ -1379,7 +1504,7 @@ impl OpenPart {
         }
         error_note(ui, self.error.as_deref(), "");
         let edits = self.edits().cloned().unwrap_or_default();
-        let Some(side) = self.planned.as_ref().and_then(|p| p.sides.get(self.side)) else {
+        let Some(side) = self.shown() else {
             return;
         };
         muted(
@@ -1431,8 +1556,8 @@ impl OpenPart {
     /// The cutting data of one kind of operation. IntuiCAM plans, posts and checks again
     /// with it.
     fn operation(&mut self, ui: &mut Ui, mut form: OpForm) {
-        let planned = self.planned.as_ref().and_then(|p| {
-            let o = &p.sides.get(self.side)?.plan.operations;
+        let planned = self.shown().and_then(|s| {
+            let o = &s.plan.operations;
             Some(o.get(self.picked_op?)?.cutting)
         });
         ui.label(RichText::new(crate::words::operation(form.edit.kind)).strong());

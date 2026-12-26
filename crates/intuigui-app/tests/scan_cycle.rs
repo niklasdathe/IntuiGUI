@@ -472,6 +472,7 @@ fn a_part_that_was_cut_off_is_not_scanned() {
     press(&mut h, "collar_shaft.step");
     wait_for(&mut h, "Plan the part");
     choose(&mut h, "Material", "Carbon steel C45");
+    press(&mut h, "Measure, then part off");
     press(&mut h, "Plan the part");
     wait_for(&mut h, "It is held like this");
     press(&mut h, "It is held like this and the zero is set");
@@ -480,7 +481,135 @@ fn a_part_that_was_cut_off_is_not_scanned() {
     run_out(&mut h, &lathe, 0.2);
     h.get_by_label_contains("No scan: the program cuts the part off");
     assert!(h.query_by_label("Scan the finished part").is_none());
+    assert!(h.query_by_label("Part it off").is_none());
     picture(&mut h, "cut-off");
+}
+
+fn labels(h: &H) -> Vec<String> {
+    let all = h.query_all_by_label_contains("");
+    all.filter_map(|n| n.accesskit_node().label()).collect()
+}
+
+/// The text of the program that would run.
+fn picked(h: &H) -> String {
+    let p = h.state().machine.program_page().selected_program();
+    read(p.unwrap_or_else(|| panic!("no program")))
+}
+
+// Reference: the two programs IntuiCAM's command line writes for this part with
+// `--part-off-separately` (`programs/steps/SOURCE.md`); run one after the other on LinuxCNC
+// they cut the same part as the single one (IntuiCAM, `closed_loop_part.rs`). The simulated
+// part is as planned, so no size may be outside its limits.
+#[test]
+fn a_part_is_scanned_on_its_bar_and_then_parted_off() {
+    let expected = |name: &str| read(&programs().join(format!("steps/{name}.ngc.expected")));
+    let dir = folder(&["steps/collar_shaft.step"]);
+    let (mut h, lathe) = page(MockConfig::modulathe_v2(), &dir, Scanner::simulated(), 60.0);
+    press(&mut h, "collar_shaft.step");
+    wait_for(&mut h, "Plan the part");
+    choose(&mut h, "Material", "Carbon steel C45");
+    // on a lathe with a scanner nobody has to ask for it
+    picture(&mut h, "stop-before-parting");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "It is held like this");
+    assert_eq!(picked(&h), expected("collar_shaft_turned"));
+    // the program that parts off can be looked at, but does not run before the part is turned
+    press(&mut h, "Parting off");
+    assert_eq!(picked(&h), expected("collar_shaft_part_off"));
+    h.get_by_label("Turn the part first.");
+    assert!(!enabled(&h, "Run program"));
+    press(&mut h, "Parting off");
+    press(&mut h, "It is held like this and the zero is set");
+    assert!(h.query_by_label("Part it off").is_none());
+    press(&mut h, "Run program");
+    run_out(&mut h, &lathe, 0.2);
+    h.get_by_label("Measure the part, then part it off.");
+    picture(&mut h, "turned");
+
+    press(&mut h, "Scan the finished part");
+    enter(&mut h, "Serial number", "1");
+    picture(&mut h, "on-bar-path");
+    press(&mut h, "Start the scan");
+    lathe.wait(0.2);
+    h.step();
+    assert!(
+        h.query_by_label("Part it off").is_none(),
+        "while it scans: {:?}",
+        labels(&h)
+    );
+    run_out(&mut h, &lathe, 0.2);
+    wait_for(&mut h, "Part it off");
+    let r = report(&h);
+    assert!(!r.rows.is_empty());
+    assert!(r.rows.iter().all(|r| r.decision != Decision::NonConform));
+    picture(&mut h, "scanned-on-bar");
+
+    // the part is where it was, so it is not asked for again
+    press(&mut h, "Part it off");
+    assert_eq!(picked(&h), expected("collar_shaft_part_off"));
+    assert!(enabled(&h, "Run program"));
+    picture(&mut h, "part-off");
+    press(&mut h, "Run program");
+    run_out(&mut h, &lathe, 0.2);
+    // and the page is ready for the next one
+    h.get_by_label_contains("Take the part off the machine.");
+    h.get_by_label("Put the bar in the chuck.");
+    assert_eq!(picked(&h), expected("collar_shaft_turned"));
+    assert!(!enabled(&h, "Run program"));
+}
+
+// Reference: IntuiCAM's `docs/job-handoff.md`, "Turn, scan, part off": the job file names the
+// two programs in the order they run, and the screen sees to the order.
+#[test]
+fn two_programs_from_a_folder_are_run_in_their_order() {
+    let dir = folder(&[]);
+    for (from, to) in [
+        ("collar_shaft_turned.ngc", "collar_shaft.ngc"),
+        ("collar_shaft_part_off.ngc", "collar_shaft_part_off.ngc"),
+        ("collar_shaft_turned.intuijob", "collar_shaft.intuijob"),
+    ] {
+        let from = programs().join(format!("steps/{from}.expected"));
+        std::fs::copy(from, dir.join(to)).unwrap_or_else(|e| panic!("{to}: {e}"));
+    }
+    let (mut h, lathe) = page(MockConfig::modulathe_v2(), &dir, Scanner::simulated(), 60.0);
+    press(&mut h, "collar_shaft_part_off.ngc");
+    h.get_by_label_contains("Run collar_shaft.ngc first.");
+    press(&mut h, "collar_shaft.ngc");
+    assert!(h.query_by_label_contains("Run collar_shaft").is_none());
+    assert!(h.query_by_label("Part it off").is_none());
+    press(&mut h, "Run program");
+    run_out(&mut h, &lathe, 0.2);
+    press(&mut h, "Part it off");
+    assert_eq!(picked(&h), read(&dir.join("collar_shaft_part_off.ngc")));
+    assert!(enabled(&h, "Run program"));
+}
+
+// Reference: the programs IntuiCAM itself writes for the project
+// (`intuicam_project::Job::machine_files`).
+#[test]
+fn a_project_that_asks_for_it_is_scanned_on_its_bar() {
+    let text = read(&programs().join("parts/collar_shaft.intuicam"));
+    let mut project = intuicam_project::Project::from_json(&text).unwrap_or_else(|e| panic!("{e}"));
+    project.settings.part_off_separately = true;
+    let dir = folder(&[]);
+    std::fs::write(dir.join("collar_shaft.intuicam"), project.to_json())
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut job = intuicam_project::Job::from_project(project);
+    let files = job
+        .machine_files("collar_shaft")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (mut h, lathe) = page(MockConfig::modulathe_v2(), &dir, Scanner::simulated(), 60.0);
+    press(&mut h, "collar_shaft.intuicam");
+    assert_eq!(picked(&h), files[0].1);
+    press(&mut h, "Run program");
+    run_out(&mut h, &lathe, 0.2);
+    h.get_by_label("Scan the finished part");
+    press(&mut h, "Part it off");
+    assert_eq!(picked(&h), files[1].1);
+    press(&mut h, "Run program");
+    let run = lathe.get().status().unwrap_or_else(|e| panic!("{e}"));
+    let run = run.program.unwrap_or_default();
+    assert!(run.ends_with("collar_shaft_part_off.ngc"), "{run}");
 }
 
 /// Scans the unknown part on the page.
