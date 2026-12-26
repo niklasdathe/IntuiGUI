@@ -3046,6 +3046,30 @@ msgstr "Ein Klick"
 msgid "Sticks out"
 msgstr "Steht vor"
 
+msgid "Jog step"
+msgstr "Schrittweite"
+
+msgid "How far one press of an arrow moves the tool. Hold moves it for as long as you hold the arrow."
+msgstr "Wie weit ein Druck auf einen Pfeil das Werkzeug bewegt. Bei „Dauer“ fährt es, solange Sie den Pfeil halten."
+
+msgid "Z runs along the spindle, X away from its axis. A step in X moves the tool that far from the axis, so the diameter it turns grows by twice the step. Take a large step to come close, then smaller ones to touch the part."
+msgstr "Z läuft längs der Spindel, X von ihrer Achse weg. Ein Schritt in X bewegt das Werkzeug so weit von der Achse weg; der Durchmesser, den es dreht, wächst also um den doppelten Schritt. Mit großen Schritten nahe heranfahren, mit kleinen das Teil ankratzen."
+
+msgid "before"
+msgstr "vorher"
+
+msgid "after"
+msgstr "nachher"
+
+msgid "One press, at the step chosen now."
+msgstr "Ein Druck, mit der jetzt gewählten Schrittweite."
+
+msgid "One second of holding, at the speed chosen now."
+msgstr "Eine Sekunde Halten, mit der jetzt gewählten Geschwindigkeit."
+
+msgid "X+ {s} mm: from Ø{d0:.3} to Ø{d1:.3}"
+msgstr "X+ {s} mm: von Ø{d0:.3} auf Ø{d1:.3}"
+
 msgid "Put a new bar in"
 msgstr "Neue Stange einlegen"
 

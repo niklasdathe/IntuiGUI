@@ -24,6 +24,7 @@ intuigui-viewer.workspace = true
 egui.workspace = true
 intuicam-theme.workspace = true
 intuicam-view.workspace = true
+intuicam-tips.workspace = true
 intuicam-project.workspace = true
 intuicam-nc.workspace = true
 intuicam-cam.workspace = true
