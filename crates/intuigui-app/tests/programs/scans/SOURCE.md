@@ -6,7 +6,7 @@
   (`tests/reference/scan/scan_collar_shaft.py` there). Not a measurement.
 - `collar_shaft.ngc.expected`, `hollow_shaft.ngc.expected`, `thread_shaft.ngc.expected` and
   `faced_shaft.ngc.expected` are the programs IntuiCAM's own CLI posts for the same changes
-  the tests make on the screen, at IntuiCAM commit `e9ad8ff`:
+  the tests make on the screen, at IntuiCAM commit `2930eb9`:
 
   ```sh
   intuicam rework collar_shaft.json --machine modulathe-v2 --chuck-face -50 --gripped 25 \

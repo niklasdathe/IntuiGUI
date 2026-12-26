@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::Duration;
 
-use intuigui_bridge::feed::{FEED_PATH, PROGRAM_PATH};
+use intuigui_bridge::feed::{FEED_PATH, PROGRAM_PATH, model_path};
 use intuigui_viewer::{design, page::ViewerPage};
 use intuigui_words::{Language, set_language, tr};
 use wasm_bindgen::JsCast;
@@ -22,6 +22,8 @@ struct Inbox {
     events: VecDeque<String>,
     program: Option<(u64, String)>,
     asking: bool,
+    shapes: Option<(u64, Vec<u8>)>,
+    asking_shapes: bool,
     /// The server does not take this page's key.
     refused: bool,
 }
@@ -103,6 +105,23 @@ struct App {
 }
 
 impl App {
+    fn fetch_shapes(&self, ctx: &egui::Context, revision: u64) {
+        if std::mem::replace(&mut self.inbox.borrow_mut().asking_shapes, true) {
+            return;
+        }
+        let (inbox, ctx) = (self.inbox.clone(), ctx.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let file = shapes(revision).await;
+            let mut inbox = inbox.borrow_mut();
+            inbox.asking_shapes = false;
+            // Without them the next event of the feed asks again.
+            if let Some(file) = file {
+                inbox.shapes = Some((revision, file));
+                ctx.request_repaint();
+            }
+        });
+    }
+
     fn fetch_program(&self, ctx: &egui::Context, revision: u64) {
         if std::mem::replace(&mut self.inbox.borrow_mut().asking, true) {
             return;
@@ -118,14 +137,21 @@ impl App {
     }
 }
 
-async fn program_text(revision: u64) -> Option<String> {
-    let url = format!("{PROGRAM_PATH}?revision={revision}");
-    let response = web_sys::window()?.fetch_with_str(&url);
+async fn fetch(url: &str) -> Option<web_sys::Response> {
+    let response = web_sys::window()?.fetch_with_str(url);
     let response = wasm_bindgen_futures::JsFuture::from(response).await.ok()?;
     let response: web_sys::Response = response.dyn_into().ok()?;
-    if !response.ok() {
-        return None;
-    }
+    response.ok().then_some(response)
+}
+
+async fn shapes(revision: u64) -> Option<Vec<u8>> {
+    let response = fetch(&model_path(revision)).await?;
+    let bytes = wasm_bindgen_futures::JsFuture::from(response.array_buffer().ok()?);
+    Some(js_sys::Uint8Array::new(&bytes.await.ok()?).to_vec())
+}
+
+async fn program_text(revision: u64) -> Option<String> {
+    let response = fetch(&format!("{PROGRAM_PATH}?revision={revision}")).await?;
     let text = wasm_bindgen_futures::JsFuture::from(response.text().ok()?);
     text.await.ok()?.as_string()
 }
@@ -134,10 +160,15 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let now = self.started.elapsed().as_secs_f64();
         self.feed.keep_open(now);
-        let (events, program, refused) = {
+        let (events, program, shapes, refused) = {
             let mut inbox = self.inbox.borrow_mut();
             let events = std::mem::take(&mut inbox.events);
-            (events, inbox.program.take(), inbox.refused)
+            (
+                events,
+                inbox.program.take(),
+                inbox.shapes.take(),
+                inbox.refused,
+            )
         };
         if refused {
             self.page.refused();
@@ -147,6 +178,12 @@ impl eframe::App for App {
         }
         if let Some((revision, text)) = program {
             self.page.set_program(revision, text);
+        }
+        if let Some((revision, file)) = shapes {
+            self.page.set_shapes(revision, &file);
+        }
+        if let Some(revision) = self.page.wants_shapes() {
+            self.fetch_shapes(ui.ctx(), revision);
         }
         if let Some(revision) = self.page.wants_program() {
             self.fetch_program(ui.ctx(), revision);
@@ -185,12 +222,17 @@ pub fn start() {
             say(tr!("The page has no canvas."));
             return;
         };
+        let mut options = eframe::WebOptions::default();
+        intuicam_view::gpu::ask_for(&mut options.wgpu_options);
         let result = eframe::WebRunner::new()
             .start(
                 canvas,
-                eframe::WebOptions::default(),
+                options,
                 Box::new(|cc| {
                     design::install(&cc.egui_ctx);
+                    if let Some(card) = &cc.wgpu_render_state {
+                        intuicam_view::gpu::install(&cc.egui_ctx, card);
+                    }
                     // Light or dark as the phone is.
                     intuicam_theme::set_preference(
                         &cc.egui_ctx,

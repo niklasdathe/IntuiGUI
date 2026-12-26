@@ -25,15 +25,21 @@ egui.workspace = true
 intuicam-theme.workspace = true
 intuicam-nc.workspace = true
 intuicam-tooling.workspace = true
+# The 3D machine, drawn as on the lathe's screen.
+intuicam-geom.workspace = true
+intuicam-view.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 eframe.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
+js-sys.workspace = true
 web-time.workspace = true
 web-sys = { workspace = true, features = ["Window", "Navigator", "Document", "HtmlCanvasElement", "Element", "EventSource", "MessageEvent", "RequestInit", "Response"] }
 
 [dev-dependencies]
 egui_kittest.workspace = true
 image.workspace = true
-serde_json.workspace = true
+gltf.workspace = true

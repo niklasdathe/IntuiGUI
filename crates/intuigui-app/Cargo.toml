@@ -60,6 +60,7 @@ wasm-bindgen.workspace = true
 egui_kittest.workspace = true
 image.workspace = true
 rqrr.workspace = true
+gltf.workspace = true
 intuigui-bridge.workspace = true
 intuicam-project.workspace = true
 intuicam-words.workspace = true
