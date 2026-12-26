@@ -63,6 +63,7 @@ rqrr.workspace = true
 gltf.workspace = true
 intuigui-bridge.workspace = true
 intuicam-project.workspace = true
+intuicam-words.workspace = true
 
 # The Debian package: packaging/build-deb.sh. Paths are relative to this file.
 [package.metadata.deb]

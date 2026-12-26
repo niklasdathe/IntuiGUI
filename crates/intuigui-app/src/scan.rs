@@ -23,6 +23,7 @@ use intuicam_project::scan_part::{ScannedFeature, ScannedPart};
 use intuicam_project::{FitRequest, Settings};
 use intuicam_tooling::ToolKind;
 use intuicam_tooling::thread::{COARSE, FINE, MetricThread};
+use intuigui_core::intuicam::say;
 use intuigui_words::tr;
 
 use serde::{Deserialize, Serialize};
@@ -376,8 +377,8 @@ impl OpenScan {
     ///
     /// Why the text is not a usable scan.
     pub fn read(name: &str, json: &str) -> Result<OpenScan, String> {
-        let profile = MeasuredProfile::from_json(json).map_err(|e| e.to_string())?;
-        let part = ScannedPart::from_profile(&profile).map_err(|e| e.to_string())?;
+        let profile = MeasuredProfile::from_json(json).map_err(|e| said(&e))?;
+        let part = ScannedPart::from_profile(&profile).map_err(|e| said(&e))?;
         let mut settings = Settings::default();
         settings.post.program_name = format!("{}_REWORK", name.to_ascii_uppercase());
         Ok(OpenScan {
@@ -878,7 +879,7 @@ impl OpenScan {
             ui,
             &tr!(
                 "{}, jaws {} mm behind the front face, {} mm in the jaws.",
-                material.name,
+                say(&material.name),
                 mm(-s.clamping.chuck_face_z),
                 mm(s.clamping.gripped_mm)
             ),
@@ -1007,7 +1008,10 @@ impl OpenScan {
         let mut done = false;
         ui.horizontal(|ui| {
             let l = muted(ui, tr!("Material"));
-            let chosen = self.material().unwrap_or(tr!("Choose it")).to_string();
+            let chosen = self
+                .material()
+                .map_or(tr!("Choose it").into(), say)
+                .into_owned();
             // a box of its own: a long name is cut off there instead of widening the page
             let room = egui::vec2(
                 ui.available_width() - DONE - space::M - space::S,
@@ -1023,7 +1027,7 @@ impl OpenScan {
                     .show_ui(ui, |ui| {
                         for m in intuicam_tooling::builtin_materials() {
                             let on = self.material_chosen && m.id == self.settings.material.id;
-                            if ui.selectable_label(on, &m.name).clicked() {
+                            if ui.selectable_label(on, say(&m.name)).clicked() {
                                 self.settings.material = m;
                                 self.material_chosen = true;
                             }
@@ -1704,12 +1708,19 @@ fn name(f: &ScannedFeature) -> String {
     }
 }
 
-/// IntuiCAM's message as a sentence.
+/// An error of IntuiCAM in the language on the screen.
+pub(crate) fn said(e: &impl ToString) -> String {
+    say(&e.to_string()).into_owned()
+}
+
+/// IntuiCAM's message in the language on the screen, as a sentence.
 pub(crate) fn sentence(e: &str) -> String {
-    let mut s: String = e
-        .char_indices()
-        .map(|(i, c)| if i == 0 { c.to_ascii_uppercase() } else { c })
-        .collect();
+    let e = say(e);
+    let mut c = e.chars();
+    let mut s: String = c
+        .next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default();
     if !s.ends_with('.') {
         s.push('.');
     }

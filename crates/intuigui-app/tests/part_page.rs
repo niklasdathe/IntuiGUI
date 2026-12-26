@@ -212,6 +212,45 @@ fn a_part_is_planned_for_the_lathe_it_is_opened_on() {
     );
 }
 
+/// The page with a part of `tests/programs/materials` in its folder.
+fn page_with_material(file: &str) -> H {
+    let dir = folder();
+    let from = steps().join("../materials").join(file);
+    std::fs::copy(&from, dir.join("part.step")).unwrap_or_else(|e| panic!("{e}"));
+    let mut h = page_in(&dir, MockConfig::intui_lathe(), PANEL, Vec::new());
+    press(&mut h, "part.step");
+    wait_for(&mut h, "Turn round");
+    h
+}
+
+// Reference: the material Open CASCADE was given for the file (`materials/SOURCE.md`), C45, which
+// EN 10277 and IntuiCAM's list call by the same name.
+#[test]
+fn the_material_in_the_file_is_taken() {
+    let mut h = page_with_material("collar_shaft_material_occt.step");
+    h.get_by_label("From the file: C45, Carbon steel.");
+    assert!(enabled(&h, "Plan the part"));
+    picture(&mut h, "material");
+
+    // another choice by hand counts, and the note about the file's goes
+    choose(&mut h, "Material", "EN AW-6082");
+    assert!(h.query_by_label_contains("From the file").is_none());
+    assert!(enabled(&h, "Plan the part"));
+}
+
+// Reference: SolidCraft's "Steel" of 7.85 g/cm³ (`materials/SOURCE.md`) names no grade of
+// EN 10027-1; aluminium has about 2.7 g/cm³ (EN 573-3 alloys, EN 1999-1-1 clause 3.2.5).
+#[test]
+fn a_file_without_a_grade_asks_for_the_material() {
+    let mut h = page_with_material("cylinder_material_solidcraft.step");
+    h.get_by_label("The file says \"Steel\", not which grade: choose the material.");
+    assert!(!enabled(&h, "Plan the part"));
+    choose(&mut h, "Material", "C45");
+    assert!(h.query_by_label_contains("The file").is_none());
+    choose(&mut h, "Material", "EN AW-6082");
+    h.get_by_label_contains("The file gives a density: its 7.85 g/cm³ does not fit");
+}
+
 #[test]
 fn a_step_part_is_planned_as_intuicam_plans_it_and_runs() {
     let mut h = page(PANEL, table("collar_shaft.tbl"));
@@ -554,4 +593,64 @@ fn a_file_that_is_no_part_is_named() {
     h.step();
     press(&mut h, "broken.step");
     wait_for(&mut h, "Pick another part.");
+}
+
+// Reference: the program and the job file IntuiCAM's command line writes with `--bar-stop`
+// (`SOURCE.md`). Collar shaft: 60 mm long, 69 mm out of the jaws.
+#[test]
+fn the_bar_is_pulled_out_against_the_turrets_stop() {
+    let dir = folder();
+    let open = || {
+        let c = MockConfig::intui_lathe();
+        page_in(&dir, c, PANEL, table("collar_shaft_bar_stop.tbl"))
+    };
+    let mut h = open();
+    press(&mut h, "collar_shaft.step");
+    wait_for(&mut h, "Plan the part");
+    choose(&mut h, "Material", "Carbon steel C45");
+    press(&mut h, "Bar stop");
+    picture(&mut h, "bar-stop");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "It is held like this");
+    assert_eq!(
+        posted(&h, "collar_shaft.ngc"),
+        text("collar_shaft_bar_stop.ngc.expected")
+    );
+    h.get_by_label_contains("at most 63 mm from the jaws");
+    h.get_by_label_contains("pull it out to 69 mm");
+    h.get_by_label_contains("zero 68 mm in front of the jaws");
+    picture(&mut h, "bar-stop-hold");
+
+    // the tool on the jaws' front: their place in the program is 68 mm behind the zero
+    for cmd in [
+        Command::SetMode(OperatingMode::ManualDataInput),
+        Command::ToolInPlace(1),
+    ] {
+        let sent = h.state_mut().machine.controller_mut().command(&cmd);
+        sent.unwrap_or_else(|e| panic!("{e}"));
+    }
+    until(&mut h, "tool", |s| s.tool == Some(1));
+    press(&mut h, "The tool touches it: set zero");
+    until(&mut h, "zero", |s| {
+        let z = s
+            .work_position
+            .iter()
+            .find(|(a, _)| *a == intuigui_protocol::Axis::Z);
+        z.is_some_and(|(_, z)| (z + 68.0).abs() < 1e-6)
+    });
+    drop(h);
+
+    // the choice is saved, and a lathe without a stop does not offer it
+    let mut h = open();
+    press(&mut h, "collar_shaft.step");
+    wait_for(&mut h, "Set up as the last time.");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "pull it out to 69 mm");
+    drop(h);
+    let lathe = MockConfig::modulathe_v2();
+    let tools = lathe.tools.clone();
+    let mut h = page_on(lathe, PANEL, tools);
+    press(&mut h, "collar_shaft.step");
+    wait_for(&mut h, "Plan the part");
+    assert!(h.query_by_label("Bar stop").is_none());
 }

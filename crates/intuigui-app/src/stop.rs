@@ -6,7 +6,8 @@
 //! the first move and as the last cutting line at each later stop (issue #110). The stop is
 //! therefore the next one after that line. When that is not certain, nothing is said.
 
-use intuigui_protocol::{Command, MachineStatus, ProgramState};
+use intuigui_protocol::{Axis, Command, Lid, MachineStatus, ProgramState};
+use intuigui_words::tr;
 
 /// Follows the commands sent, to tell a stop in the program from a pause by the operator.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -87,6 +88,73 @@ fn stops_after(program: &[String], after: usize) -> Vec<String> {
     out
 }
 
+/// How far (mm) the slide may have given way before it is said. No outside reference: well
+/// above what a position reading trembles, below what matters on a bar's stick-out.
+const GIVES_WAY: f64 = 0.05;
+
+/// Leads through the stop at which the bar is pulled out against the turret: which hand comes
+/// next, from the lid and from the comment IntuiCAM writes before that stop.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct BarPull {
+    /// Where the slide stood when the program stopped there (machine Z).
+    from: Option<f64>,
+    /// The lid was open since.
+    opened: bool,
+}
+
+impl BarPull {
+    /// The next step, if `asks` ([`StopWatch::asks`]) is to pull the bar out.
+    pub fn step(&mut self, asks: Option<&str>, s: &MachineStatus) -> Option<String> {
+        let out = asks.and_then(pulled_to);
+        let z = s.machine_position.iter().find(|(a, _)| *a == Axis::Z);
+        let (Some(out), Some((_, z))) = (out, z) else {
+            *self = BarPull::default();
+            return None;
+        };
+        let moved = z - *self.from.get_or_insert(*z);
+        self.opened |= matches!(s.lid, Some(Lid::Unlocked | Lid::Open));
+        // a push on the bar can move a slide whose drive is off
+        if moved.abs() > GIVES_WAY {
+            return Some(tr!(
+                "The stop was pushed away by {} mm. Stop the program and start it again.",
+                hundredths(moved.abs())
+            ));
+        }
+        Some(match s.lid {
+            Some(Lid::Locked | Lid::WaitsForStandstill) if !self.opened => {
+                tr!("Unlock the lid and open it to pull the bar out.").into()
+            }
+            Some(Lid::Locked | Lid::WaitsForStandstill) => {
+                tr!("Bar at the stop, chuck clamped, key out? Then press Continue.").into()
+            }
+            Some(_) => tr!(
+                "Pull the bar out to the stop, {} mm out of the jaws. Clamp it, take the key \
+                 out, shut the lid.",
+                out
+            ),
+            None => tr!(
+                "Pull the bar out to the stop, {} mm out of the jaws. Clamp it, take the key \
+                 out, then press Continue.",
+                out
+            ),
+        })
+    }
+}
+
+/// Hundredths of a mm, as a hand's push is told.
+fn hundredths(v: f64) -> String {
+    format!("{v:.2}")
+}
+
+/// How far the bar stands out once it is pulled to the stop, from IntuiCAM's comment.
+fn pulled_to(asks: &str) -> Option<&str> {
+    let (_, t) = asks.split_once("PULL THE BAR OUT")?;
+    let (_, t) = t.split_once("STANDS ")?;
+    let (out, _) = t.split_once(" MM")?;
+    out.parse::<f64>().ok()?;
+    Some(out.trim_end_matches('.'))
+}
+
 #[derive(Debug, PartialEq)]
 enum Kind {
     /// `M00`.
@@ -162,6 +230,9 @@ fn kind(code: &str) -> Kind {
 
 #[cfg(test)]
 mod tests {
+    use intuigui_backend_mock::{MockConfig, MockLathe};
+    use intuigui_controller::Controller;
+
     use super::*;
 
     fn lines(t: &str) -> Vec<String> {
@@ -208,5 +279,31 @@ mod tests {
         for t in ["(A)\nM1\n(B)\nM0", "/G0\n(B)\nM0", "o1 call\n(B)\nM0"] {
             assert!(one(t).is_empty(), "{t}");
         }
+    }
+
+    // Reference: the stop in IntuiCAM's posted program (`tests/programs/steps/SOURCE.md`).
+    #[test]
+    fn a_stop_pushed_away_is_told_and_other_stops_are_not_led_through() {
+        let p = lines(include_str!(
+            "../tests/programs/steps/collar_shaft_bar_stop.ngc.expected"
+        ));
+        let at = p.iter().take_while(|l| !l.contains("PULL THE BAR OUT"));
+        let at = at.count();
+        // the line before the comment is the last move
+        let says = stops_after(&p, at);
+        assert_eq!(pulled_to(&says[0]), Some("69"));
+        let mut lathe = MockLathe::new(MockConfig::intui_lathe());
+        let mut s = lathe.status().unwrap_or_else(|e| panic!("{e}"));
+        s.machine_position = vec![(Axis::X, 0.0), (Axis::Z, -51.0)];
+        s.lid = Some(Lid::Open);
+        let mut b = BarPull::default();
+        assert!(b.step(Some("TURN THE PART AROUND"), &s).is_none());
+        assert!(b.step(None, &s).is_none());
+        let pull = b.step(Some(&says[0]), &s).unwrap_or_default();
+        assert!(pull.contains("69 mm out of the jaws"), "{pull}");
+        s.machine_position[1].1 = -49.8;
+        s.lid = Some(Lid::Locked);
+        let moved = b.step(Some(&says[0]), &s).unwrap_or_default();
+        assert!(moved.contains("pushed away by 1.20 mm"), "{moved}");
     }
 }

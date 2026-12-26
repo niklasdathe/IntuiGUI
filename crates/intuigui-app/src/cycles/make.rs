@@ -423,7 +423,6 @@ impl Work<'_> {
         full.rapid(self.home);
         let outline = tool_outline(self.tool).unwrap_or_default();
         Operation {
-            section: None,
             kind,
             tool_id: self.tool.id.clone(),
             tool_name: self.tool.name.clone(),
@@ -448,6 +447,7 @@ impl Work<'_> {
             thread: None,
             edited: self.asked != Numbers::default(),
             roughing: None,
+            section: None,
             centre: Vec::new(),
             peak_cuts: Vec::new(),
         }
@@ -1846,6 +1846,7 @@ fn plan_of(
         warnings: Vec::new(),
         drilled_bores: Vec::new(),
         partial_parting: None,
+        bar_stop: None,
         threads_without_tool: Vec::new(),
         bore_unmade: false,
         uncut_grooves: Vec::new(),

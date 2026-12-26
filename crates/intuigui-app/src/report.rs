@@ -13,10 +13,11 @@ use intuicam_geom::lathe::Zr;
 use intuicam_project::Decision;
 use intuicam_project::scan::{self, MeasuredProfile, ScanReport};
 use intuicam_report::Header;
+use intuigui_core::intuicam::{language, say};
 use intuigui_words::tr;
 
 use crate::design::{self, Role, space, text};
-use crate::scan::muted;
+use crate::scan::{muted, said};
 use crate::scan_cycle::{Made, Wanted};
 
 /// One size.
@@ -79,6 +80,7 @@ fn words(r: &Row) -> &'static str {
 /// What a comparison leaves open.
 fn notes_of(s: &ScanReport) -> Vec<String> {
     let open = s.excluded_text();
+    let open = say(&open);
     if open.is_empty() {
         return Vec::new();
     }
@@ -163,7 +165,7 @@ impl Report {
         name: &str,
     ) -> Result<Report, String> {
         let length = {
-            let p = made.job.finished().map_err(|e| e.to_string())?;
+            let p = made.job.finished().map_err(|e| said(&e))?;
             p.profile.length
         };
         if made.turned {
@@ -185,7 +187,7 @@ impl Report {
             header.number = format!("{digits}-{name}-{}", header.serial);
         }
         let r = intuicam_report::Report::new(&mut made.job, &profile, header, &[])
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| said(&e))?;
         use intuicam_analysis::features::Side;
         use intuicam_report::Kind;
         let seen = |i: &&intuicam_report::Item| {
@@ -197,7 +199,7 @@ impl Report {
             .iter()
             .filter(seen)
             .map(|i| Row {
-                label: i.label.clone(),
+                label: say(&i.label).into_owned(),
                 asked: i.nominal,
                 at: i
                     .at
@@ -219,7 +221,11 @@ impl Report {
         if !missing.is_empty() {
             notes.push(tr!(
                 "The report has no {}. They can stand in report.toml beside the programs.",
-                missing.join(", ")
+                missing
+                    .iter()
+                    .map(|m| say(m))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ));
         }
         Ok(Report {
@@ -227,7 +233,7 @@ impl Report {
             not_seen: r.items.len() - rows.len(),
             rows,
             notes,
-            pdf: Some(r.to_pdf()),
+            pdf: Some(r.to_pdf_in(language())),
             profile,
         })
     }

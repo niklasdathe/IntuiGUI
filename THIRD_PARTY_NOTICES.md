@@ -185,6 +185,7 @@ parts of `solidcraft-viewport-gpu` are adapted from google/model-viewer, Apache-
 | intuicam-tips v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-tooling v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-view v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
+| intuicam-words v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | itertools v0.15.0 | MIT OR Apache-2.0 | https://github.com/rust-itertools/itertools | built in |
 | itoa v1.0.19 | MIT OR Apache-2.0 | https://github.com/dtolnay/itoa | built in |
 | jni v0.22.4 | MIT OR Apache-2.0 | https://github.com/jni-rs/jni-rs | built in |

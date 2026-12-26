@@ -1008,8 +1008,8 @@ msgstr "Die Änderungen sind nicht gespeichert: {}: {e}"
 msgid "{} tools differ from the machine's tool table."
 msgstr "{} Werkzeuge weichen von der Werkzeugtabelle der Maschine ab."
 
-msgid "IntuiCAM did not release this program: {e}"
-msgstr "IntuiCAM hat dieses Programm nicht freigegeben: {e}"
+msgid "IntuiCAM did not release this program: {}"
+msgstr "IntuiCAM hat dieses Programm nicht freigegeben: {}"
 
 msgid "Scan the finished part"
 msgstr "Fertiges Teil scannen"
@@ -1853,8 +1853,8 @@ msgstr "Eine Einrichtung aus einer anderen Version von IntuiGUI wird nicht verwe
 msgid "The part's file has changed. Its earlier set-up is not used."
 msgstr "Die Datei des Teils hat sich geändert. Die frühere Einrichtung wird nicht verwendet."
 
-msgid "Tolerance in the file not used: {w}"
-msgstr "Toleranz in der Datei nicht verwendet: {w}"
+msgid "Tolerance in the file not used: {}"
+msgstr "Toleranz in der Datei nicht verwendet: {}"
 
 msgid "parts are not read in the browser"
 msgstr "Teile werden im Browser nicht gelesen"
@@ -2981,6 +2981,33 @@ msgstr "Nur das Handrad bewegt das Werkzeug. Der sichere Modus ist ein."
 
 msgid "Safe mode is off: nothing stops the tool before the chuck."
 msgstr "Sicherer Modus ist aus: Nichts hält das Werkzeug vor dem Futter auf."
+
+msgid "Bar stop"
+msgstr "Stangenanschlag"
+
+msgid "Bar Ø{} × {} mm: let it stand out at most {} mm from the jaws. The program stops for you to pull it out to {} mm."
+msgstr "Stange Ø{} × {} mm: höchstens {} mm aus den Backen stehen lassen. Das Programm hält an, um sie auf {} mm herauszuziehen."
+
+msgid "{word} is zero {} mm in front of the jaws"
+msgstr "{word} ist null {} mm vor den Backen"
+
+msgid "To set it, touch the jaws' front with the tool in place, then press."
+msgstr "Zum Setzen mit dem Werkzeug im Halter die Vorderseite der Backen berühren, dann drücken."
+
+msgid "The stop was pushed away by {} mm. Stop the program and start it again."
+msgstr "Der Anschlag wurde um {} mm weggedrückt. Programm abbrechen und neu starten."
+
+msgid "Unlock the lid and open it to pull the bar out."
+msgstr "Haube entriegeln und öffnen, um die Stange herauszuziehen."
+
+msgid "Bar at the stop, chuck clamped, key out? Then press Continue."
+msgstr "Stange am Anschlag, Futter gespannt, Schlüssel abgezogen? Dann Fortsetzen drücken."
+
+msgid "Pull the bar out to the stop, {} mm out of the jaws. Clamp it, take the key out, shut the lid."
+msgstr "Stange bis zum Anschlag ziehen, {} mm aus den Backen. Spannen, Schlüssel abziehen, Haube schließen."
+
+msgid "Pull the bar out to the stop, {} mm out of the jaws. Clamp it, take the key out, then press Continue."
+msgstr "Stange bis zum Anschlag ziehen, {} mm aus den Backen. Spannen, Schlüssel abziehen, dann Fortsetzen drücken."
 
 # app/src/part and program: parting off as a program of its own
 msgid "Leave the part in the chuck, just as it was turned."

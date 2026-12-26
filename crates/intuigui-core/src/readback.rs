@@ -251,7 +251,7 @@ impl Plain {
     /// The line that is not understood, in words for the operator.
     pub fn read(&self, setup: &Setup) -> Result<ByHand, String> {
         read_by_hand(&self.text, &setup.start()).map_err(|e| {
-            let what = e.message.trim_end_matches('.');
+            let what = crate::intuicam::say(e.message.trim_end_matches('.'));
             tr!("Line {}: {what}.", e.line)
         })
     }

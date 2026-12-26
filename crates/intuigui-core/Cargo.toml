@@ -17,3 +17,4 @@ intuigui-protocol.workspace = true
 intuicam-job.workspace = true
 intuicam-nc.workspace = true
 intuicam-geom.workspace = true
+intuicam-words.workspace = true

@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use egui::{Button, Frame, RichText, ScrollArea, Ui};
 use intuicam_job::Finding;
+use intuigui_core::intuicam::say;
 use intuigui_core::job::{self, JobCheck, ToolProblem};
 use intuigui_core::readback::{self, Plain};
 use intuigui_protocol::{
@@ -76,9 +77,14 @@ impl OpenProject {
 /// IntuiCAM does (`Job::program`, the machine's own dialect). Returns the job and the
 /// program text.
 pub fn open_project(text: &str) -> Result<(intuicam_project::Job, String), String> {
-    let project = intuicam_project::Project::from_json(text).map_err(|e| e.to_string())?;
+    let project =
+        intuicam_project::Project::from_json(text).map_err(|e| say(&e.to_string()).into_owned())?;
     let mut job = intuicam_project::Job::from_project(project);
-    let program = job.program().map_err(|e| e.to_string())?.text.clone();
+    let program = job
+        .program()
+        .map_err(|e| say(&e.to_string()).into_owned())?
+        .text
+        .clone();
     Ok((job, program))
 }
 
@@ -216,7 +222,7 @@ pub fn run_controls(s: &MachineStatus, has_program: bool, check: &JobCheck) -> R
     };
     let why_not = machine_not
         .map(str::to_string)
-        .or_else(|| check.why_not().map(str::to_string));
+        .or_else(|| check.why_not().map(|w| say(w).into_owned()));
     RunControls {
         run: idle && why_not.is_none(),
         pause: s.program_state == ProgramState::Running,
@@ -667,7 +673,7 @@ impl ProgramPage {
             return false;
         }
         if let Some(why) = self.effective_check().why_not() {
-            self.error = Some(why.to_string());
+            self.error = Some(say(why).into_owned());
             return false;
         }
         true
@@ -821,7 +827,10 @@ impl ProgramPage {
                     ),
                     Err(e) => JobCheck::Blocked {
                         job: name.clone(),
-                        reasons: vec![tr!("IntuiCAM did not release this program: {e}")],
+                        reasons: vec![tr!(
+                            "IntuiCAM did not release this program: {}",
+                            say(&e.to_string())
+                        )],
                         findings: Vec::new(),
                     },
                 };
@@ -1374,7 +1383,7 @@ impl ProgramPage {
                 let name = p.job.part_name().to_string();
                 let what = match p.job.plan() {
                     Ok(plan) => tr!("{name}  ·  {} operations", plan.operations.len()),
-                    Err(e) => e.to_string(),
+                    Err(e) => say(&e.to_string()).into_owned(),
                 };
                 two_views(ui, &mut p.show_plan, tr!("Plan"), |ui| {
                     ui.label(
@@ -1402,6 +1411,7 @@ impl ProgramPage {
                                     selected: None,
                                     scrub: 0.0,
                                     playback: None,
+                                    language: intuigui_core::intuicam::language(),
                                 },
                             );
                         }
@@ -1521,13 +1531,13 @@ impl ProgramPage {
         }
         // A block by IntuiCAM's check is said in the check card below.
         if let Some(why) = &controls.why_not
-            && check.why_not() != Some(why.as_str())
+            && check.why_not().map(say).as_deref() != Some(why.as_str())
         {
             ui.label(RichText::new(why).color(design::palette(ui.ctx()).ink_muted));
         }
         let of_scan = self.scan.as_ref().and_then(|(s, _)| s.material());
         let of_part = self.part.as_ref().and_then(OpenPart::material);
-        if let Some(m) = of_scan.map(str::to_string).or(of_part) {
+        if let Some(m) = of_scan.map(|m| say(m).into_owned()).or(of_part) {
             let m = RichText::new(m)
                 .font(text::small())
                 .color(design::palette(ui.ctx()).ink);
@@ -1728,7 +1738,7 @@ fn check_title(check: &JobCheck) -> &'static str {
 /// than IntuiCAM's check, which knows the bar and the tools.
 fn read_back_verdict(c: &readback::Checked) -> (Role, String) {
     use intuicam_job::Severity;
-    if let Some(why) = c.why_not() {
+    if let Some(why) = c.why_not().map(say) {
         return (Role::Emergency, tr!("Blocked: {why}"));
     }
     if let Some(why) = &c.unread {
@@ -1928,7 +1938,7 @@ fn notes(
                         .color(colour),
                 );
                 ui.label(
-                    RichText::new(&f.message)
+                    RichText::new(say(&f.message))
                         .font(text::small())
                         .color(design::palette(ui.ctx()).ink),
                 );
