@@ -1225,26 +1225,9 @@ fn region(shape: &Shape, tool: &Tool, standing: &Region) -> Result<Region, Stop>
     })
 }
 
-/// Tolerance (mm) of the crest diameter of a class 6 thread: `Td(6) = 180·P^(2/3) −
-/// 3.15/√P` µm outside; `TD1(6) = 433·P − 190·P^1.22` µm up to pitch 0.8 and `230·P^0.7`
-/// above, inside.
-///
-/// Reference: the formulas ISO 965-1 gives for its tables of crest diameter tolerances
-/// (clause **unverified**), as printed in Machinery's Handbook, metric screw threads.
-pub fn crest_tolerance(t: &MetricThread) -> f64 {
-    let p = t.pitch;
-    let um = if !t.internal {
-        180.0 * p.powf(2.0 / 3.0) - 3.15 / p.sqrt()
-    } else if p < 0.9 {
-        433.0 * p - 190.0 * p.powf(1.22)
-    } else {
-        230.0 * p.powf(0.7)
-    };
-    um / 1000.0
-}
-
-/// Whether the cylinder a thread goes on has the size it needs (ISO 965-1): outside from
-/// `d + es` down, inside from `D1 + EI` up, each within its tolerance.
+/// Whether the cylinder a thread goes on has the size it needs: from the middle of its
+/// tolerance (ISO 965-1), where the passes begin, down to the smallest outside and up to the
+/// largest inside.
 fn crest(
     standing: &Region,
     steps: &[Result<Step, String>],
@@ -1258,7 +1241,7 @@ fn crest(
     let now = extent(standing, -length, front).map_or(0.0, pick);
     let after = extent(standing, -length - behind, -length).map_or(now, pick);
     let (want, _) = t.cut_diameters();
-    let tol = crest_tolerance(t);
+    let [smallest, largest] = t.crest_limits().unwrap_or([want; 2]);
     // sizes written to 1 µm
     let slack = 1e-3;
     let name = t.designation();
@@ -1315,11 +1298,11 @@ fn crest(
                 set(want),
             ));
         }
-        if now > want + tol + slack {
+        if now > largest + slack {
             return Err(tr!(
                 "The hole is too wide for {name}: Ø{} mm, at most Ø{} mm.",
                 mm(now),
-                mm(want + tol)
+                mm(largest)
             )
             .into());
         }
@@ -1346,11 +1329,11 @@ fn crest(
             set(want),
         ));
     }
-    if now < want - tol - slack {
+    if now < smallest - slack {
         return Err(tr!(
             "The outside is too thin for {name}: Ø{} mm, at least Ø{} mm.",
             mm(now),
-            mm(want - tol)
+            mm(smallest)
         )
         .into());
     }

@@ -88,7 +88,7 @@ pub fn pin(h: &mut H) {
     bar(h, "Aluminium EN AW-6082", "14", "40");
     add(h, "Face");
     add(h, "Turn");
-    enter(h, "To Ø", "9.968");
+    enter(h, "To Ø", "9.85");
     enter(h, "Length", "15");
     add(h, "Chamfer");
     enter(h, "Size", "1");
@@ -118,7 +118,7 @@ pub fn left(h: &mut H) {
     bar(h, "Aluminium EN AW-6082", "40", "50");
     add(h, "Face");
     add(h, "Turn");
-    enter(h, "To Ø", "35.968");
+    enter(h, "To Ø", "35.85");
     enter(h, "Length", "25");
     add(h, "Thread");
     press(h, "Left-hand");
@@ -130,7 +130,7 @@ pub fn left(h: &mut H) {
     choose(h, "Tool", "Ø20 ");
     enter(h, "Depth to the tip", "38");
     add(h, "Bore");
-    enter(h, "To Ø", "22.376");
+    enter(h, "To Ø", "22.526");
     enter(h, "Depth", "28");
     add(h, "Thread");
     press(h, "Inside");

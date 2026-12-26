@@ -167,12 +167,13 @@ fn turning_leaves_the_volume_of_the_part() {
 }
 
 // Reference: LinuxCNC's G76 for M10 x 15 with the words of the program made here. The words
-// themselves: P the pitch and the crest Ø9.968 (d + es) of ISO 965-1, K the depth h3 of
-// DIN 13-1 on the diameter.
+// themselves: P the pitch and the crest Ø9.85 (the middle between 9.732 and
+// 9.968) of ISO 965-1; K the depth h3 of DIN 13-1 on the diameter, as far off as crest and pitch
+// diameter are from the largest thread: 1.8403 - 0.118 + 0.066, half of Td and of Td2(6).
 #[test]
 fn threading_makes_the_passes_of_g76() {
     let turn = Shape::Turn {
-        diameter: 9.968,
+        diameter: 9.85,
         length: 18.0,
     };
     let made = make(&setup(), &[step(turn), step(m10(15.0))]);
@@ -187,7 +188,7 @@ fn threading_makes_the_passes_of_g76() {
     assert_eq!(word(&made.files[0].1), word(G76_NGC));
     let op = plan.operations.last().unwrap();
     let cycle = op.thread.unwrap();
-    assert!((2.0 * cycle.root_r() - 2.0 * op.nose_radius - 8.1278).abs() < 2e-4);
+    assert!((2.0 * cycle.root_r() - 2.0 * op.nose_radius - 8.0617).abs() < 2e-4);
     let ours: Vec<Zr> = op
         .path
         .segments()
@@ -239,7 +240,8 @@ fn crest_tolerances_are_those_of_iso_965() {
         ("M4", true, 180.0),
     ] {
         let t = MetricThread::parse(name, inside).unwrap();
-        let got = 1000.0 * crest_tolerance(&t);
+        let [smallest, largest] = t.crest_limits().unwrap();
+        let got = 1000.0 * (largest - smallest);
         assert!((got - um).abs() < 0.03 * um, "{name} {inside}: {got}");
     }
 }
@@ -258,7 +260,7 @@ fn a_whole_part_is_what_was_asked() {
             length: 40.0,
         }),
         step(Shape::Turn {
-            diameter: 9.968,
+            diameter: 9.85,
             length: 18.0,
         }),
         step(Shape::Chamfer {
@@ -286,7 +288,7 @@ fn a_whole_part_is_what_was_asked() {
     );
     assert!(v.holder_collision_depth < 1e-3 && v.fixture_collision_depth < 1e-3);
     let ring = |z: f64, r: f64| PI * r * r * z;
-    let r = 4.984;
+    let r = 4.925;
     // frustum of the chamfer
     let tip = PI / 3.0 * (r * r + r * (r - 1.0) + (r - 1.0) * (r - 1.0));
     let want = tip + ring(17.0, r) + ring(7.0, 10.0) + ring(4.0, 7.0) + ring(6.0, 10.0);
@@ -336,7 +338,7 @@ fn an_inside_thread_goes_in_and_comes_out_of_its_hole() {
     let steps = [
         Ok(d),
         step(Shape::Bore {
-            diameter: 22.376,
+            diameter: 22.526,
             depth: 20.0,
         }),
         step(Shape::Chamfer {
@@ -346,7 +348,8 @@ fn an_inside_thread_goes_in_and_comes_out_of_its_hole() {
         }),
         step(m24(15.0)),
     ];
-    assert!((22.376 - d1).abs() < 1e-3);
+    // and half of TD1(6) = 300 µm (ISO 965-1): the middle of its zone
+    assert!((22.526 - 0.15 - d1).abs() < 1e-3);
     let made = make(&s, &steps);
     let plan = ok(&made);
     let v = &plan.verification;
@@ -354,7 +357,7 @@ fn an_inside_thread_goes_in_and_comes_out_of_its_hole() {
         v.gouge_depth < 1e-3 && v.rapid_collision_depth < 1e-3,
         "{v:?}"
     );
-    let r = 11.188;
+    let r = 11.263;
     let cone = 10.0 / 59f64.to_radians().tan();
     let hole = PI * r * r * 20.0
         + PI * 100.0 * (10.0 - cone)
@@ -366,8 +369,8 @@ fn an_inside_thread_goes_in_and_comes_out_of_its_hole() {
     assert!((got - want).abs() < 1e-6 * want, "{got} {want}");
 }
 
-// Reference: ISO 965-1, fundamental deviation es = −32 µm of M10-6g: the thread's outside is
-// 9.968, not 10.
+// Reference: ISO 965-1, es = −32 µm and Td(6) = 236 µm of M10-6g: the middle of the
+// thread's outside is 9.85, not 10.
 #[test]
 fn the_outside_of_a_thread_is_put_right() {
     let turn = |diameter| {
@@ -383,7 +386,7 @@ fn the_outside_of_a_thread_is_put_right() {
         p.fix,
         Some(Fix::Diameter {
             step: 0,
-            diameter: 9.968
+            diameter: 9.85
         })
     );
     assert!(made.files.is_empty());
@@ -405,7 +408,7 @@ fn the_outside_of_a_thread_is_put_right() {
 fn a_thread_keeps_off_the_shoulder_behind_it() {
     let turned = |length| {
         step(Shape::Turn {
-            diameter: 9.968,
+            diameter: 9.85,
             length,
         })
     };
@@ -420,10 +423,10 @@ fn a_thread_keeps_off_the_shoulder_behind_it() {
     ok(&make(&s, &[turned(15.0 + room), step(m10(15.0))]));
 
     // without a shoulder only the flank counts
-    s.bar = 9.968;
+    s.bar = 9.85;
     let made = make(&s, &[step(m10(15.0))]);
     let zone = ok(&made).thread_zones[0];
-    let flank = (0.92015 + 0.05) * 30f64.to_radians().tan();
+    let flank = (0.89415 + 0.05) * 30f64.to_radians().tan();
     // (IntuiCAM draws the insert's edges 2° further open)
     assert!((-15.0 - zone[0] - flank).abs() < 0.04, "{zone:?} {flank}");
 }
@@ -440,7 +443,7 @@ fn left(name: &str, inside: bool, length: f64) -> Shape {
 #[test]
 fn a_left_hand_thread_makes_the_passes_of_g76_towards_the_front() {
     let turn = step(Shape::Turn {
-        diameter: 9.968,
+        diameter: 9.85,
         length: 24.0,
     });
     let thread = left("M10-LH", false, 10.0);
@@ -492,7 +495,7 @@ fn a_left_hand_thread_inside_starts_in_an_inside_groove() {
     let mut d = step(Shape::Drill { depth: 42.0 }).unwrap();
     d.tool = drill(&s, 20.0);
     let bore = step(Shape::Bore {
-        diameter: 22.376,
+        diameter: 22.526,
         depth: 30.0,
     });
     let thread = left("M24x1.5-LH", true, 12.0);
@@ -519,7 +522,7 @@ fn a_left_hand_thread_inside_starts_in_an_inside_groove() {
         v.gouge_depth < 1e-3 && v.rapid_collision_depth < 1e-3,
         "{v:?}"
     );
-    let ring = PI / 4.0 * (diameter * diameter - 22.376 * 22.376) * width;
+    let ring = PI / 4.0 * (diameter * diameter - 22.526 * 22.526) * width;
     let got = without - Plan::part_volume(plan);
     assert!((got - ring).abs() < 1e-6 * ring, "{got} {ring}");
     // and it is cut, but for the blade's round corners: (1 − π/4)·r² each, at the floor
@@ -530,7 +533,7 @@ fn a_left_hand_thread_inside_starts_in_an_inside_groove() {
     let corners = 2.0 * (1.0 - PI / 4.0) * 0.2 * 0.2 * PI * diameter;
     // the blade's outline reaches out of its true corner by 0.5 µm at most, along the floor and
     // the walls
-    let walls = PI / 2.0 * (diameter * diameter - 22.376 * 22.376);
+    let walls = PI / 2.0 * (diameter * diameter - 22.526 * 22.526);
     let slack = intuicam_cam::shape::ARC_TOLERANCE * (PI * diameter * width + walls);
     assert!(
         (left - bare - corners).abs() < slack,

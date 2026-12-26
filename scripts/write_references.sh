@@ -92,6 +92,10 @@ PY
   keep showcase_shaft.ngc showcase_shaft.ngc
   keep showcase_shaft_op2.ngc showcase_shaft_op2.ngc
   keep showcase_shaft.intuijob showcase_shaft.intuijob
+  run plan stepped_ring.step $intui -o stepped_ring.ngc --job stepped_ring.intuijob \
+    --tool-table stepped_ring.tbl
+  keep stepped_ring.ngc stepped_ring.ngc
+  keep stepped_ring.intuijob stepped_ring.intuijob
   run plan slender_shaft.step $intui --tailstock=250 -o slender_shaft.ngc
   keep slender_shaft.ngc slender_shaft_at_250.ngc
   run plan slender_shaft.step --material c45 --machine modulathe-v2 \

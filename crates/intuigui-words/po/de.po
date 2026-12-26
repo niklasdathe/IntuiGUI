@@ -2019,6 +2019,9 @@ msgstr "Stange Ø"
 msgid "Finish Ra"
 msgstr "Ra"
 
+msgid "Turned round: less is left to do from this end."
+msgstr "Umgedreht: Von dieser Seite bleibt weniger übrig."
+
 msgid "Turn round"
 msgstr "Umdrehen"
 

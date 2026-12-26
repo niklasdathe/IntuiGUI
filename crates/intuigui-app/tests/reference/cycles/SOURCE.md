@@ -4,8 +4,8 @@
 inputs of the tests in `src/cycles/make/tests.rs`.
 
 - **Source:** the `.ngc` programs were written for IntuiGUI (proprietary, see `LICENSE`).
-  The sizes of `g76_m10` and `g76_m10_left` are those of ISO 965-1 and DIN 13-1 for M10-6g.
-  Their first depth of cut (`J`) is IntuiCAM's choice for this thread, the same in both
+  The sizes of `g76_m10` and `g76_m10_left` are those of ISO 965-1 and DIN 13-1 for M10-6g,
+  each in the middle of its zone. Their first depth of cut (`J`) is IntuiCAM's choice for this thread, the same in both
   programs. `g76_m10_left` starts and ends where the page puts it; what is compared is that
   LinuxCNC takes such a cycle, and how it lays its passes. The `.canon` files are the output
   of LinuxCNC's standalone interpreter `rs274 -g`, LinuxCNC commit

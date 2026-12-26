@@ -1945,7 +1945,7 @@ mod tests {
         let narrow = names(threads_for(19.99, |p| p <= 1.5));
         assert_eq!(narrow[..2], ["M20x1.5-6g", "M20x1-6g"]);
         assert!(
-            !names(threads_for(19.9, |_| true))
+            !names(threads_for(19.7, |_| true))
                 .iter()
                 .any(|n| n.starts_with("M20"))
         );
