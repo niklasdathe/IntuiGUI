@@ -26,9 +26,11 @@ use intuicam_tooling::fits::{
 };
 use intuicam_tooling::thread::MetricThread;
 use intuicam_tooling::{
-    JawType, MachineProfile, TailstockUse, ToolKind, ToolLibrary, builtin_materials,
+    JawType, MachineProfile, Material, StatedMaterial, TailstockUse, ToolKind, ToolLibrary,
+    builtin_materials, material_from_file,
 };
 use intuicam_view::lathe::{MaterialCache, Scene, View2};
+use intuigui_core::intuicam::say;
 use intuigui_protocol::{
     Axis, Command, MachineState, MachineStatus, ProgramState, ToolEntry, WORK_OFFSETS,
 };
@@ -128,6 +130,8 @@ struct Read {
     threads: Vec<MetricThread>,
     /// What the file holds and IntuiCAM does not use.
     notes: Vec<String>,
+    /// The materials the file states.
+    materials: Vec<StatedMaterial>,
 }
 
 /// One side of the part as planned.
@@ -210,17 +214,18 @@ fn read(stem: &str, file: &str, bytes: &[u8], saved: Option<Saved>) -> Result<Bo
     }
     job.analysis().map_err(|e| e.to_string())?;
     let threads = threads_on(&job);
-    let mut notes = model.warnings;
+    let mut notes: Vec<String> = model.warnings.iter().map(|w| sentence(w)).collect();
     notes.extend(
         left_out
             .iter()
-            .map(|w| tr!("Tolerance in the file not used: {w}")),
+            .map(|w| tr!("Tolerance in the file not used: {}", say(w))),
     );
-    notes.extend(hints);
+    notes.extend(hints.iter().map(|h| sentence(h)));
     Ok(Box::new(Read {
         job,
         threads,
         notes,
+        materials: model.materials,
     }))
 }
 
@@ -380,7 +385,11 @@ fn tenth(v: f64) -> String {
 /// kind of their own, so they are told by how they begin (`slenderness_findings`).
 fn slender(p: &Plan) -> Option<String> {
     let mut all = p.warnings.iter();
-    all.any(|f| f.message.starts_with("slender part: "))
+    // turned in sections it holds without the tailstock, as long as IntuiCAM has no doubt
+    let holds = |f: &intuicam_cam::Finding| {
+        !f.is_critical() && f.message.starts_with("slender part: turned in ")
+    };
+    all.any(|f| f.message.starts_with("slender part: ") && !holds(f))
         .then(|| {
             tr!(
                 "The part is long and thin, so it may bend away from the tool. The tailstock can \
@@ -390,10 +399,38 @@ fn slender(p: &Plan) -> Option<String> {
         })
 }
 
+/// What the part's file says of its material, beside the one `chosen`, and whether it needs a
+/// look.
+fn of_material(stated: &[StatedMaterial], chosen: Option<&Material>) -> Option<(String, bool)> {
+    // its density is held against a chosen material only
+    let Some(chosen) = chosen else {
+        let names = |s: &StatedMaterial| StatedMaterial {
+            names: s.names.clone(),
+            density: None,
+        };
+        let names: Vec<_> = stated.iter().map(names).collect();
+        let usual = builtin_materials().into_iter().next()?;
+        return material_from_file(&names, &usual).map(|m| (sentence(&m.note), m.check));
+    };
+    let [one] = stated else { return None };
+    let said = material_from_file(stated, chosen)?;
+    let same = said.material.as_ref().is_some_and(|m| m.id == chosen.id);
+    if same {
+        return Some((sentence(&said.note), said.check));
+    }
+    // another one was chosen by hand: only a density that does not fit it is worth a word
+    let density = StatedMaterial {
+        names: Vec::new(),
+        density: one.density,
+    };
+    material_from_file(&[density], chosen).map(|m| (sentence(&m.note), m.check))
+}
+
 /// Why IntuiCAM planned without the tailstock although it was asked for.
 fn chuck_only(p: &Plan) -> Option<String> {
     let mut all = p.warnings.iter().map(|f| f.message.as_str());
     let why = all.find_map(|m| m.strip_prefix("tailstock centre: "))?;
+    let why = say(why);
     Some(tr!("The tailstock does not hold the part: {why}."))
 }
 
@@ -609,7 +646,16 @@ impl OpenPart {
         };
         self.working = None;
         match done {
-            Done::Read(Ok(r)) => self.read = Some(*r),
+            Done::Read(Ok(r)) => {
+                // what was chosen by hand, now or the last time, stays
+                if self.material.is_none() {
+                    let named = material_from_file(&r.materials, &r.job.settings.material);
+                    let named = named.and_then(|m| m.material);
+                    let is = |m: &Material| named.as_ref().is_some_and(|n| n.id == m.id);
+                    self.material = builtin_materials().iter().position(is);
+                }
+                self.read = Some(*r);
+            }
             Done::Planned(Ok(p)) => {
                 self.error = p.files.as_ref().err().map(|e| sentence(e));
                 self.planned = Some(*p);
@@ -756,7 +802,7 @@ impl OpenPart {
         self.planned.as_ref()?;
         Some(format!(
             "{}, {}",
-            builtin_materials().get(self.material?)?.name,
+            say(&builtin_materials().get(self.material?)?.name),
             self.machines.get(self.machine)?.name
         ))
     }
@@ -1118,6 +1164,7 @@ impl OpenPart {
                     selected: self.picked_op,
                     scrub: 1.0,
                     playback: None,
+                    language: intuigui_core::intuicam::language(),
                 };
                 intuicam_view::lathe::show(ui, &mut self.view, &mut self.cache, &scene);
             }
@@ -1163,8 +1210,8 @@ impl OpenPart {
 
         let materials = builtin_materials();
         let chosen = self.material.and_then(|i| materials.get(i));
-        let chosen = chosen.map_or(tr!("Choose it"), |m| m.name.as_str());
-        let names = materials.iter().map(|m| m.name.as_str());
+        let chosen = chosen.map_or(tr!("Choose it").into(), |m| say(&m.name));
+        let names = materials.iter().map(|m| say(&m.name));
         let centre = match self.tailstock_use() {
             Some(TailstockUse::Off) => tr!("Not used").to_string(),
             Some(TailstockUse::Auto) => tr!("Where it fits").to_string(),
@@ -1175,10 +1222,17 @@ impl OpenPart {
             if labelled(&mut two[1], tr!("Tailstock"), &centre) {
                 self.detail = Some(Detail::Tailstock);
             }
-            menu(&mut two[0], tr!("Material"), chosen, self.material, names)
+            menu(&mut two[0], tr!("Material"), &chosen, self.material, names)
         });
         if let Some(i) = material {
             self.material = Some(i);
+        }
+        let stated = self.read.as_ref().map_or(&[][..], |r| &r.materials);
+        let chosen = self.material.and_then(|i| materials.get(i));
+        match of_material(stated, chosen) {
+            Some((note, true)) => error_note(ui, Some(&note), ""),
+            Some((note, false)) => error_note(ui, None, &note),
+            None => {}
         }
         let on = self.tool_set();
         let (machine, tools) = ui.columns(2, |two| {
@@ -1697,12 +1751,12 @@ fn labelled(ui: &mut Ui, label: &str, chosen: &str) -> bool {
 }
 
 /// A menu with its label in front, over the whole width; the number of the entry tapped.
-fn menu<'a>(
+fn menu<N: Into<egui::WidgetText>>(
     ui: &mut Ui,
     label: &str,
     chosen: &str,
     on: Option<usize>,
-    names: impl Iterator<Item = &'a str>,
+    names: impl Iterator<Item = N>,
 ) -> Option<usize> {
     let mut taken = None;
     ui.horizontal(|ui| {

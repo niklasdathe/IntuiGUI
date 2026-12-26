@@ -34,7 +34,7 @@ use web_time::{Duration, Instant};
 use crate::design::{self, Role, space, text};
 use crate::pad::Keys;
 use crate::report::{self, Report};
-use crate::scan::{action, button, error_note, field, is_scan, mm, muted, number, sentence};
+use crate::scan::{action, button, error_note, field, is_scan, mm, muted, number, said, sentence};
 use crate::scan_turret::{self, Turn};
 use crate::tools;
 
@@ -689,7 +689,7 @@ impl ScanCycle {
                             let there = |s: &Sample| s.z.is_some_and(|z| z >= path.back);
                             p.samples.retain(there);
                         }
-                        p.map_err(|e| e.to_string())
+                        p.map_err(|e| said(&e))
                     } else {
                         Ok(simulate(&self.contour, path))
                     };
@@ -709,7 +709,7 @@ impl ScanCycle {
                     if let Some(file) = newest {
                         let read = std::fs::read_to_string(&file)
                             .map_err(|e| e.to_string())
-                            .and_then(|t| MeasuredProfile::from_json(&t).map_err(|e| e.to_string()))
+                            .and_then(|t| MeasuredProfile::from_json(&t).map_err(|e| said(&e)))
                             .map_err(|e| format!("{}: {e}", file.display()));
                         let path = path.clone();
                         self.take(read, &path);

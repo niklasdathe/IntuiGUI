@@ -2,7 +2,8 @@
 //!
 //! Every text the operator reads goes through [`tr!`]. English is written in the code; the
 //! other language stands in a gettext PO file, `po/de.po`, which any PO editor opens. Not
-//! translated: G-code and its comments, file names, and what LinuxCNC and IntuiCAM say.
+//! translated: G-code and its comments, file names, tool names and what LinuxCNC says. What
+//! IntuiCAM says has its German in IntuiCAM (`intuigui_core::intuicam::say`).
 //!
 //! One language for the whole program: the pages, the threads that work for them and the
 //! backends all ask [`language`].

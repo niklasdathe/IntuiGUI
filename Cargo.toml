@@ -40,22 +40,24 @@ rqrr = "0.11"
 gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
 egui = { version = "0.38", default-features = false }
 # The Intui theme shared with IntuiCAM (IntuiCAM docs/theme.md), pinned like IntuiCAM pins solidcore.
-intuicam-theme = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6212a90c30cade42bf9564d548ffb1e4a3993917" }
-intuicam-view = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6212a90c30cade42bf9564d548ffb1e4a3993917" }
-intuicam-project = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6212a90c30cade42bf9564d548ffb1e4a3993917" }
+intuicam-theme = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "79f1907c954fc68b877da66abf6ff79d8dc9bf7a" }
+intuicam-view = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "79f1907c954fc68b877da66abf6ff79d8dc9bf7a" }
+intuicam-project = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "79f1907c954fc68b877da66abf6ff79d8dc9bf7a" }
 # The job hand-off from IntuiCAM (IntuiCAM docs/job-handoff.md): the manifest and its gate.
-intuicam-job = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6212a90c30cade42bf9564d548ffb1e4a3993917" }
+intuicam-job = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "79f1907c954fc68b877da66abf6ff79d8dc9bf7a" }
 # Reads the STEP and STL parts of the program page (roadmap phase 5), through solidcore.
-intuicam-io = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6212a90c30cade42bf9564d548ffb1e4a3993917" }
-intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6212a90c30cade42bf9564d548ffb1e4a3993917" }
-intuicam-cam = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6212a90c30cade42bf9564d548ffb1e4a3993917" }
-intuicam-geom = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6212a90c30cade42bf9564d548ffb1e4a3993917" }
-intuicam-analysis = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6212a90c30cade42bf9564d548ffb1e4a3993917" }
+intuicam-io = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "79f1907c954fc68b877da66abf6ff79d8dc9bf7a" }
+intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "79f1907c954fc68b877da66abf6ff79d8dc9bf7a" }
+intuicam-cam = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "79f1907c954fc68b877da66abf6ff79d8dc9bf7a" }
+intuicam-geom = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "79f1907c954fc68b877da66abf6ff79d8dc9bf7a" }
+intuicam-analysis = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "79f1907c954fc68b877da66abf6ff79d8dc9bf7a" }
 # The measurement report (#75).
-intuicam-report = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6212a90c30cade42bf9564d548ffb1e4a3993917" }
-intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6212a90c30cade42bf9564d548ffb1e4a3993917" }
+intuicam-report = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "79f1907c954fc68b877da66abf6ff79d8dc9bf7a" }
+intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "79f1907c954fc68b877da66abf6ff79d8dc9bf7a" }
+# IntuiCAM's sentences in German (issue 589 there).
+intuicam-words = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "79f1907c954fc68b877da66abf6ff79d8dc9bf7a" }
 # Writes the G-code of the cycles page (roadmap step 6.1).
-intuicam-post = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6212a90c30cade42bf9564d548ffb1e4a3993917" }
+intuicam-post = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "79f1907c954fc68b877da66abf6ff79d8dc9bf7a" }
 # The plane regions IntuiCAM plans in; the version IntuiCAM uses.
 geo = { version = "0.34", default-features = false }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland", "accesskit"] }

@@ -100,8 +100,13 @@ kept in `intuigui.json` beside the theme file, with the commands typed last.
 - German words are longer. The test `german` leads through every page, wide and upright, and
   fails where something leaves the page, covers another target or is cut off. With
   `INTUIGUI_TOUR_DIR=DIR` it writes a picture of every view.
-- Numbers keep the decimal point, as in G-code. G-code, file names and what LinuxCNC and
-  IntuiCAM say stay as they are.
+- What IntuiCAM says (notes on a program, errors, material names) goes through
+  `intuigui_core::intuicam::say` where it is shown. Its German is in IntuiCAM,
+  `crates/intuicam-words/po/de.po`; the measurement report is written in German too.
+- Numbers keep the decimal point, as in G-code. G-code and its comments, file names, tool
+  names and what LinuxCNC says stay as they are.
+
+![IntuiCAM's notes on a part in German](images/german-part-notes.png)
 
 ![Cycles page in German](images/german-cycles-turn.png)
 
