@@ -309,7 +309,7 @@ impl Plain {
         let text = spaced(text);
         Plain {
             program: intuicam_nc::read(&text, Dialect::LinuxCnc).map_err(|e| {
-                let what = e.message.trim_end_matches('.');
+                let what = crate::intuicam::say(e.message.trim_end_matches('.'));
                 tr!("Line {}: {what}.", e.line)
             }),
             words: text.lines().map(Words::of).collect(),

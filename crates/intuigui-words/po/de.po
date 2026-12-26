@@ -996,8 +996,8 @@ msgstr "Die Änderungen sind nicht gespeichert: {}: {e}"
 msgid "{} tools differ from the machine's tool table."
 msgstr "{} Werkzeuge weichen von der Werkzeugtabelle der Maschine ab."
 
-msgid "IntuiCAM did not release this program: {e}"
-msgstr "IntuiCAM hat dieses Programm nicht freigegeben: {e}"
+msgid "IntuiCAM did not release this program: {}"
+msgstr "IntuiCAM hat dieses Programm nicht freigegeben: {}"
 
 msgid "Scan the finished part"
 msgstr "Fertiges Teil scannen"
@@ -1841,8 +1841,8 @@ msgstr "Eine Einrichtung aus einer anderen Version von IntuiGUI wird nicht verwe
 msgid "The part's file has changed. Its earlier set-up is not used."
 msgstr "Die Datei des Teils hat sich geändert. Die frühere Einrichtung wird nicht verwendet."
 
-msgid "Tolerance in the file not used: {w}"
-msgstr "Toleranz in der Datei nicht verwendet: {w}"
+msgid "Tolerance in the file not used: {}"
+msgstr "Toleranz in der Datei nicht verwendet: {}"
 
 msgid "parts are not read in the browser"
 msgstr "Teile werden im Browser nicht gelesen"

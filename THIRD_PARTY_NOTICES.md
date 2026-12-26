@@ -23,7 +23,6 @@ parts of `solidcraft-viewport-gpu` are adapted from google/model-viewer, Apache-
 
 | Crate | Licence | Repository | Use |
 | --- | --- | --- | --- |
-|   |  |  | built in |
 | accesskit v0.25.2 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit | built in |
 | accesskit_atspi_common v0.21.2 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit | built in |
 | accesskit_consumer v0.39.3 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit | built in |
@@ -181,6 +180,7 @@ parts of `solidcraft-viewport-gpu` are adapted from google/model-viewer, Apache-
 | intuicam-tips v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-tooling v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | intuicam-view v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
+| intuicam-words v0.1.0 | LicenseRef-Proprietary | https://github.com/niklasdathe/IntuiCAM | built in |
 | itertools v0.15.0 | MIT OR Apache-2.0 | https://github.com/rust-itertools/itertools | built in |
 | itoa v1.0.19 | MIT OR Apache-2.0 | https://github.com/dtolnay/itoa | built in |
 | jni v0.22.4 | MIT OR Apache-2.0 | https://github.com/jni-rs/jni-rs | built in |
@@ -333,11 +333,13 @@ parts of `solidcraft-viewport-gpu` are adapted from google/model-viewer, Apache-
 | solidcore-nurbs v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
 | solidcore-offset v1.0.1 | Apache-2.0 |  | built in |
 | solidcore-ops v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
+| solidcore-par v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
 | solidcore-record v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
 | solidcore-step v0.1.0 | Apache-2.0 |  | built in |
 | solidcore-sweep v1.0.1 | Apache-2.0 |  | built in |
 | solidcore-tess v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
 | solidcore-threads v1.0.1 | Apache-2.0 |  | built in |
+| solidcore-weld-values v0.1.0 | Apache-2.0 | https://github.com/tangency-labs/solidcore | built in |
 | solidcraft-color v0.71.0 | MIT OR Apache-2.0 |  | built in |
 | solidcraft-viewport v0.71.0 | MIT OR Apache-2.0 |  | built in |
 | solidcraft-viewport-egui v0.71.0 | MIT OR Apache-2.0 |  | built in |

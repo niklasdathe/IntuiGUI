@@ -447,6 +447,7 @@ impl Work<'_> {
             thread: None,
             edited: self.asked != Numbers::default(),
             roughing: None,
+            section: None,
             centre: Vec::new(),
             peak_cuts: Vec::new(),
         }

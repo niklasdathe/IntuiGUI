@@ -12,7 +12,7 @@
       "work_offset": "G54",
       "program": {
         "file": "showcase_shaft.ngc",
-        "sha256": "646ac96f80104bd561cfd480a41cbd60fc3aa52cc61547236a019fad66ba2b60",
+        "sha256": "24d7ec253afa579f8afa8b68d44de28371439af899db3e33b56d92c4b63c9434",
         "bytes": 8966,
         "dialect": "linuxcnc"
       },
@@ -83,7 +83,7 @@
         {
           "source": "plan",
           "severity": "quality",
-          "message": "Ø20 k5: under the 121 N finishing force the part can bend 0.0030 mm away from the tool at z -14.00, so the diameter grows by up to 0.0060 mm of its 0.0090 mm zone; take a spring pass and measure, or support the part"
+          "message": "Ø20 k5: under the 121 N finishing force the part can bend 0.0040 mm away from the tool at z -14.00, so the diameter grows by up to 0.0081 mm of its 0.0090 mm zone; take a spring pass and measure, or support the part"
         },
         {
           "source": "plan",
