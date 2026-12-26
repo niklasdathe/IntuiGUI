@@ -275,6 +275,11 @@ impl ProgramPage {
         ProgramPage::with_files(Files::in_memory(dir, files), programs, Some(hand_over))
     }
 
+    /// Offers the programs on these USB sticks.
+    pub fn set_sticks(&mut self, sticks: crate::stick::Sticks) {
+        self.files.set_sticks(sticks);
+    }
+
     fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
         match self.memory.iter().find(|(p, _)| p == path) {
             Some((_, t)) => Ok(t.clone().into_bytes()),
@@ -1206,7 +1211,8 @@ impl ProgramPage {
         let height = parts[0].height();
         let list_h = if changes { height * 0.45 } else { height } - 120.0;
         card(&mut cols[0], tr!("Programs"), |ui| {
-            let pick = self.files.ui(ui, list_h.max(96.0), self.picked.as_deref());
+            let picked = self.picked.as_deref();
+            let pick = self.files.ui(ui, list_h.max(96.0), picked, idle);
             // the list waits while the scanner moves
             if let Some(f) = pick
                 && !self.cycle.as_ref().is_some_and(ScanCycle::is_running)
