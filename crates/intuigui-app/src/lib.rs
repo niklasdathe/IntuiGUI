@@ -27,6 +27,7 @@ mod set_tools;
 pub mod settings;
 pub mod stick;
 pub mod stop;
+pub mod tips;
 pub mod tools;
 #[cfg(not(target_arch = "wasm32"))]
 mod transport;
