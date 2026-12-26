@@ -287,25 +287,23 @@ mod tests {
         let p = lines(include_str!(
             "../tests/programs/steps/collar_shaft_bar_stop.ngc.expected"
         ));
-        let at = p
-            .iter()
-            .position(|l| l.contains("PULL THE BAR OUT"))
-            .unwrap();
+        let at = p.iter().take_while(|l| !l.contains("PULL THE BAR OUT"));
+        let at = at.count();
         // the line before the comment is the last move
         let says = stops_after(&p, at);
         assert_eq!(pulled_to(&says[0]), Some("69"));
         let mut lathe = MockLathe::new(MockConfig::intui_lathe());
-        let mut s = lathe.status().unwrap();
+        let mut s = lathe.status().unwrap_or_else(|e| panic!("{e}"));
         s.machine_position = vec![(Axis::X, 0.0), (Axis::Z, -51.0)];
         s.lid = Some(Lid::Open);
         let mut b = BarPull::default();
         assert!(b.step(Some("TURN THE PART AROUND"), &s).is_none());
         assert!(b.step(None, &s).is_none());
-        let pull = b.step(Some(&says[0]), &s).unwrap();
+        let pull = b.step(Some(&says[0]), &s).unwrap_or_default();
         assert!(pull.contains("69 mm out of the jaws"), "{pull}");
         s.machine_position[1].1 = -49.8;
         s.lid = Some(Lid::Locked);
-        let moved = b.step(Some(&says[0]), &s).unwrap();
+        let moved = b.step(Some(&says[0]), &s).unwrap_or_default();
         assert!(moved.contains("pushed away by 1.20 mm"), "{moved}");
     }
 }
