@@ -5,6 +5,7 @@
 mod bores;
 pub mod by_hand;
 pub mod closing;
+mod correction;
 pub mod cycles;
 pub mod demo;
 mod files;

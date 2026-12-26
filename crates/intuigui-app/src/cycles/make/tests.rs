@@ -60,6 +60,13 @@ fn step(shape: Shape) -> Result<Step, String> {
     })
 }
 
+/// The operations that turn Ø30 x 30 and in front of it Ø20 x 20.
+pub(crate) fn turned_twice() -> Vec<Operation> {
+    let turn = |diameter, length| step(Shape::Turn { diameter, length });
+    let made = make(&setup(), &[turn(30.0, 30.0), turn(20.0, 20.0)]);
+    made.plan.unwrap().operations.clone()
+}
+
 fn deep(shape: Shape, depth: f64) -> Result<Step, String> {
     let mut s = step(shape)?;
     s.numbers.depth = Some(depth);

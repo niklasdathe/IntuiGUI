@@ -790,6 +790,13 @@ impl OpenPart {
         self.held[self.at()] = true;
     }
 
+    /// The part stays as it is held and is turned once more, with a corrected tool.
+    pub fn turn_again(&mut self) {
+        self.turned = false;
+        self.held[self.at()] = true;
+        self.show = Show::Part;
+    }
+
     /// Takes whether the program shown has turned the part and another one parts it off. Returns
     /// whether the operator has put a new bar in instead, once.
     pub fn sees_turned(&mut self, turned: bool) -> bool {

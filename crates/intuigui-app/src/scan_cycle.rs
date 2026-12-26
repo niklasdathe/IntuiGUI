@@ -27,15 +27,19 @@ use intuicam_project::scan::{MeasuredProfile, PROFILE_FORMAT, Sample, SectionFor
 use intuicam_project::scan_stops::{self, StopOptions};
 use intuicam_project::{FitRequest, Job};
 use intuicam_tooling::{MachineProfile, Quality};
-use intuigui_protocol::{Axis, MachineState, MachineStatus, ProgramState, ToolEntry, WORK_OFFSETS};
+use intuigui_protocol::{
+    Axis, MachineState, MachineStatus, ProgramState, ToolEntry, ToolValues, WORK_OFFSETS,
+};
 use intuigui_words::tr;
 use web_time::{Duration, Instant};
 
+use crate::correction::{Correction, corrections};
 use crate::design::{self, Role, space, text};
 use crate::pad::Keys;
 use crate::report::{self, Report};
 use crate::scan::{action, button, error_note, field, is_scan, mm, muted, number, said, sentence};
 use crate::scan_turret::{self, Turn};
+use crate::set_tools;
 use crate::tools;
 
 /// How far the beam runs in front of the tool plane on the Intui lathe (mm): the `BEAM_D` of
@@ -125,6 +129,10 @@ pub struct Made {
     pub turned: bool,
     /// Face of the jaws (mm from the zero of the set-up).
     pub jaws: f64,
+    /// What cut it.
+    operations: std::sync::Arc<Vec<intuicam_cam::Operation>>,
+    /// Its program begins with pulling the bar out, so it cannot run again on this part.
+    pulls_bar: bool,
 }
 
 impl Made {
@@ -146,6 +154,8 @@ impl Made {
             job: Box::new(job.clone()),
             turned,
             jaws: plan.workpiece.chuck_face,
+            operations: plan.operations.clone().into(),
+            pulls_bar: plan.bar_stop.is_some(),
         })
     }
 }
@@ -390,6 +400,13 @@ pub enum Ask {
     ShowReport,
     /// The operator has pushed the scanner forward. From now on the turret must not turn.
     InFront,
+    /// Give tools another wear, and turn the part `again` where it can be put right.
+    Correct {
+        /// The tools with their new wear.
+        tools: Vec<ToolValues>,
+        /// Whether the program that turned the part comes next.
+        again: bool,
+    },
     /// The cycle is over.
     Close,
 }
@@ -455,6 +472,8 @@ pub struct ScanCycle {
     error: Option<String>,
     /// Where the report was saved.
     pub saved: Option<PathBuf>,
+    /// The wear was corrected after this scan.
+    pub(crate) corrected: bool,
     /// Whether the scanner stands in front (the page keeps this, also over a restart).
     pub in_front: bool,
 }
@@ -495,6 +514,7 @@ impl ScanCycle {
             stage: Stage::SetUp,
             error: None,
             saved: None,
+            corrected: false,
             in_front: false,
         };
         match &mut subject {
@@ -557,6 +577,67 @@ impl ScanCycle {
             Stage::Done(r) => Some(r),
             _ => None,
         }
+    }
+
+    /// The tools to correct after this scan, for a part that is still in the chuck. A simulated
+    /// scan measured nothing.
+    fn to_correct(&self, r: &Report) -> Vec<Correction> {
+        match &self.subject {
+            Subject::Made(m) if !r.simulated => corrections(&r.rows, &m.operations),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Says which tools to correct by how much, and offers it.
+    fn correct(&self, ui: &mut Ui, r: &Report, table: Option<&[ToolEntry]>, idle: bool) -> Ask {
+        let found = self.to_correct(r);
+        if found.is_empty() {
+            return Ask::None;
+        }
+        if self.corrected {
+            muted(ui, tr!("The wear is corrected for the next part."));
+            return Ask::None;
+        }
+        let mut tools = Vec::new();
+        for c in &found {
+            let sizes = c.sizes.join(", ");
+            let tool = c.tool;
+            let entry = table.and_then(|t| t.iter().find(|e| e.number == tool));
+            let (Some(change), Some(entry)) = (c.change, entry) else {
+                ui.label(tr!(
+                    "T{tool} finished {sizes}. One correction cannot bring them all inside their \
+                     limits."
+                ));
+                continue;
+            };
+            let wear = set_tools::corrected(entry.x_wear, change, 0.0);
+            if set_tools::too_worn(wear, entry.z_wear) {
+                ui.label(tr!(
+                    "T{tool} finished {sizes}. That is too much for wear: touch the tool off again."
+                ));
+                continue;
+            }
+            let by = format!("{:.3}", change.abs());
+            ui.label(if change < 0.0 {
+                tr!("T{tool} finished {sizes}. With another wear it cuts them {by} mm thinner.")
+            } else {
+                tr!("T{tool} finished {sizes}. With another wear it leaves them {by} mm thicker.")
+            });
+            tools.push(set_tools::with_wear(entry, wear, entry.z_wear));
+        }
+        // a part with a size that is too small, or one that stays outside, is not turned again
+        let pulls = matches!(&self.subject, Subject::Made(m) if m.pulls_bar);
+        let again = tools.len() == found.len() && !pulls && !found.iter().any(|c| c.too_small);
+        let label = if again {
+            tr!("Correct the wear and turn it again")
+        } else {
+            tr!("Correct the wear for the next part")
+        };
+        let wide = ui.available_width();
+        if !tools.is_empty() && button(ui, label, Role::Mandatory, wide, idle) {
+            return Ask::Correct { tools, again };
+        }
+        Ask::None
     }
 
     /// The way of the beam on the machine as it is, or what is missing for it.
@@ -849,7 +930,8 @@ impl ScanCycle {
         self.drawing(ui, h, shown.as_ref(), beam);
         ui.add_space(space::S);
         if let Stage::Done(_) = &self.stage {
-            return self.result(ui);
+            let idle = status.program_state == ProgramState::Idle;
+            return self.result(ui, table, idle);
         }
         match &self.stage {
             Stage::Running { path, .. } => {
@@ -1082,7 +1164,7 @@ impl ScanCycle {
     }
 
     /// What the scan showed, and what to do with it.
-    fn result(&mut self, ui: &mut Ui) -> Ask {
+    fn result(&mut self, ui: &mut Ui, table: Option<&[ToolEntry]>, idle: bool) -> Ask {
         let Stage::Done(r) = &self.stage else {
             return Ask::None;
         };
@@ -1090,6 +1172,7 @@ impl ScanCycle {
         if self.saved.is_none() && self.error.is_none() {
             return self.keep(r, matches!(self.subject, Subject::Unknown));
         }
+        let mut ask = Ask::None;
         let room = (ui.available_height() - design::TOUCH_MIN - space::M).max(48.0);
         egui::ScrollArea::vertical()
             .id_salt("scan-result")
@@ -1097,10 +1180,11 @@ impl ScanCycle {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 error_note(ui, self.error.as_deref(), "");
+                r.headline_ui(ui);
+                ask = self.correct(ui, r, table, idle);
                 r.ui(ui);
             });
         let has_pdf = r.pdf.is_some();
-        let mut ask = Ask::None;
         let mut again = false;
         ui.horizontal(|ui| {
             let w = (ui.available_width() - 3.0 * space::S) / 3.0;
@@ -1125,6 +1209,7 @@ impl ScanCycle {
         if again {
             self.stage = Stage::SetUp;
             self.error = None;
+            self.corrected = false;
         }
         ask
     }

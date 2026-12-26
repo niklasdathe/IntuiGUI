@@ -1930,4 +1930,4 @@ fn finish(setup: &Setup, plan: &Plan, made: &mut Made) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

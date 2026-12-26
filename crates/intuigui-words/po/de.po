@@ -684,6 +684,27 @@ msgstr "{} außerhalb der Grenzen."
 msgid "{} too close to a limit to tell."
 msgstr "{} zu nah an einer Grenze für ein Urteil."
 
+msgid "The wear is corrected for the next part."
+msgstr "Der Verschleiß ist für das nächste Teil korrigiert."
+
+msgid "T{tool} finished {sizes}. One correction cannot bring them all inside their limits."
+msgstr "T{tool} hat {sizes} fertig gedreht. Eine einzige Korrektur bringt nicht alle in ihre Grenzen."
+
+msgid "T{tool} finished {sizes}. That is too much for wear: touch the tool off again."
+msgstr "T{tool} hat {sizes} fertig gedreht. Für Verschleiß ist das zu viel: Das Werkzeug neu ankratzen."
+
+msgid "T{tool} finished {sizes}. With another wear it cuts them {by} mm thinner."
+msgstr "T{tool} hat {sizes} fertig gedreht. Mit anderem Verschleißwert werden sie {by} mm dünner."
+
+msgid "T{tool} finished {sizes}. With another wear it leaves them {by} mm thicker."
+msgstr "T{tool} hat {sizes} fertig gedreht. Mit anderem Verschleißwert werden sie {by} mm dicker."
+
+msgid "Correct the wear and turn it again"
+msgstr "Verschleiß korrigieren und nochmal drehen"
+
+msgid "Correct the wear for the next part"
+msgstr "Verschleiß für das nächste Teil korrigieren"
+
 msgid "Every size the scan measured is within its limits."
 msgstr "Jedes gemessene Maß liegt in seinen Grenzen."
 
