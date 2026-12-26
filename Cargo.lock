@@ -1650,7 +1650,7 @@ dependencies = [
 [[package]]
 name = "intuicam-analysis"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "intuicam-geom",
  "intuicam-tooling",
@@ -1661,7 +1661,7 @@ dependencies = [
 [[package]]
 name = "intuicam-cam"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "geo",
  "i_overlay",
@@ -1677,7 +1677,7 @@ dependencies = [
 [[package]]
 name = "intuicam-geom"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "glam",
  "serde",
@@ -1687,7 +1687,7 @@ dependencies = [
 [[package]]
 name = "intuicam-io"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "intuicam-geom",
  "intuicam-tooling",
@@ -1705,7 +1705,7 @@ dependencies = [
 [[package]]
 name = "intuicam-job"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "serde",
  "serde_json",
@@ -1716,7 +1716,7 @@ dependencies = [
 [[package]]
 name = "intuicam-nc"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "geo",
  "intuicam-cam",
@@ -1730,7 +1730,7 @@ dependencies = [
 [[package]]
 name = "intuicam-post"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "intuicam-cam",
  "intuicam-geom",
@@ -1742,7 +1742,7 @@ dependencies = [
 [[package]]
 name = "intuicam-project"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "geo",
  "intuicam-analysis",
@@ -1761,7 +1761,7 @@ dependencies = [
 [[package]]
 name = "intuicam-report"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "flate2",
  "intuicam-analysis",
@@ -1775,7 +1775,7 @@ dependencies = [
 [[package]]
 name = "intuicam-theme"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "egui",
  "serde",
@@ -1785,7 +1785,7 @@ dependencies = [
 [[package]]
 name = "intuicam-tips"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "geo",
  "intuicam-analysis",
@@ -1797,7 +1797,7 @@ dependencies = [
 [[package]]
 name = "intuicam-tooling"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "intuicam-geom",
  "serde",
@@ -1808,7 +1808,7 @@ dependencies = [
 [[package]]
 name = "intuicam-view"
 version = "0.1.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -3648,12 +3648,12 @@ source = "git+https://github.com/tangency-labs/solidcore?rev=91bb5536298f63077b1
 [[package]]
 name = "solidcraft-color"
 version = "0.71.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 
 [[package]]
 name = "solidcraft-viewport"
 version = "0.71.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "cad-geom",
  "cad-mesh",
@@ -3667,7 +3667,7 @@ dependencies = [
 [[package]]
 name = "solidcraft-viewport-egui"
 version = "0.71.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -3679,7 +3679,7 @@ dependencies = [
 [[package]]
 name = "solidcraft-viewport-gpu"
 version = "0.71.0"
-source = "git+https://github.com/niklasdathe/IntuiCAM?rev=9aaa3304c887f62d4a2519309b803dc8f3c2f369#9aaa3304c887f62d4a2519309b803dc8f3c2f369"
+source = "git+https://github.com/niklasdathe/IntuiCAM?rev=e9ad8ff1803ae6eab6e4368be36a4c1939638669#e9ad8ff1803ae6eab6e4368be36a4c1939638669"
 dependencies = [
  "cad-mesh",
  "cad-values",
