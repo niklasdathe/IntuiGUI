@@ -13,6 +13,8 @@ use intuicam_geom::{DMat4, DVec3, SurfaceMesh};
 use intuicam_io::machine_model::exported::{ExportedGroup, ExportedMachine, ExportedPart};
 use intuicam_tooling::MachinePose;
 use intuicam_view::view3d::{PartMesh, Placed};
+use intuigui_viewer::glb;
+use intuigui_viewer::glb::Group;
 
 /// Where the view looks, in the machine's frame (`z = 0` on the jaws, `+X` to the turret).
 pub(crate) const CENTRE: DVec3 = DVec3::new(45.0, 0.0, 80.0);
@@ -53,6 +55,9 @@ fn part(p: &ExportedPart) -> Result<PartMesh, String> {
     let solid = p.clone();
     drawn(p.color, move |chord| solid.surface(chord)).map_err(|e| format!("{}: {e}", p.name))
 }
+
+/// Makes the shapes of a machine for phones ([`LatheModel::shapes`]).
+pub(crate) type MakeShapes = Box<dyn FnOnce() -> Result<Vec<Group>, String> + Send>;
 
 /// The machine's parts, ready to draw.
 pub(crate) struct LatheModel {
@@ -110,6 +115,63 @@ impl LatheModel {
     /// How `group` has moved at `pose`, the turret locked.
     pub(crate) fn motion(&self, group: ExportedGroup, pose: &MachinePose) -> DMat4 {
         self.machine.motion(group, pose, 0.0)
+    }
+
+    /// The groups that move together, in the order of [`Self::shapes`].
+    fn groups(&self) -> Vec<ExportedGroup> {
+        let mut groups = Vec::new();
+        for (_, i) in &self.parts {
+            let g = self.machine.parts[*i].group;
+            if !groups.contains(&g) {
+                groups.push(g);
+            }
+        }
+        groups
+    }
+
+    /// Makes what [`Self::placed`] draws, as it is before a view comes close: a group for all
+    /// that moves together, then one for each bellows. For a thread of its own.
+    pub(crate) fn shapes(&self) -> MakeShapes {
+        let shape = |name: &str, [r, g, b]: [u8; 3], mesh| glb::Part {
+            name: name.into(),
+            color: Color32::from_rgb(r, g, b),
+            mesh,
+        };
+        let groups: Vec<(ExportedGroup, Vec<ExportedPart>)> = self
+            .groups()
+            .into_iter()
+            .map(|g| {
+                let parts = self.parts.iter().map(|(_, i)| &self.machine.parts[*i]);
+                (g, parts.filter(|p| p.group == g).cloned().collect())
+            })
+            .collect();
+        let bellows = self.machine.bellows.clone();
+        Box::new(move || {
+            let mut out = Vec::new();
+            for (group, parts) in groups {
+                let parts = parts
+                    .iter()
+                    .map(|p| Ok(shape(&p.name, p.color, p.surface(CHORD)?)))
+                    .collect::<Result<_, String>>()?;
+                let name = group.name().into();
+                out.push(Group { name, parts });
+            }
+            for b in bellows {
+                let parts = vec![shape("bellows", b.color, b.surface(CHORD)?)];
+                let name = "bellows".into();
+                out.push(Group { name, parts });
+            }
+            Ok(out)
+        })
+    }
+
+    /// Where each group of [`Self::shapes`] stands at `pose`.
+    pub(crate) fn moves(&self, pose: &MachinePose) -> Vec<DMat4> {
+        let groups = self.groups().into_iter().map(|g| self.motion(g, pose));
+        let bellows = self.machine.bellows.iter();
+        groups
+            .chain(bellows.map(|b| self.machine.stretched(b, pose)))
+            .collect()
     }
 
     /// Every part where it stands at `pose`.

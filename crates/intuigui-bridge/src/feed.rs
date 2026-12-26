@@ -12,6 +12,12 @@ pub const FEED_PATH: &str = "feed";
 /// Where the text of the program is, see [`ProgramFile`].
 pub const PROGRAM_PATH: &str = "program";
 
+/// Where the machine's shapes are, see [`Machine3d`]: a file of its own for each revision, so
+/// that shapes and placements always belong together.
+pub fn model_path(revision: u64) -> String {
+    format!("machine-{revision}.glb")
+}
+
 /// How often the server sends at least, seconds, also when nothing changes.
 pub const HEARTBEAT_S: f64 = 1.0;
 
@@ -50,6 +56,28 @@ pub struct ProgramFile {
     pub revision: u64,
 }
 
+/// The machine in 3D as it stands now. Its shapes are a file at [`model_path`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Machine3d {
+    /// Changes with every other file of shapes.
+    pub revision: u64,
+    /// Where each group of the file stands, in its order: turn and stretch by columns, then
+    /// the shift, mm.
+    pub moves: Vec<[f64; 12]>,
+    /// The machine's direction that points up in the view.
+    pub up: [f64; 3],
+    /// Where the view looks, mm.
+    pub centre: [f64; 3],
+    /// What fills the view, mm.
+    pub radius: f64,
+    /// Diameter of the uncut bar drawn in the chuck, mm.
+    pub bar_diameter: u32,
+    /// Boxes and discs instead of the machine's own shapes.
+    pub simplified: bool,
+    /// The turret station at the work, where the tool table gives it.
+    pub station: Option<u32>,
+}
+
 /// What the lathe's screen shows, for viewers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
@@ -61,6 +89,8 @@ pub struct Snapshot {
     pub status: Result<MachineStatus, String>,
     /// The loaded program's text, if the lathe's screen has it.
     pub program: Option<ProgramFile>,
+    /// The machine in 3D, where the lathe's screen has a model of it.
+    pub machine_3d: Option<Machine3d>,
     /// The newest messages, newest first, [`MESSAGES`] at most.
     pub messages: Vec<Message>,
     /// A notice that goes with everything shown, such as the demo's "no real machine".
@@ -82,6 +112,7 @@ impl Snapshot {
                 s
             }),
             program: None,
+            machine_3d: None,
             messages: Vec::new(),
             notice: None,
         }

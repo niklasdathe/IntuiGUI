@@ -23,7 +23,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::feed::{FEED_PATH, HEARTBEAT_S, PROGRAM_PATH, ProgramFile, Snapshot};
+use crate::feed::{FEED_PATH, HEARTBEAT_S, PROGRAM_PATH, ProgramFile, Snapshot, model_path};
 
 /// Connections served at once; the next ones are turned away.
 pub const MOST_CONNECTIONS: usize = 32;
@@ -98,6 +98,8 @@ struct Latest {
     reported: Instant,
     program: Arc<str>,
     revision: u64,
+    /// The shapes of the 3D machine and their revision.
+    model: Option<(u64, Arc<[u8]>)>,
     connections: usize,
     /// Those of them that follow the feed.
     viewers: usize,
@@ -147,6 +149,7 @@ impl Server {
                 reported: Instant::now(),
                 program: "".into(),
                 revision: 0,
+                model: None,
                 connections: 0,
                 viewers: 0,
                 stop: false,
@@ -183,10 +186,18 @@ impl Server {
         self.shared.lock().viewers
     }
 
-    /// Publishes what the lathe's screen shows now and the text of the loaded program.
-    /// Never waits for a viewer.
-    pub fn publish(&self, mut snapshot: Snapshot, program: Option<&str>) {
+    /// Publishes what the lathe's screen shows now, the text of the loaded program, and the
+    /// shapes that belong to the snapshot's 3D machine. Never waits for a viewer.
+    pub fn publish(
+        &self,
+        mut snapshot: Snapshot,
+        program: Option<&str>,
+        model: Option<&Arc<[u8]>>,
+    ) {
         let mut latest = self.shared.lock();
+        latest.model = (snapshot.machine_3d.as_ref())
+            .zip(model)
+            .map(|(m, file)| (m.revision, file.clone()));
         latest.reported = Instant::now();
         if let Some(text) = program {
             if *latest.program != *text || latest.revision == 0 {
@@ -424,6 +435,17 @@ fn serve(mut stream: TcpStream, connection: &Connection, page: &Page) -> std::io
                 text.as_bytes(),
                 with_body,
             )
+        }
+        path if path.ends_with(".glb") => {
+            let model = shared.lock().model.clone();
+            match model.filter(|(revision, _)| model_path(*revision) == path) {
+                Some((_, file)) => {
+                    let kind = "model/gltf-binary";
+                    let length = Some(file.len());
+                    send(&mut stream, "200 OK", kind, length, &file, with_body)
+                }
+                None => answer(&mut stream, "404 Not Found", "Not here.\n", with_body),
+            }
         }
         path => match page.files.get(path) {
             Some((kind, bytes)) => send(
