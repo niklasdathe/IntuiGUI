@@ -153,7 +153,9 @@ fn a_zero_point_the_part_does_not_fit_at_blocks_a_checked_program() {
         h.step();
     };
     touch_off(&mut h, 80.0);
-    h.get_by_label_contains("Blocked: Line 58 goes 24 mm past the lower Z limit");
+    h.get_by_label_contains(
+        "Blocked: Check the zero point: line 58 goes 24 mm past the lower Z limit",
+    );
     assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
     // the whole sentence says what it depends on
     read_notes(&mut h);

@@ -100,6 +100,10 @@ pub struct BarPull {
     from: Option<f64>,
     /// The lid was open since.
     opened: bool,
+    /// The slide was pushed away.
+    pushed: bool,
+    /// How far, at most (mm).
+    by: f64,
 }
 
 impl BarPull {
@@ -113,11 +117,14 @@ impl BarPull {
         };
         let moved = z - *self.from.get_or_insert(*z);
         self.opened |= matches!(s.lid, Some(Lid::Unlocked | Lid::Open));
-        // a push on the bar can move a slide whose drive is off
-        if moved.abs() > GIVES_WAY {
+        // a push on the bar can move a slide whose drive is off; the bar stands where it was
+        // pulled to, so it does not help that the slide comes back
+        self.pushed |= moved.abs() > GIVES_WAY;
+        if self.pushed {
+            self.by = self.by.max(moved.abs());
             return Some(tr!(
                 "The stop was pushed away by {} mm. Stop the program and start it again.",
-                hundredths(moved.abs())
+                hundredths(self.by)
             ));
         }
         Some(match s.lid {
@@ -139,6 +146,73 @@ impl BarPull {
             ),
         })
     }
+}
+
+impl BarPull {
+    /// Whether the stop was pushed away: the bar stands wrong, so the program must not go on
+    /// (issue #199).
+    pub fn is_pushed(&self) -> bool {
+        self.pushed
+    }
+
+    /// Why `command` must not be sent now.
+    pub fn refuses(&self, command: &Command) -> Option<&'static str> {
+        let goes_on = matches!(command, Command::Resume | Command::Step);
+        (self.pushed && goes_on).then_some(tr!(
+            "the bar stop was pushed away. Stop the program and start it again"
+        ))
+    }
+}
+
+/// What IntuiCAM's check before the first move asks for, in the words of the screen; any other
+/// comment as it stands in the program.
+pub fn in_words(asks: String) -> String {
+    checks(&asks).unwrap_or(asks)
+}
+
+/// The tailstock, the stations and the bar to look at, from the comments IntuiCAM writes one
+/// after the other: `Tailstock parked at 440. on its scale` (or `TAILSTOCK MUST STAND AT 440. ON
+/// ITS SCALE, QUILL BACK`), `STATION 5 MUST HOLD T9 Bar stop`, `THE BAR MUST NOT STAND FARTHER OUT OF THE JAWS THAN 63
+/// MM`, `CHECK, THEN CYCLE START`.
+fn checks(asks: &str) -> Option<String> {
+    let mut rest = asks.strip_suffix("CHECK, THEN CYCLE START")?.trim();
+    let mut say = Vec::new();
+    if let Some((stations, bar)) = rest.split_once("THE BAR MUST NOT STAND FARTHER OUT") {
+        let out = bar.trim().strip_prefix("OF THE JAWS THAN ")?;
+        let out = out.strip_suffix(" MM")?;
+        out.parse::<f64>().ok()?;
+        say.push(tr!(
+            "The bar must not stand out more than {out} mm from the jaws."
+        ));
+        rest = stations.trim();
+    }
+    let mut held = Vec::new();
+    let tail = [
+        ("Tailstock parked at ", " on its scale"),
+        ("TAILSTOCK MUST STAND AT ", " ON ITS SCALE, QUILL BACK"),
+    ];
+    for (before, after) in tail {
+        if let Some((at, more)) = rest.strip_prefix(before).and_then(|t| t.split_once(after)) {
+            let at = at.trim_end_matches('.');
+            at.parse::<f64>().ok()?;
+            held.push(tr!(
+                "The tailstock must stand at {at} on its scale, quill back."
+            ));
+            rest = more.trim();
+        }
+    }
+    let stations = rest.split("STATION ").map(str::trim);
+    for s in stations.filter(|s| !s.is_empty()) {
+        let (station, tool) = s.split_once(" MUST HOLD ")?;
+        station.parse::<u32>().ok()?;
+        held.push(tr!("Station {station} must hold {tool}."));
+    }
+    held.append(&mut say);
+    if held.is_empty() {
+        return None;
+    }
+    held.push(tr!("Check it, then press Continue.").into());
+    Some(held.join(" "))
 }
 
 /// Hundredths of a mm, as a hand's push is told.
@@ -305,5 +379,33 @@ mod tests {
         s.lid = Some(Lid::Locked);
         let moved = b.step(Some(&says[0]), &s).unwrap_or_default();
         assert!(moved.contains("pushed away by 1.20 mm"), "{moved}");
+        // the bar was pulled out to where the stop stood then, so it stays wrong
+        assert!(b.is_pushed() && b.refuses(&Command::Resume).is_some());
+        assert!(b.refuses(&Command::Step).is_some() && b.refuses(&Command::Abort).is_none());
+        s.machine_position[1].1 = -51.0;
+        let back = b.step(Some(&says[0]), &s).unwrap_or_default();
+        assert!(back.contains("pushed away by 1.20 mm"), "{back}");
+        // the program was stopped
+        assert!(b.step(None, &s).is_none() && !b.is_pushed());
+    }
+
+    // Reference: the first stop in IntuiCAM's posted program (`tests/programs/steps/SOURCE.md`).
+    #[test]
+    fn the_check_before_the_first_move_is_told_in_words() {
+        let p = lines(include_str!(
+            "../tests/programs/steps/collar_shaft_bar_stop.ngc.expected"
+        ));
+        let first = stops_after(&p, 0).remove(0);
+        assert_eq!(
+            in_words(first),
+            "The tailstock must stand at 440 on its scale, quill back. Station 5 must hold T9 Bar stop. The bar must not stand out more than 63 mm from the \
+             jaws. Check it, then press Continue."
+        );
+        for other in [
+            "LOAD T1 A BY HAND, THEN CYCLE START",
+            "CHECK, THEN CYCLE START",
+        ] {
+            assert_eq!(in_words(other.into()), other);
+        }
     }
 }

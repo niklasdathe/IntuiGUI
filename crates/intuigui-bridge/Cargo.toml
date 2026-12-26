@@ -19,6 +19,7 @@ intuigui-protocol.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
-# The key in the address, from the operating system's random numbers.
+# The server: smaller files for the phones; the key in the address, from the operating system's random numbers.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flate2.workspace = true
 getrandom.workspace = true

@@ -144,6 +144,11 @@ pub struct ProgramPage {
     in_front: bool,
     /// The picked program runs, or ran to its last move.
     ran: Ran,
+    /// The part that the picked program only parts off is turned and still in the chuck
+    /// (issue #193). A planned part keeps that itself ([`OpenPart::holds_back`]).
+    turned: bool,
+    /// Why the program must not go on from its stop, if it must not.
+    stuck: bool,
     /// Height the run controls took last, for the upright layout.
     controls_height: f32,
 }
@@ -274,6 +279,8 @@ impl ProgramPage {
             scanner: None,
             cycle: None,
             ran: Ran::No,
+            turned: false,
+            stuck: false,
             in_front: false,
             controls_height: 0.0,
         }
@@ -343,6 +350,7 @@ impl ProgramPage {
     fn select(&mut self, path: &Path) -> bool {
         if self.picked.as_deref() != Some(path) {
             self.show_notes = false;
+            self.turned = false;
         }
         self.picked = Some(path.to_path_buf());
         self.cycle = None;
@@ -949,6 +957,8 @@ impl ProgramPage {
             let last = self.backplot.as_ref().and_then(|b| b.cutting_lines());
             let whole = here && last.is_some_and(|(_, l)| status.program_line as usize >= l);
             self.ran = if whole { Ran::ToItsEnd } else { Ran::No };
+            // the part is off, or no longer as it was turned
+            self.turned = false;
         }
     }
 
@@ -1015,6 +1025,18 @@ impl ProgramPage {
         } else {
             self.select(&next);
         }
+        self.turned = true;
+    }
+
+    /// The program of a part turned by another one, which nobody has said is in the chuck.
+    /// Without that the blade would cut an unturned piece off a raw bar.
+    fn waits_for_turned(&self) -> bool {
+        self.part.is_none() && self.check.after().is_some() && !self.turned
+    }
+
+    /// Takes whether the program must not go on from the stop where it stands.
+    pub fn set_stuck(&mut self, stuck: bool) {
+        self.stuck = stuck;
     }
 
     /// Opens the set-up of a scan. Returns the work offset the part has, if it is not the
@@ -1228,7 +1250,11 @@ impl ProgramPage {
         }
         self.save_part();
         let scans = self.scanner.is_some();
+        let turned = self.waits_for_parting();
         if let Some(p) = &mut self.part {
+            if p.sees_turned(turned) {
+                self.ran = Ran::No;
+            }
             p.sees_scanner(scans);
             p.poll();
             if let Some(Ok(table)) = &self.tool_table {
@@ -1246,6 +1272,7 @@ impl ProgramPage {
         let loaded = status.program.as_deref();
         let selected_path = self.selected.as_ref().map(|(p, _)| p.display().to_string());
         let check = self.effective_check();
+        let idle = status.program_state == ProgramState::Idle;
         let mut controls = run_controls(status, self.selected.is_some(), &check);
         if self.selected.is_none()
             && let Some((s, _)) = &self.scan
@@ -1255,6 +1282,13 @@ impl ProgramPage {
         }
         if self.in_front {
             (controls.run, controls.step) = (false, false);
+        }
+        let asks_turned = self.waits_for_turned() && idle;
+        if asks_turned {
+            (controls.run, controls.step) = (false, false);
+        }
+        if self.stuck {
+            (controls.resume, controls.step) = (false, false);
         }
         if let Some((s, _)) = &self.scan
             && s.holds_back()
@@ -1287,7 +1321,6 @@ impl ProgramPage {
         let parts = layout::three(area, upright, [0.24, 0.50, 0.26], Main::Below(share));
         let mut cols = [0, 1, 2].map(|i| layout::part(ui, ("program-column", i), parts[i]));
 
-        let idle = status.program_state == ProgramState::Idle;
         let mut made = None;
         // Left: the programs in the folder, and under them the changes to a scanned part.
         let changes = self
@@ -1528,6 +1561,13 @@ impl ProgramPage {
             ui.label(tr!(
                 "Run {first} first. This program only cuts the turned part off."
             ));
+            if asks_turned {
+                let label = tr!("It is turned and still in the chuck");
+                if big(ui, label, Role::Neutral, self.cycle.is_none()).clicked() {
+                    self.turned = true;
+                }
+                ui.add_space(space::S);
+            }
         }
         // A block by IntuiCAM's check is said in the check card below.
         if let Some(why) = &controls.why_not
@@ -1649,9 +1689,10 @@ impl ProgramPage {
             ui.add_space(space::M);
             ui.label(RichText::new(e).color(Role::Emergency.swatch(ui.ctx()).fill));
         }
-        // the two offers above take the room of the notes on a program that is done
+        // the two offers above take the room of the notes on a program that is done, and so does
+        // the question whether the part is turned
         let done = self.waits_for_parting() && self.cycle.is_none() && !controls.run;
-        if self.selected.is_some() && !done {
+        if self.selected.is_some() && !done && !asks_turned {
             ui.add_space(space::S);
             let tools = self.check.tools();
             check_card(ui, &check, tools, &problems, &mut self.show_notes);
@@ -1830,11 +1871,14 @@ fn check_card(
         });
         return;
     }
-    // two lines of the verdict above the button need about 154 px
-    let rows = if !upright && ui.available_height() < 156.0 {
-        1
+    // Two lines of the verdict above the button need about 154 px; it takes more where there
+    // is room, so that it is not cut off (issue #198). Upright the controls grow with it.
+    let row = ui.fonts_mut(|f| f.row_height(&text::body()));
+    let rows = if upright {
+        4
     } else {
-        2
+        let more = ((ui.available_height() - 156.0) / row).floor() as i32;
+        usize::try_from((2 + more).clamp(1, 6)).unwrap_or(1)
     };
     card_frame(ui).show(ui, |ui| {
         ui.set_width(ui.available_width());

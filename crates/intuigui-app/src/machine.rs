@@ -394,7 +394,7 @@ impl MachinePage {
 
     fn send_all(&mut self, label: &str, commands: &[Command]) {
         for c in commands {
-            if let Some(why) = self.program.refuses(c) {
+            if let Some(why) = self.program.refuses(c).or(self.bar_pull.refuses(c)) {
                 let text = format!("{label}: {why}.");
                 self.log.push(self.started.elapsed(), Kind::Refused, text);
                 break;
@@ -471,7 +471,9 @@ impl MachinePage {
             .program
             .running(&status)
             .and_then(|p| self.stop.asks(&status, p));
-        let asks = self.bar_pull.step(asks.as_deref(), &status).or(asks);
+        let led = self.bar_pull.step(asks.as_deref(), &status);
+        let asks = led.or_else(|| asks.map(crate::stop::in_words));
+        self.program.set_stuck(self.bar_pull.is_pushed());
         banner(
             ui,
             &headline(&status),
@@ -626,7 +628,12 @@ impl MachinePage {
             // Middle: the next step, the spindle, coolant and overrides.
             let page = &mut *ui;
             let ui = &mut cols[1];
-            if let Some(a) = next_step(status) {
+            // from a pushed bar stop only Stop program leads on
+            let on = |a: &Action| {
+                let refused = |c| self.bar_pull.refuses(c).is_some();
+                !a.commands.iter().any(refused)
+            };
+            if let Some(a) = next_step(status).filter(on) {
                 let r = motion_button(ui, a.label, Role::Mandatory);
                 if a.commands == [Command::Pause] {
                     pad::keep_clear(ui.ctx(), r.rect, Clear::Stops);

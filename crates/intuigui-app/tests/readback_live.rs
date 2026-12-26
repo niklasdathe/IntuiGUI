@@ -171,13 +171,13 @@ fn linuxcnc_stops_what_the_page_blocks_and_runs_the_rest() {
     blocked(
         &mut h,
         "past_loop.ngc",
-        "Line 5 goes 13 mm past the upper X",
+        "Check the zero point: line 5 goes 13 mm past the upper X",
         Some(5),
     );
     blocked(
         &mut h,
         "past_inch.ngc",
-        "Line 4 goes 9.2 mm past the upper X",
+        "Check the zero point: line 4 goes 9.2 mm past the upper X",
         Some(4),
     );
     h.state_mut().machine.set_program_dir(plain());
@@ -185,13 +185,13 @@ fn linuxcnc_stops_what_the_page_blocks_and_runs_the_rest() {
     blocked(
         &mut h,
         "past_x.ngc",
-        "Line 6 goes 133 mm past the upper X",
+        "Check the zero point: line 6 goes 133 mm past the upper X",
         Some(6),
     );
     blocked(
         &mut h,
         "past_arc.ngc",
-        "Line 5 goes 9.056 mm past the upper X",
+        "Check the zero point: line 5 goes 9.056 mm past the upper X",
         None,
     );
     blocked(&mut h, "no_tool.ngc", "Line 5 calls T77", None);
@@ -204,7 +204,7 @@ fn linuxcnc_stops_what_the_page_blocks_and_runs_the_rest() {
     blocked(
         &mut h,
         "fine.ngc",
-        "Line 7 goes 4 mm past the lower Z",
+        "Check the zero point: line 7 goes 4 mm past the lower Z",
         Some(7),
     );
     let tool = ToolValues {
@@ -226,7 +226,7 @@ fn linuxcnc_stops_what_the_page_blocks_and_runs_the_rest() {
     blocked(
         &mut h,
         "fine.ngc",
-        "Line 5 goes 1 mm past the upper X",
+        "Check the zero point: line 5 goes 1 mm past the upper X",
         Some(5),
     );
 }
