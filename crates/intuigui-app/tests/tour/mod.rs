@@ -160,6 +160,13 @@ pub fn tour(
     see(h, "machine-pad-command");
     press(h, t("Done"));
     press(h, t("Stop"));
+    press(h, t("Manual machining"));
+    see(h, "by-hand");
+    press(h, t("New bar, not turned yet"));
+    press(h, t("Safe mode is on"));
+    see(h, "by-hand-safe-mode");
+    press(h, t("Keep safe mode"));
+    press(h, t("End manual machining"));
 
     press(h, t("Program"));
     see(h, "program-empty");
