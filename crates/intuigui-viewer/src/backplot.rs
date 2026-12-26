@@ -264,13 +264,14 @@ impl Backplot {
         let program = match &self.program {
             Ok(p) => p,
             Err(e) => {
-                painter.text(
-                    rect.left_top() + Vec2::new(12.0, 12.0),
-                    egui::Align2::LEFT_TOP,
+                let ink = design::palette(ui.ctx()).ink;
+                let why = painter.layout(
                     tr!("Cannot draw this program: {e}"),
                     crate::design::text::body(),
-                    design::palette(ui.ctx()).ink,
+                    ink,
+                    rect.width() - 24.0,
                 );
+                painter.galley(rect.left_top() + Vec2::new(12.0, 12.0), why, ink);
                 return;
             }
         };

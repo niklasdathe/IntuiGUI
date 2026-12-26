@@ -618,6 +618,13 @@ msgstr "{} wird kopiert"
 msgid "{} is copied. You can pull the stick out."
 msgstr "{} ist kopiert. Der Stick kann abgezogen werden."
 
+msgid ""
+"{} is copied, but it does not run without {}, which is not beside it on the "
+"stick."
+msgstr ""
+"{} ist kopiert, läuft aber nicht ohne {}. Das liegt auf dem Stick nicht "
+"daneben."
+
 msgid "The stick was pulled out before {} was copied."
 msgstr "Der Stick wurde abgezogen, bevor {} kopiert war."
 

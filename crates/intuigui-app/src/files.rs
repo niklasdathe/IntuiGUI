@@ -101,19 +101,21 @@ impl Visit {
         self.error = None;
     }
 
-    fn bring(&mut self, file: PathBuf, to: &Path, replace: bool, idle: bool) {
+    /// `to`: the program folder, and the one in it that the file goes to.
+    fn bring(&mut self, file: PathBuf, to: &(PathBuf, PathBuf), replace: bool, idle: bool) {
         self.taken = None;
         self.error = None;
         self.bringing = Some(Bringing {
-            end: stick::bring(file.clone(), to.to_path_buf(), replace),
+            end: stick::bring(file.clone(), to.0.clone(), to.1.clone(), replace),
             file,
             idle,
         });
     }
 
     /// Takes what the reading and copying beside the screen came to; the copy, once it is
-    /// there, with whether no program ran when it was asked for.
-    fn take(&mut self) -> Option<(PathBuf, bool)> {
+    /// there, with the called files that are missing and whether no program ran when it was
+    /// asked for.
+    fn take(&mut self) -> Option<(PathBuf, Vec<String>, bool)> {
         match self.reading.as_ref().map(Receiver::try_recv) {
             None | Some(Err(TryRecvError::Empty)) => {}
             Some(end) => {
@@ -132,7 +134,7 @@ impl Visit {
         };
         let b = self.bringing.take()?;
         match end {
-            Brought::Here(p) => return Some((p, b.idle)),
+            Brought::Here(p, missing) => return Some((p, missing, b.idle)),
             Brought::Taken(names) => self.taken = Some((b.file, names)),
             Brought::Failed(e) => self.error = Some(tr!("Not copied. {e}")),
         }
@@ -261,13 +263,19 @@ impl Files {
     /// to be opened.
     fn follow(&mut self, sticks: &[Stick], idle: bool) -> Option<PathBuf> {
         let v = self.visit.as_mut()?;
-        if let Some((file, was_idle)) = v.take() {
+        if let Some((file, missing, was_idle)) = v.take() {
             self.visit = None;
             self.read();
-            self.news = Some(tr!(
-                "{} is copied. You can pull the stick out.",
-                name(&file)
-            ));
+            self.news = Some(if missing.is_empty() {
+                tr!("{} is copied. You can pull the stick out.", name(&file))
+            } else {
+                tr!(
+                    "{} is copied, but it does not run without {}, which is not beside it on \
+                     the stick.",
+                    name(&file),
+                    missing.join(", ")
+                )
+            });
             // a program started in the meantime stays on the screen
             return (idle == was_idle).then_some(file);
         }
@@ -287,6 +295,10 @@ impl Files {
     fn stick_ui(&mut self, ui: &mut Ui, height: f32, idle: bool) {
         let to = self.trail();
         let target = self.here.clone();
+        let to_folders = (
+            self.root.clone().unwrap_or_else(|| target.clone()),
+            target.clone(),
+        );
         let Some(v) = &mut self.visit else { return };
         let muted = design::palette(ui.ctx()).ink_muted;
         let small = |t: String| RichText::new(t).font(text::small()).color(muted);
@@ -315,7 +327,7 @@ impl Files {
                 v.taken = None;
             }
             if button(ui, tr!("Replace"), false, idle).clicked() {
-                v.bring(file, &target, true, idle);
+                v.bring(file, &to_folders, true, idle);
             }
             return;
         }
@@ -362,7 +374,7 @@ impl Files {
         if let Some(to) = go {
             v.go(to);
         } else if let Some(f) = pick {
-            v.bring(f, &target, false, idle);
+            v.bring(f, &to_folders, false, idle);
         } else if leave {
             self.visit = None;
         }

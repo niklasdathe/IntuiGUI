@@ -15,6 +15,10 @@
 //! And for a part planned on the page from its STEP file (issue #127), for a program made from
 //! the form of the cycles page (issue #136), and for the scan itself (issue #75).
 //!
+//! What takes several steps is tried from the first press to the last: turn, scan and part off
+//! (issue #191), and on the Intui lathe the turret that turns before a long scan (issue #205)
+//! and the bar pulled out against the stop (issue #199).
+//!
 //! Needs `LINUXCNC_DIR` and `LINUXCNC_LATHE_SIM_DIR`; skips without them. Also needs a
 //! wgpu driver (Mesa), like the other screen tests.
 
@@ -28,7 +32,7 @@ use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use common::{env_dirs, start_sim};
+use common::{env_dirs, python_env, stage_machine, stage_sim, start_sim, start_staged};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use intuicam_tooling::{ToolKind, ToolLibrary};
@@ -36,7 +40,9 @@ use intuigui_app::log::Kind;
 use intuigui_app::scan_cycle::{INTUI_AHEAD, ScanPath, Scanner};
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
-use intuigui_protocol::{Axis, Command, MachineStatus, OperatingMode, ProgramState, ToolValues};
+use intuigui_protocol::{
+    Axis, Command, Lid, MachineStatus, OperatingMode, ProgramState, ToolValues,
+};
 
 type H = Harness<'static, IntuiGui>;
 
@@ -437,6 +443,19 @@ fn a_tool_linuxcnc_does_not_have_is_named_before_the_start() {
 /// LinuxCNC on the sim, switched on and homed, and the page listing `folder`.
 fn switched_on(lcnc: &Path, sim: &Path, folder: &Path) -> (common::Sim, H) {
     let running = start_sim(lcnc, sim, &std::env::temp_dir().join("intuigui-run"));
+    (running, screen(lcnc, folder))
+}
+
+/// The same with the Intui lathe of the sim.
+fn intui_switched_on(lcnc: &Path, sim: &Path, folder: &Path) -> (common::Sim, H) {
+    let work = std::env::temp_dir().join("intuigui-run-intui");
+    stage_machine(sim, &work, "linuxcncrsh", "intui_lathe");
+    let running = start_staged(lcnc, &work, &lcnc.join("bin"));
+    (running, screen(lcnc, folder))
+}
+
+/// The screen on the LinuxCNC that runs, which it switches on and homes.
+fn screen(lcnc: &Path, folder: &Path) -> H {
     let c = LinuxCnc::connect(&LinuxCncConfig {
         linuxcnc_bin: Some(lcnc.join("bin")),
         ..LinuxCncConfig::default()
@@ -466,8 +485,357 @@ fn switched_on(lcnc: &Path, sim: &Path, folder: &Path) -> (common::Sim, H) {
         sleep(Duration::from_millis(100));
     }
     sleep(Duration::from_millis(500));
+    h
+}
 
-    (running, h)
+/// Work zero at machine z `z`.
+fn set_zero(h: &mut H, z: f64) {
+    for cmd in [
+        Command::SetMode(OperatingMode::ManualDataInput),
+        Command::ManualDataInput(format!("G10 L2 P1 X0 Z{z:.6}")),
+    ] {
+        let c = h.state_mut().machine.controller_mut();
+        c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
+        sleep(Duration::from_millis(300));
+    }
+}
+
+/// Follows the program until it has ended or, if `stops`, holds, and presses "Continue" at the
+/// stops before. Returns the machine positions on the way.
+fn follow(h: &mut H, stops: bool) -> Vec<[f64; 2]> {
+    let (t0, mut started, mut way) = (Instant::now(), false, Vec::new());
+    loop {
+        let s = status(h);
+        way.push([axis(&s, Axis::X), axis(&s, Axis::Z)]);
+        started |= s.program_state != ProgramState::Idle;
+        let late = t0.elapsed() > Duration::from_secs(10);
+        if (started || late) && s.program_state == ProgramState::Idle {
+            assert!(
+                started,
+                "nothing ran: {:?}",
+                h.state().machine.log().entries()
+            );
+            break;
+        }
+        if s.program_state == ProgramState::Paused {
+            h.step();
+            h.step();
+            if stops {
+                break;
+            }
+            if h.query_by_label("Continue").is_some() {
+                press(h, "Continue");
+            }
+        }
+        assert!(t0.elapsed() < Duration::from_secs(300), "no end: {s:?}");
+        sleep(Duration::from_millis(10));
+        h.state_mut().machine.poll();
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    way
+}
+
+fn no_errors(h: &H) {
+    let log = h.state().machine.log().entries().iter();
+    let errors: Vec<_> = log.filter(|e| e.kind != Kind::Message).collect();
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+fn enabled(h: &H, label: &str) -> bool {
+    !h.get_by_label(label).accesskit_node().is_disabled()
+}
+
+/// What LinuxCNC itself says: the tool at the work and the machine position (`linuxcnc.stat`).
+fn stat(lcnc: &Path) -> (u32, [f64; 2]) {
+    let read = "import linuxcnc as l; s = l.stat(); s.poll(); \
+                print(s.tool_in_spindle, *s.actual_position[:3:2])";
+    let mut cmd = Proc::new("python3");
+    python_env(&mut cmd, lcnc);
+    let out = cmd.args(["-c", read]).output();
+    let out = out.unwrap_or_else(|e| panic!("{e}")).stdout;
+    let out = String::from_utf8_lossy(&out).into_owned();
+    let mut n = out
+        .split_whitespace()
+        .map(|w| w.parse::<f64>().unwrap_or_else(|e| panic!("{out}: {e}")));
+    let mut next = || n.next().unwrap_or(f64::NAN);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let tool = next() as u32;
+    (tool, [next(), next()])
+}
+
+fn halcmd(lcnc: &Path, words: &[&str]) -> String {
+    let mut cmd = Proc::new(lcnc.join("bin/halcmd"));
+    let out = cmd.arg("-s").args(words).output();
+    let out = out.unwrap_or_else(|e| panic!("{e}"));
+    assert!(out.status.success(), "halcmd {words:?}: {out:?}");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+// Reference: LinuxCNC itself, which runs the three programs one after the other without an
+// error; the texts are those IntuiCAM's command line posts (tests/programs/steps/SOURCE.md),
+// and the scan ends where the closed form says (roadmap 8.1). The profile is simulated.
+#[test]
+fn a_part_is_turned_scanned_and_parted_off() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((lcnc, sim)) = env_dirs() else {
+        eprintln!("skipped: set LINUXCNC_DIR and LINUXCNC_LATHE_SIM_DIR");
+        return;
+    };
+    let read = |p: &Path| std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{e}"));
+    let picked = |h: &H| {
+        let page = h.state().machine.program_page();
+        read(
+            page.selected_program()
+                .unwrap_or_else(|| panic!("no program")),
+        )
+    };
+    let dir = step_folder("run-turn-scan-part");
+    let (_sim, mut h) = switched_on(&lcnc, &sim, &dir);
+    h.state_mut().machine.set_scanner(Scanner::simulated());
+    press(&mut h, "Program");
+    plan_step(&mut h);
+    // the page says: 69 mm out of the jaws, the zero 1 mm behind the front end
+    set_zero(
+        &mut h,
+        intuicam_nc::MachineKinematics::MODULATHE_V2_SIM.jaw_face_z_mm + 68.0,
+    );
+    press(&mut h, "It is held like this and the zero is set");
+    assert!(h.query_by_label("Part it off").is_none());
+    press(&mut h, "Run program");
+    follow(&mut h, false);
+    h.get_by_label("Measure the part, then part it off.");
+    h.get_by_label_contains("The part is turned. Leave it in the chuck");
+    let turned = picked(&h);
+    no_errors(&h);
+
+    press(&mut h, "Scan the finished part");
+    enter(&mut h, "Serial number", "1");
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+    press(&mut h, "Start the scan");
+    let way = follow(&mut h, false);
+    wait_for(&mut h, "Part it off");
+    if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
+        let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/images");
+        let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
+        img.save(docs.join("program-scanned-linuxcnc.png"))
+            .unwrap_or_else(|e| panic!("save: {e}"));
+    }
+    // the slide ends 109 mm behind the beam, which ends 2 mm in front of the part
+    let end = way.last().map_or(f64::NAN, |w| w[1]);
+    let zero = intuicam_nc::MachineKinematics::MODULATHE_V2_SIM.jaw_face_z_mm + 68.0;
+    assert!((end - (zero + 2.0 + INTUI_AHEAD)).abs() < 0.05, "{end}");
+    no_errors(&h);
+
+    press(&mut h, "Part it off");
+    assert_ne!(picked(&h), turned);
+    press(&mut h, "Run program");
+    let way = follow(&mut h, false);
+    // as deep as the program says: this tool leaves a web to be cut by hand
+    let deepest = way.iter().fold(f64::INFINITY, |m, w| m.min(w[0]));
+    assert!((deepest - 4.15 / 2.0).abs() < TOL, "{deepest}");
+    h.get_by_label_contains("Take the part off the machine.");
+    assert_eq!(picked(&h), turned);
+    assert!(!enabled(&h, "Run program"));
+    no_errors(&h);
+}
+
+// Reference: `linuxcnc.stat` and the station of the simulated turret (`turret-sim.station`);
+// the places are IntuiLATHE's, as in `scan_cycle.rs`: station 4, tool plane at X 65, the beam
+// 59.5 mm in front of the tools with the scanner in front.
+#[test]
+fn the_turret_turns_before_a_long_scan() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((lcnc, sim)) = env_dirs() else {
+        eprintln!("skipped: set LINUXCNC_DIR and LINUXCNC_LATHE_SIM_DIR");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("intuigui-run-long-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    let (_sim, mut h) = intui_switched_on(&lcnc, &sim, &dir);
+    h.state_mut().machine.set_scanner(Scanner::simulated());
+    set_zero(&mut h, 90.0);
+    press(&mut h, "Program");
+    press(&mut h, "Scan a part");
+    enter(&mut h, "Front face to jaws", "199");
+    enter(&mut h, "Name of the part", "long shaft");
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+    // the sim's table has the bar stop in the turret too
+    h.get_by_label("Take out of station 5: T9 Bar stop.");
+    assert!(h.query_by_label_contains("Nobody knows how long").is_none());
+    let before = stat(&lcnc);
+    press(&mut h, "Turn the turret");
+    follow(&mut h, false);
+    let (tool, [x, z]) = stat(&lcnc);
+    // T5 stands in station 4 (`tool.tbl` of the sim)
+    assert_eq!(tool, 5);
+    assert_eq!(halcmd(&lcnc, &["getp", "turret-sim.station"]), "4");
+    assert!((x - 65.0).abs() < 1e-3 && (z - before.1[1]).abs() < 1e-3);
+
+    press(&mut h, "The tools are out, the scanner is in front");
+    sleep(Duration::from_millis(500));
+    h.step();
+    press(&mut h, "Start the scan");
+    let way = follow(&mut h, false);
+    let far = |z: f64| way.iter().any(|w| (w[1] - z).abs() < 0.05);
+    // the beam from 2 mm in front of the part to 1 mm in front of the jaws
+    assert!(
+        far(90.0 + 2.0 + 59.5) && far(90.0 - 198.0 + 59.5),
+        "{way:?}"
+    );
+    let (tool, [x, z]) = stat(&lcnc);
+    assert_eq!(tool, 5, "the turret stays");
+    assert!((x - 65.0).abs() < 1e-3 && (z - 151.5).abs() < 1e-3, "{z}");
+    press(&mut h, "The scanner is back");
+    no_errors(&h);
+}
+
+// Reference: LinuxCNC, whose program folder (`PROGRAM_PREFIX`) is the page's: it runs a program
+// from a USB stick with the file that it calls (issue #176).
+#[test]
+fn a_program_from_a_stick_runs_with_the_file_it_calls() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((lcnc, sim)) = env_dirs() else {
+        eprintln!("skipped: set LINUXCNC_DIR and LINUXCNC_LATHE_SIM_DIR");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("intuigui-run-calls-{}", std::process::id()));
+    let (programs, usb) = (dir.join("programs"), dir.join("INTUI"));
+    for (file, text) in [
+        (programs.join("Shafts/old.ngc"), "M2\n"),
+        (
+            usb.join("rings.ngc"),
+            "G21 G18 G7 G90 G54\no<ring> call [10]\no<ring> call [20]\nM2\n",
+        ),
+        (
+            usb.join("RING.NGC"),
+            "o<ring> sub\nG0 X30 Z-#1\no<ring> endsub\nM2\n",
+        ),
+    ] {
+        std::fs::create_dir_all(file.parent().unwrap_or(&dir))
+            .and_then(|()| std::fs::write(&file, text))
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
+    let work = std::env::temp_dir().join("intuigui-run");
+    stage_sim(&sim, &work, "linuxcncrsh");
+    let ini = work.join("m.ini");
+    let text = std::fs::read_to_string(&ini).unwrap_or_else(|e| panic!("{e}"));
+    let text: Vec<String> = text
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("PROGRAM_PREFIX"))
+        .map(|l| match l.trim() {
+            "[DISPLAY]" => format!("{l}\nPROGRAM_PREFIX = {}", programs.display()),
+            _ => l.into(),
+        })
+        .collect();
+    std::fs::write(&ini, text.join("\n")).unwrap_or_else(|e| panic!("{e}"));
+    let _sim = start_staged(&lcnc, &work, &lcnc.join("bin"));
+    let mut h = screen(&lcnc, &programs);
+    let sticks = intuigui_app::stick::Sticks::default();
+    h.state_mut().machine.set_sticks(sticks.clone());
+    if let Ok(mut l) = sticks.lock() {
+        l.push(intuigui_app::stick::Stick {
+            name: "INTUI".into(),
+            folder: Some(usb),
+        });
+    }
+    press(&mut h, "Program");
+    // LinuxCNC does not look below its program folder
+    press(&mut h, "Shafts");
+    press(&mut h, "USB stick: INTUI");
+    wait_for(&mut h, "rings.ngc");
+    press(&mut h, "rings.ngc");
+    wait_for(&mut h, "rings.ngc is copied.");
+    press(&mut h, "Run program");
+    let way = follow(&mut h, false);
+    let [x, z] = way.last().copied().unwrap_or_default();
+    assert!(
+        (x - 15.0).abs() < 1e-3 && (z + 20.0).abs() < 1e-3,
+        "{x} {z}"
+    );
+    no_errors(&h);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// Reference: IntuiCAM's program for the Intui lathe (`tests/programs/steps/SOURCE.md`) and what
+// the sim's own test reads from LinuxCNC (`test_live_bar_pulled_out_against_the_stop`): the
+// stop stands on the axis, 69 mm in front of the jaws at Z -100, also while the lid is open.
+// The simulated slide cannot be pushed away; `lid.rs` tries that on the stand-in lathe.
+#[test]
+fn the_bar_is_pulled_out_against_the_stop() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((lcnc, sim)) = env_dirs() else {
+        eprintln!("skipped: set LINUXCNC_DIR and LINUXCNC_LATHE_SIM_DIR");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("intuigui-run-bar-{}", std::process::id()));
+    let steps = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/steps");
+    let posted = steps.join("collar_shaft_bar_stop.ngc.expected");
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::copy(posted, dir.join("bar.ngc")))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (_sim, mut h) = intui_switched_on(&lcnc, &sim, &dir);
+    // the part stands 68 mm out, the bar 1 mm more to be faced
+    set_zero(&mut h, -100.0 + 68.0);
+    press(&mut h, "Program");
+    press(&mut h, "bar.ngc");
+    press(&mut h, "Run program");
+    follow(&mut h, true);
+    // the first stop, before anything moves
+    assert_ne!(stat(&lcnc).0, 9);
+    h.get_by_label_contains("Station 5 must hold T9 Bar stop.");
+    press(&mut h, "Continue");
+    follow(&mut h, true);
+
+    let stands = |when: &str| {
+        let (tool, [x, z]) = stat(&lcnc);
+        let there = x.abs() < 1e-3 && (z + 100.0 - 69.0).abs() < 1e-3;
+        assert!(tool == 9 && there, "{when}: T{tool} {x} {z}");
+    };
+    let lid = |h: &mut H, wanted: Lid| {
+        let t0 = Instant::now();
+        while status(h).lid != Some(wanted) {
+            assert!(t0.elapsed() < Duration::from_secs(20), "{wanted:?}");
+            sleep(Duration::from_millis(50));
+        }
+        h.step();
+        h.step();
+    };
+    stands("stopped");
+    h.get_by_label("Unlock the lid and open it to pull the bar out.");
+    press(&mut h, "Unlock lid");
+    halcmd(&lcnc, &["setp", "lid-sim.open", "1"]);
+    lid(&mut h, Lid::Open);
+    stands("open");
+    h.get_by_label_contains("Pull the bar out to the stop, 69 mm out of the jaws.");
+    assert!(!enabled(&h, "Continue"));
+    halcmd(&lcnc, &["setp", "lid-sim.open", "0"]);
+    lid(&mut h, Lid::Locked);
+    stands("shut");
+    h.get_by_label_contains("Then press Continue.");
+    press(&mut h, "Continue");
+    // along Z first, with the bar still in front of the stop, then the first turning tool
+    let (t0, mut off) = (Instant::now(), None);
+    while status(&mut h).tool != Some(1) {
+        let s = status(&mut h);
+        if axis(&s, Axis::X) > 1e-3 {
+            off.get_or_insert(axis(&s, Axis::Z));
+        }
+        assert!(t0.elapsed() < Duration::from_secs(60), "{s:?}");
+        sleep(Duration::from_millis(10));
+    }
+    assert!(
+        off.is_some_and(|z| (z - (-32.0 + 6.0)).abs() < 1e-3),
+        "{off:?}"
+    );
+    no_errors(&h);
+    h.step();
+    press(&mut h, "Stop program");
 }
 
 /// Runs `ngc` with the sim's runner, then what `pick` picks on the page listing `folder`,
