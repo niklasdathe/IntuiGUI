@@ -265,7 +265,7 @@ impl MachinePage {
     /// The 3D twin for phones, as [`crate::phone`] sends it; `None` until it is ready.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn twin_to_phones(&mut self) -> Option<crate::phone::ToPhones> {
-        self.twin.to_phones(self.status.as_ref().ok()?)
+        self.twin.for_phones(self.status.as_ref().ok()?)
     }
 
     /// Keeps what the 3D twin needs up to date while phones can watch it.

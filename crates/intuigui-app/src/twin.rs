@@ -149,9 +149,9 @@ impl Twin {
     /// The machine for phones: its shapes, and where they stand at `status`. `None` while
     /// the shapes are not ready yet, and for a machine without a picture.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn to_phones(&mut self, status: &MachineStatus) -> Option<ToPhones> {
+    pub(super) fn for_phones(&mut self, status: &MachineStatus) -> Option<ToPhones> {
         match self {
-            Self::Model(m) => m.to_phones(status),
+            Self::Model(m) => m.for_phones(status),
             Self::None(_) => None,
         }
     }
@@ -256,9 +256,9 @@ impl Model {
         Some((pose, station))
     }
 
-    /// See [`Twin::to_phones`].
+    /// See [`Twin::for_phones`].
     #[cfg(not(target_arch = "wasm32"))]
-    fn to_phones(&mut self, status: &MachineStatus) -> Option<ToPhones> {
+    fn for_phones(&mut self, status: &MachineStatus) -> Option<ToPhones> {
         self.own.poll(self.radius());
         if matches!(self.own, Loading::Reading(_)) {
             return None;
@@ -665,7 +665,7 @@ mod tests {
             status.tool = Some(7);
             let begin = std::time::Instant::now();
             let (now, file) = loop {
-                if let Some(ready) = lathe.to_phones(&status) {
+                if let Some(ready) = lathe.for_phones(&status) {
                     break ready;
                 }
                 assert!(begin.elapsed().as_secs() < 400, "{}", lathe.source());
