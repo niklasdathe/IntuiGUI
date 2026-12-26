@@ -1893,6 +1893,7 @@ dependencies = [
  "intuicam-project",
  "intuicam-report",
  "intuicam-theme",
+ "intuicam-tips",
  "intuicam-tooling",
  "intuicam-view",
  "intuicam-words",

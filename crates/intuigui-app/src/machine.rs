@@ -181,6 +181,8 @@ pub struct MachinePage {
     jog_step: Option<f64>,
     jog_speed: f64,
     jog_held: Option<(Axis, f64)>,
+    /// The tip open at the bottom right, if any.
+    tip: Option<crate::tips::ScreenTip>,
     rpm: String,
     command: String,
     history: Vec<String>,
@@ -228,6 +230,7 @@ impl MachinePage {
             jog_step: Some(1.0),
             jog_speed: 5.0,
             jog_held: None,
+            tip: None,
             rpm: "800".into(),
             command: String::new(),
             history: Vec::new(),
@@ -579,6 +582,15 @@ impl MachinePage {
                     None => self.machine_view(ui, &status, &allow, &mut out),
                 });
         }
+        // a tip belongs to the machine view's settings; another page closes it
+        if self.view == View::Machine {
+            let (step, speed) = (self.jog_step, self.jog_speed);
+            crate::tips::show(ui.ctx(), &mut self.tip, |t| match t {
+                crate::tips::ScreenTip::JogStep => crate::tips::jog_step(step, speed),
+            });
+        } else {
+            self.tip = None;
+        }
         for (label, cmds) in out {
             self.send_all(&label, &cmds);
         }
@@ -804,6 +816,8 @@ impl MachinePage {
                     }
                 }
                 ui.label(RichText::new("mm/s").color(design::palette(ui.ctx()).ink_muted));
+                // on the shorter row: the row of steps fills the upright panel's column
+                crate::tips::button(ui, &mut self.tip, crate::tips::ScreenTip::JogStep);
             });
 
             let enabled = allow.jog.is_ok();
