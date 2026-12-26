@@ -1679,6 +1679,24 @@ msgstr "Voll"
 msgid "Hollow"
 msgstr "Hohl"
 
+msgid "Bore {}"
+msgstr "Bohrung {}"
+
+msgid "Another bore"
+msgstr "Weitere Bohrung"
+
+msgid "From the back"
+msgstr "Von hinten"
+
+msgid "The depth counts from the back end, {} mm behind the front."
+msgstr "Die Tiefe zählt vom hinteren Ende, {} mm hinter der Stirnfläche."
+
+msgid "The back end is where the length in the jaws ends."
+msgstr "Das hintere Ende ist dort, wo die Länge in den Backen endet."
+
+msgid "or length from the front"
+msgstr "oder Länge ab vorn"
+
 msgid "Bore Ø"
 msgstr "Bohrung Ø"
 

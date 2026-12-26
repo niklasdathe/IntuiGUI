@@ -86,9 +86,10 @@ fn page() -> H {
 
 fn press(h: &mut H, label: &str) {
     h.get_by_label(label).click();
-    h.step();
-    h.step();
-    h.step();
+    // down, up, the new step, and the drawing giving way to it
+    for _ in 0..4 {
+        h.step();
+    }
 }
 
 /// Taps the surface whose name starts with `name`.
@@ -647,6 +648,85 @@ fn a_hollow_part_gets_edges_and_a_clean_shoulder() {
     assert_eq!(edits(&h), kept);
     assert!(last.is_some());
     assert_eq!(made(&h), last);
+}
+
+// Reference: IntuiCAM's CLI, byte for byte (`tests/programs/scans/SOURCE.md`): a part with a
+// bore in two steps from the front and one from the back, on a 1280 × 720 panel (issue #204).
+#[test]
+fn a_bore_in_steps_from_both_ends() {
+    let dir = folder();
+    let mut h = open(&dir, 720.0);
+    enter(&mut h, "Front face to jaws", "50");
+    enter(&mut h, "In the jaws", "25");
+    material(&mut h, "Carbon steel C45");
+    press(&mut h, "Hollow");
+    enter(&mut h, "Bore Ø", "12");
+    enter(&mut h, "Depth", "20");
+    press(&mut h, "Another bore");
+    enter(&mut h, "Bore Ø", "8");
+    enter(&mut h, "Depth", "40");
+    press(&mut h, "Another bore");
+    press(&mut h, "From the back");
+    h.get_by_label("The depth counts from the back end, 75 mm behind the front.");
+    enter(&mut h, "Bore Ø", "16");
+    enter(&mut h, "Depth", "15");
+    let row = [
+        "Bore 1",
+        "Bore 2",
+        "Bore 3",
+        "From the back",
+        "Remove",
+        "Material",
+        "Held like this",
+    ];
+    in_view(&h, "the steps", &row);
+    let card = h.get_by_label("Held like this").rect().right();
+    let last = h.get_by_label("Remove").rect().right();
+    assert!(
+        last <= card + 20.0,
+        "the row ends at {last}, the one below at {card}"
+    );
+    shot(&mut h, "issues/204/steps.png");
+    press(&mut h, "Held like this");
+    tap(&mut h, "Diameter Ø20.0");
+    enter(&mut h, "New diameter", "19.6");
+    press(&mut h, "Change it");
+    let want = std::fs::read_to_string(scans().join("stepped_shaft.ngc.expected"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(made(&h).as_deref(), Some(want.as_str()));
+    drop(h);
+
+    // and the steps are among what is saved
+    let mut h = open(&dir, 720.0);
+    press(&mut h, "Go on with these");
+    assert_eq!(made(&h).as_deref(), Some(want.as_str()));
+}
+
+// Reference: closed form: a shoulder that is `l` from the front face and shall be `n` from it
+// moves by `n - l` (issue #204).
+#[test]
+fn a_shoulder_moves_to_a_typed_length() {
+    let mut h = open(&folder(), 720.0);
+    hold(&mut h);
+    tap(&mut h, "Diameter Ø29.99");
+    press(&mut h, "Shoulder");
+    enter(&mut h, "Take off", "0.1");
+    enter(&mut h, "or length from the front", "30.5");
+    in_view(
+        &h,
+        "the shoulder",
+        &["Take off", "Cut the shoulder", "Back"],
+    );
+    shot(&mut h, "issues/204/length.png");
+    press(&mut h, "Cut the shoulder");
+    let page = h.state().machine.program_page();
+    let scan = page.scan().unwrap_or_else(|| panic!("no scan"));
+    let [intuicam_project::rework::Edit::Shoulder { feature, depth }] = scan.edits() else {
+        panic!("{:?}", scan.edits());
+    };
+    let was = -scan.part().features[*feature].z_front;
+    assert!((was + depth - 30.5).abs() < 1e-9, "{was} {depth}");
+    assert!(made(&h).is_some());
 }
 
 // Reference: the file IntuiGUI wrote before it asked for the inside (issue #91): the same,

@@ -16,7 +16,7 @@ use egui::{Align2, Button, Color32, Pos2, Rect, RichText, Sense, Shape, Stroke, 
 use intuicam_analysis::features::Side as Surface;
 use intuicam_analysis::{Feature, FeatureKind};
 use intuicam_geom::lathe::Zr;
-use intuicam_project::hollow::{Bore, Inside};
+use intuicam_project::hollow::Inside;
 use intuicam_project::rework::{self, Clamping, Edit, End, Rework, ReworkError};
 use intuicam_project::scan::MeasuredProfile;
 use intuicam_project::scan_part::{ScannedFeature, ScannedPart};
@@ -28,6 +28,7 @@ use intuigui_words::tr;
 
 use serde::{Deserialize, Serialize};
 
+use crate::bores::{self, Step};
 use crate::design::{self, Role, space, text};
 use crate::pad::{self, Keys, Side};
 use crate::scan_cycle::Wanted;
@@ -157,13 +158,15 @@ pub(crate) const MENU: f32 = 368.0;
 
 /// Width of the button that ends step 1, px.
 const DONE: f32 = 170.0;
+/// Width of the buttons for the steps of a bore, px.
+const STEP_CHOICE: f32 = 64.0;
 
 /// Height kept free under the drawing for the step, px: a line of text, a hint and two
 /// rows of controls. A step that needs more takes it from the drawing.
 const STEP: f32 = 134.0;
 
 /// The least the drawing shrinks to, px.
-const DRAWING: f32 = 130.0;
+const DRAWING: f32 = 112.0;
 
 /// Whether the `.json` file at `path` is a scan (its first bytes name IntuiSCAN's format).
 pub fn is_scan(path: &Path) -> bool {
@@ -252,8 +255,11 @@ fn threads_for(largest: f64, cuts: impl Fn(f64) -> bool) -> Vec<MetricThread> {
 enum Form {
     Groove(GrooveForm),
     Edge(EdgeForm),
-    /// How much comes off the shoulder in front of it.
-    Shoulder(String),
+    /// How much comes off the shoulder in front of it, or how far from the front it then is.
+    Shoulder {
+        off: String,
+        length: String,
+    },
     /// The radius left in the corner behind it.
     Fillet(String),
     Thread(ThreadForm),
@@ -274,9 +280,9 @@ pub struct OpenScan {
     held: Option<Clamping>,
     /// Whether the part is hollow, once it was said: the scanner sees the outside only.
     hollow: Option<bool>,
-    /// Diameter and depth of the bore, as typed; no depth is a bore right through.
-    bore: String,
-    bore_depth: String,
+    /// The steps of the bore, as typed, never empty, and the one on the page.
+    bores: Vec<Step>,
+    bore: usize,
     /// Whether the material was chosen. Until then `settings` holds IntuiCAM's default,
     /// which is never planned with.
     material_chosen: bool,
@@ -390,8 +396,8 @@ impl OpenScan {
             gripped: String::new(),
             held: None,
             hollow: None,
-            bore: String::new(),
-            bore_depth: String::new(),
+            bores: vec![Step::default()],
+            bore: 0,
             material_chosen: false,
             step_height: STEP,
             selected: None,
@@ -645,21 +651,17 @@ impl OpenScan {
             .filter(|(j, g)| *j > 0.0 && *g > 0.0)
     }
 
+    /// How long the part is: up to the end of the length in the jaws.
+    fn length(&self) -> Option<f64> {
+        self.lengths().map(|(jaws, gripped)| jaws + gripped)
+    }
+
     /// What is inside the part, once it was said. Nothing is assumed.
     pub fn inside(&self) -> Option<Inside> {
         if !self.hollow? {
             return Some(Inside::Solid);
         }
-        let diameter = number(&self.bore).filter(|d| *d > 0.0)?;
-        let z_back = match self.bore_depth.trim() {
-            "" => None,
-            t => Some(-number(t).filter(|d| *d > 0.0)?),
-        };
-        Some(Inside::Bored(vec![Bore {
-            diameter,
-            z_front: 0.0,
-            z_back,
-        }]))
+        bores::bores(&self.bores, self.length()).map(Inside::Bored)
     }
 
     /// The material speeds and feeds are planned for, once it is chosen.
@@ -961,18 +963,56 @@ impl OpenScan {
     /// Fills in what was said about the inside before.
     fn say_inside(&mut self, inside: &Inside) {
         self.hollow = Some(!inside.bores().is_empty());
-        if let Some(b) = inside.bores().first() {
-            self.bore = mm(b.diameter);
-            self.bore_depth = b.z_back.map_or_else(String::new, |z| mm(-z));
+        if !inside.bores().is_empty() {
+            self.bores = bores::steps(inside.bores(), self.length());
+            self.bore = 0;
         }
+    }
+
+    /// Which step of the bore is typed, which end it opens at, and room for another.
+    fn steps_of_the_bore(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            // three bores and what can be done with them, in German too
+            ui.spacing_mut().button_padding.x = 10.0;
+            if self.bores.len() > 1 {
+                for i in 0..self.bores.len() {
+                    if choice_of(ui, &tr!("Bore {}", i + 1), self.bore == i, STEP_CHOICE) {
+                        self.bore = i;
+                    }
+                }
+            }
+            let back = self.bores[self.bore].back;
+            if choice_of(ui, tr!("From the back"), back, STEP_CHOICE) {
+                self.bores[self.bore].back = !back;
+            }
+            let full = self.bores.iter().all(|b| !b.diameter.trim().is_empty());
+            if self.bores.len() < bores::MOST
+                && button(ui, tr!("Another bore"), Role::Neutral, STEP_CHOICE, full)
+            {
+                self.bore = self.bores.len();
+                self.bores.push(Step::default());
+            }
+            if self.bores.len() > 1 && button(ui, tr!("Remove"), Role::Neutral, STEP_CHOICE, true) {
+                self.bores.remove(self.bore);
+                self.bore = self.bore.min(self.bores.len() - 1);
+            }
+        });
     }
 
     /// Step 1: the jaws, the inside and the material.
     fn holding(&mut self, ui: &mut Ui) -> Option<Option<Made>> {
-        ui.label(if self.hollow == Some(true) {
-            tr!("A bore without a depth goes right through the part.")
-        } else {
-            tr!("The scanner sees the outside only. How is the part held?")
+        ui.label(match (self.hollow, self.length()) {
+            (Some(true), Some(l)) if self.bores[self.bore].back => {
+                tr!(
+                    "The depth counts from the back end, {} mm behind the front.",
+                    mm(l)
+                )
+            }
+            (Some(true), _) if self.bores[self.bore].back => {
+                tr!("The back end is where the length in the jaws ends.").into()
+            }
+            (Some(true), _) => tr!("A bore without a depth goes right through the part.").into(),
+            _ => tr!("The scanner sees the outside only. How is the part held?").to_string(),
         });
         self.error_or(ui, "");
         ui.horizontal(|ui| {
@@ -999,10 +1039,14 @@ impl OpenScan {
                 }
             }
             if self.hollow == Some(true) {
-                field(ui, tr!("Bore Ø"), &mut self.bore, "", Keys::Number);
-                field(ui, tr!("Depth"), &mut self.bore_depth, "mm", Keys::Number);
+                let b = &mut self.bores[self.bore];
+                field(ui, tr!("Bore Ø"), &mut b.diameter, "", Keys::Number);
+                field(ui, tr!("Depth"), &mut b.depth, "mm", Keys::Number);
             }
         });
+        if self.hollow == Some(true) {
+            self.steps_of_the_bore(ui);
+        }
         let lengths = self.lengths();
         let ok = lengths.is_some() && self.inside().is_some() && self.material_chosen;
         let mut done = false;
@@ -1136,7 +1180,13 @@ impl OpenScan {
                 forms.push((tr!("Fillet"), Form::Fillet(String::new())));
             }
             if front {
-                forms.push((tr!("Shoulder"), Form::Shoulder(String::new())));
+                forms.push((
+                    tr!("Shoulder"),
+                    Form::Shoulder {
+                        off: String::new(),
+                        length: String::new(),
+                    },
+                ));
             }
             let more = ui
                 .horizontal(|ui| {
@@ -1277,6 +1327,8 @@ impl OpenScan {
     /// Step 3 for something other than the size of surface `i`.
     fn form(&mut self, ui: &mut Ui, i: usize, mut form: Form) -> Option<Option<Made>> {
         let positive = |t: &str| number(t).filter(|v| *v > 0.0);
+        // where the surface begins, negative behind the front face
+        let front = self.part.features.get(i).map_or(0.0, |f| f.z_front);
         let sizes = match form {
             Form::Thread(_) => self.threads(i),
             _ => Vec::new(),
@@ -1337,18 +1389,29 @@ impl OpenScan {
                 })
                 .inner
             }
-            Form::Shoulder(depth) => {
+            Form::Shoulder { off, length } => {
                 self.error_or(
                     ui,
                     tr!("The face in front of this diameter moves towards the chuck. 0.1 mm cleans it."),
                 );
+                let before = (off.clone(), length.clone());
                 ui.horizontal(|ui| {
-                    field(ui, tr!("Take off"), depth, "mm", Keys::Number);
-                    let edit = positive(depth).map(|depth| Edit::Shoulder { feature: i, depth });
-                    let pressed = two(ui, tr!("Cut the shoulder"), edit.is_some(), tr!("Back"));
-                    (edit, pressed)
-                })
-                .inner
+                    field(ui, tr!("Take off"), off, "mm", Keys::Number);
+                    let l = tr!("or length from the front");
+                    field(ui, l, length, "mm", Keys::Number);
+                });
+                // the one typed last counts
+                if *off != before.0 {
+                    length.clear();
+                } else if *length != before.1 {
+                    off.clear();
+                }
+                let depth = positive(off)
+                    .or_else(|| positive(length).map(|l| l + front))
+                    .filter(|d| *d > 0.0);
+                let edit = depth.map(|depth| Edit::Shoulder { feature: i, depth });
+                let pressed = two(ui, tr!("Cut the shoulder"), edit.is_some(), tr!("Back"));
+                (edit, pressed)
             }
             Form::Fillet(radius) => {
                 self.error_or(
@@ -1457,8 +1520,12 @@ impl OpenScan {
         p.rect_filled(rect, 0.0, th.background.c());
 
         let held = self.held;
+        // up to the end of the part, as soon as a bore can be seen there
+        let typed = (self.hollow == Some(true)).then(|| self.length()).flatten();
         let back = held
-            .map_or(self.part.z_back, |h| h.chuck_face_z - h.gripped_mm)
+            .map(|h| h.chuck_face_z - h.gripped_mm)
+            .or(typed.map(|l| -l))
+            .unwrap_or(self.part.z_back)
             .min(self.part.z_back);
         let top = self.part.contour.iter().map(|q| q.r).fold(1.0, f64::max);
         let area = Rect::from_min_max(
@@ -1506,18 +1573,21 @@ impl OpenScan {
             Stroke::new(1.5, th.section.c()),
         ));
         // the bore, as it was said to be
-        for b in self.inside().iter().flat_map(Inside::bores) {
+        let inside = self.inside();
+        let hollow = inside.as_ref().map_or(&[][..], Inside::bores);
+        for b in hollow {
             let end = b.z_back.unwrap_or(back).max(back);
             let r = Rect::from_min_max(
                 Pos2::new(x(end), y(b.diameter / 2.0)),
                 Pos2::new(x(b.z_front), y(0.0)),
             );
             p.rect_filled(r, 0.0, th.background.c());
-            let mut wall = vec![r.right_top(), r.left_top()];
-            if b.z_back.is_some() {
-                wall.push(r.left_bottom());
-            }
-            p.add(Shape::line(wall, Stroke::new(1.5, th.section.c())));
+        }
+        for wall in bores::walls(hollow, back) {
+            p.line_segment(
+                wall.map(|(z, r)| Pos2::new(x(z), y(r))),
+                Stroke::new(1.5, th.section.c()),
+            );
         }
         let not_round = self.part.not_round.iter().map(|n| [n.z_front, n.z_back]);
         let marked = self.part.unknown.iter().map(|u| (*u, tr!("not seen")));

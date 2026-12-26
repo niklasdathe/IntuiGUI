@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+mod bores;
 pub mod by_hand;
 pub mod closing;
 pub mod cycles;
