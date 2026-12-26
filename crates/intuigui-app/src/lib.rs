@@ -23,6 +23,7 @@ pub mod scan_turret;
 mod set_tools;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod settings;
+pub mod stick;
 pub mod stop;
 pub mod tools;
 mod twin;

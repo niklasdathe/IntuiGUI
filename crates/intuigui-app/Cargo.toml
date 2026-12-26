@@ -81,6 +81,8 @@ on the network cannot reach LinuxCNC's control ports."""
 # finds them. LinuxCNC only suggested: many machines run one they built themselves.
 depends = "$auto, nftables, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0, libegl1, libvulkan1, mesa-vulkan-drivers"
 suggests = "linuxcnc-uspace"
+# Opens a USB stick where no desktop does.
+recommends = "udisks2"
 # Where cargo-deb puts the systemd parts of the scripts together; there are none of our own.
 maintainer-scripts = "../../packaging/deb"
 assets = [
