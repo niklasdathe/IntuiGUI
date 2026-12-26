@@ -162,6 +162,34 @@ fn a_program_comes_in_with_its_check() {
     shot(&mut h, "usb-stick-copied.png");
 }
 
+// Reference: LinuxCNC's documentation, O codes, "Calling Files": `o<name> call` runs the file
+// `name.ngc` of the program folder. `program_run_live.rs` runs the copies on LinuxCNC.
+#[test]
+fn a_program_that_calls_a_file_brings_it_or_names_it() {
+    let (mut h, programs, usb, sticks) = page("usb_calls");
+    let write = |n: &str, t: &str| {
+        std::fs::write(usb.join(n), t).unwrap_or_else(|e| panic!("{n}: {e}"));
+    };
+    write(
+        "rings.ngc",
+        "G21 G18\no<ring> call [10]\no<ring> call [20]\nM2\n",
+    );
+    write("ring.ngc", "o<ring> sub\nG0 X30 Z-#1\no<ring> endsub\nM2\n");
+    write("lost.ngc", "G21 G18\no<probe> call\nM2\n");
+    plug(&sticks, Some(&usb));
+    press_when_there(&mut h, "USB stick: INTUI");
+    wait_for(&mut h, "rings.ngc");
+    press(&mut h, "rings.ngc");
+    wait_for(&mut h, "rings.ngc is copied. You can pull the stick out.");
+    assert!(same(&programs.join("ring.ngc"), &usb.join("ring.ngc")));
+
+    press_when_there(&mut h, "USB stick: INTUI");
+    wait_for(&mut h, "lost.ngc");
+    press(&mut h, "lost.ngc");
+    wait_for(&mut h, "does not run without probe.ngc");
+    shot(&mut h, "issues/176/missing.png");
+}
+
 #[test]
 fn a_file_goes_into_the_folder_that_was_open() {
     let (mut h, programs, usb, sticks) = page("usb_folder");

@@ -142,8 +142,11 @@ pub fn turn(
     let mut look = Vec::new();
     for e in table {
         let known = library(e);
+        let stop = (lathe.bar_stop.as_ref())
+            .filter(|b| b.tool == e.number && crate::set_tools::same_name(&e.comment, &b.name));
         let place = e.pocket.filter(|p| *p > 0);
-        let Some(station) = place.or(known.and_then(|k| k.1)) else {
+        let usual = known.and_then(|k| k.1).or(stop.map(|b| b.station));
+        let Some(station) = place.or(usual) else {
             continue;
         };
         if !(1..=stations).contains(&station) {
@@ -152,7 +155,7 @@ pub fn turn(
         in_place.push((station, e.number));
         let name = format!("T{} {}", e.number, e.comment.trim());
         // the longer of the two, if the table and the library both say something
-        let ahead = [measured(e), known.map(|k| k.0.0)]
+        let ahead = [measured(e), known.map(|k| k.0.0), stop.map(|b| b.reach)]
             .into_iter()
             .flatten()
             .reduce(f64::max);
@@ -164,7 +167,8 @@ pub fn turn(
             continue;
         }
         let thick = known.map_or(0.0, |k| k.0.1);
-        let passes = ahead + geometry.face_z <= LONGEST && thick <= THICKEST;
+        // the rule is for round tools in the disc's bores; the bar stop stands further out
+        let passes = stop.is_none() && ahead + geometry.face_z <= LONGEST && thick <= THICKEST;
         let name = name.trim_end().to_string();
         match long.iter_mut().find(|l| l.station == station) {
             Some(l) => {

@@ -243,7 +243,8 @@ enum Kind {
 /// its comments (LinuxCNC G-code overview, "Comments" and "Messages").
 fn split(line: &str) -> (String, Vec<String>) {
     let (mut code, mut said, mut inside) = (String::new(), Vec::new(), None::<String>);
-    for c in line.chars() {
+    let mut rest = line.chars();
+    while let Some(c) = rest.next() {
         match (&mut inside, c) {
             (Some(t), ')') => {
                 said.push(std::mem::take(t));
@@ -251,7 +252,8 @@ fn split(line: &str) -> (String, Vec<String>) {
             }
             (Some(t), c) => t.push(c),
             (None, '(') => inside = Some(String::new()),
-            (None, ';') => inside = Some(String::new()),
+            // to the end of the line, brackets and all
+            (None, ';') => said.push(rest.by_ref().collect()),
             (None, c) if c.is_whitespace() || c == '%' => {}
             (None, c) => code.push(c.to_ascii_uppercase()),
         }
@@ -347,6 +349,8 @@ mod tests {
         let one = |t: &str| stops_after(&lines(t), 0);
         assert_eq!(one("(MSG, turn the part)\nm 0\n"), ["turn the part"]);
         assert_eq!(one("G54 ; ready\nM0 ; close the door"), ["close the door"]);
+        // after a semicolon the whole line is a comment, brackets and all
+        assert_eq!(one("; diameter (G7). At M0 wait\nG7\n(A)\nM0"), ["A"]);
         assert_eq!(one("(A)\nM00\n(B)\nM00\nG0 X1\n(C)\nM00"), ["A", "B"]);
         assert_eq!(one("G10 L2 P1 X0 Z5\n(A)\nM0"), ["A"]);
         assert_eq!(one("(A)\nM5\nM0"), [""]);

@@ -840,6 +840,16 @@ fn a_long_part_is_scanned_in_one_go_with_the_drill_in_the_turret() {
     assert!(!dir.join(".scanner-in-front").exists());
 }
 
+// Reference: IntuiCAM's bar stop of this lathe, 46 mm in front of the tool plane: more than the
+// 33 mm that may stand anywhere, and not one of the round tools the places are meant for.
+#[test]
+fn the_bar_stop_comes_out_before_a_long_scan() {
+    let dir = folder(&[]);
+    let (h, _) = long_part(intui(&[(9, 5, 0.0, "Bar stop")]), &dir, 90.0, "199");
+    h.get_by_label("Take out of station 5: T9 Bar stop.");
+    assert!(h.query_by_label_contains("Nobody knows how long").is_none());
+}
+
 // Reference: the same rule: of two long tools two stations apart only one can pass. A tool
 // that stands 33 mm or less in front of T1's tip is in nobody's way.
 #[test]

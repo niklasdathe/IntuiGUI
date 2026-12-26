@@ -161,6 +161,12 @@ enum Ran {
     ToItsEnd,
 }
 
+/// Whether `path` is G-code by its name.
+pub(crate) fn is_program(path: &Path) -> bool {
+    let e = path.extension().and_then(|e| e.to_str());
+    e.is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
 /// List the program files, IntuiCAM projects, parts and scans of a folder, sorted by name.
 pub fn list_programs(dir: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -951,7 +957,9 @@ impl ProgramPage {
         let picked = self.selected.as_ref().map(|(p, _)| p.display().to_string());
         let here = picked.is_some() && status.program == picked;
         let runs = status.program_state != ProgramState::Idle;
-        if here && runs && status.mode == OperatingMode::Automatic {
+        // when a scan starts, LinuxCNC still names the program before it for a moment
+        let scans = self.cycle.as_ref().is_some_and(|c| c.report().is_none());
+        if here && runs && !scans && status.mode == OperatingMode::Automatic {
             self.ran = Ran::Now;
         } else if !runs && self.ran == Ran::Now {
             let last = self.backplot.as_ref().and_then(|b| b.cutting_lines());

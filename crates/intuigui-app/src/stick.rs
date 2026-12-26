@@ -21,7 +21,7 @@ use intuicam_job::{EXTENSION, Manifest};
 use intuigui_words::tr;
 
 use crate::files::{list_folders, name};
-use crate::program::list_programs;
+use crate::program::{is_program, list_programs};
 use crate::{part, scan};
 
 /// A stick that is plugged in.
@@ -300,18 +300,19 @@ const LARGEST: u64 = 256 << 20;
 /// How bringing a file ended.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Brought {
-    /// The file is in the program folder, under this path.
-    Here(PathBuf),
+    /// The file is in the program folder, under this path. Called files that are neither on
+    /// the stick nor in the program folder are named after it.
+    Here(PathBuf, Vec<String>),
     /// Other files of these names are there. Nothing was copied.
     Taken(Vec<String>),
     /// Why it did not work. Nothing that was there has changed, unless a rename failed.
     Failed(String),
 }
 
-/// Copies `file` and what belongs to it into the folder `to`. Files that are there and differ
-/// are replaced only with `replace`.
-pub(crate) fn bring(file: PathBuf, to: PathBuf, replace: bool) -> Receiver<Brought> {
-    beside(move || copy(&file, &to, replace).unwrap_or_else(Brought::Failed))
+/// Copies `file` and what belongs to it into `to`, the program folder `top` or one below it.
+/// Files that are there and differ are replaced only with `replace`.
+pub(crate) fn bring(file: PathBuf, top: PathBuf, to: PathBuf, replace: bool) -> Receiver<Brought> {
+    beside(move || copy(&file, &top, &to, replace).unwrap_or_else(Brought::Failed))
 }
 
 fn read(p: &Path) -> Result<Vec<u8>, String> {
@@ -365,22 +366,105 @@ fn job_of(file: &Path) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-fn copy(file: &Path, to: &Path, replace: bool) -> Result<Brought, String> {
+/// The files that the program `text` calls: `o<name> call` runs `name.ngc`, `o123 call` runs
+/// `123.ngc`, in small letters, unless the program holds the subprogram itself (LinuxCNC's
+/// documentation, O codes, "Calling Files" and "Comments"). A name that is worked out while
+/// the program runs, as in `o[#1] call`, cannot be told.
+fn calls(text: &str) -> Vec<String> {
+    let (mut called, mut own) = (Vec::new(), Vec::new());
+    for line in text.lines() {
+        let mut code = String::new();
+        let mut inside = false;
+        for c in line.chars() {
+            match c {
+                ')' => inside = false,
+                '(' => inside = true,
+                ';' if !inside => break,
+                c if inside || c.is_whitespace() => {}
+                c => code.push(c.to_ascii_lowercase()),
+            }
+        }
+        // a block number or a block delete sign may stand in front
+        let code = code.trim_start_matches('/');
+        let code = code.strip_prefix('n').map_or(code, |c| {
+            c.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.')
+        });
+        let Some(code) = code.strip_prefix('o') else {
+            continue;
+        };
+        let (name, word) = match code.strip_prefix('<').and_then(|c| c.split_once('>')) {
+            Some(both) => both,
+            None => code.split_at(code.find(|c: char| !c.is_ascii_digit()).unwrap_or(0)),
+        };
+        let fits = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+        if name.is_empty() || !name.chars().all(fits) {
+            continue;
+        }
+        if word.starts_with("call") {
+            called.push(format!("{name}.ngc"));
+        } else if word.starts_with("sub") {
+            own.push(format!("{name}.ngc"));
+        }
+    }
+    called.retain(|c| !own.contains(c));
+    called.sort();
+    called.dedup();
+    called
+}
+
+/// A file's name and what is in it.
+type Named = (String, Vec<u8>);
+
+/// The files that the program `text` calls from beside it in the folder `from`, with those they
+/// call in turn, and the names of those that are neither there nor in `top`.
+fn called(text: &[u8], from: &Path, top: &Path) -> Result<(Vec<Named>, Vec<String>), String> {
+    let beside = entries(from);
+    let (mut found, mut missing) = (Vec::<Named>::new(), Vec::new());
+    let mut to_do = calls(&String::from_utf8_lossy(text));
+    while let Some(n) = to_do.pop() {
+        if found.iter().any(|(f, _)| *f == n) || missing.contains(&n) {
+            continue;
+        }
+        // sticks do not tell capitals from small letters, LinuxCNC does
+        let bytes = match beside.iter().find(|p| name(p).eq_ignore_ascii_case(&n)) {
+            Some(p) => read(p)?,
+            None if top.join(&n).exists() => continue,
+            None => {
+                missing.push(n);
+                continue;
+            }
+        };
+        to_do.extend(calls(&String::from_utf8_lossy(&bytes)));
+        found.push((n, bytes));
+    }
+    found.sort();
+    missing.sort();
+    Ok((found, missing))
+}
+
+fn copy(file: &Path, top: &Path, to: &Path, replace: bool) -> Result<Brought, String> {
     let from = file.parent().unwrap_or(Path::new(""));
     let mine = to.join(name(file));
     let main = read(file)?;
     // what is there under a name, if anything
-    let there = |n: &str| match to.join(n) {
+    let there = |p: &Path| match p {
         p if p.symlink_metadata().is_err() => Ok(None),
-        p => read(&p).map(Some),
+        p => read(p).map(Some),
     };
-    let same = there(name(file))?.as_ref() == Some(&main);
-    let mut set: Vec<(String, Vec<u8>)> = vec![(name(file).to_string(), main)];
+    let same = there(&mine)?.as_ref() == Some(&main);
+    let (subs, missing) = if is_program(file) {
+        called(&main, from, top)?
+    } else {
+        Default::default()
+    };
+    let mut set: Vec<(PathBuf, Vec<u8>)> = vec![(mine.clone(), main)];
+    // LinuxCNC looks for a called file in the program folder, not below it
+    set.extend(subs.into_iter().map(|(n, b)| (top.join(n), b)));
     for n in job_of(file)? {
         // a job may name a program that was not put on the stick
         if from.join(&n).exists() {
             let bytes = read(&from.join(&n))?;
-            set.push((n, bytes));
+            set.push((to.join(n), bytes));
         }
     }
     // the choices for a part and the changes to a scan; those made here stay with a file that
@@ -392,40 +476,40 @@ fn copy(file: &Path, to: &Path, replace: bool) -> Result<Brought, String> {
             scan::saved_path(file)
         };
         if p.exists() {
-            set.push((name(&p).to_string(), read(&p)?));
+            set.push((to.join(name(&p)), read(&p)?));
         }
     }
     let mut taken = Vec::new();
     let mut new = Vec::new();
-    for (n, bytes) in set {
-        match there(&n)? {
+    for (p, bytes) in set {
+        match there(&p)? {
             Some(old) if old == bytes => {}
             Some(_) => {
-                taken.push(n.clone());
-                new.push((n, bytes));
+                taken.push(name(&p).to_string());
+                new.push((p, bytes));
             }
-            None => new.push((n, bytes)),
+            None => new.push((p, bytes)),
         }
     }
     if !taken.is_empty() && !replace {
         return Ok(Brought::Taken(taken));
     }
-    put(to, &new).map(|()| Brought::Here(mine))
+    put(&new).map(|()| Brought::Here(mine, missing))
 }
 
-/// Writes `files` into `to`: all of them are written whole before the first takes its name.
-fn put(to: &Path, files: &[(String, Vec<u8>)]) -> Result<(), String> {
-    let part = |n: &str| to.join(format!("{n}.{}.part", std::process::id()));
-    let write = |n: &str, bytes: &[u8]| {
+/// Writes `files`: all of them are written whole before the first takes its name.
+fn put(files: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
+    let part = |n: &Path| n.with_file_name(format!("{}.{}.part", name(n), std::process::id()));
+    let write = |n: &Path, bytes: &[u8]| {
         std::fs::write(part(n), bytes)?;
         std::fs::File::open(part(n))?.sync_all()
     };
     let result = files
         .iter()
-        .try_for_each(|(n, b)| write(n, b).map_err(|e| format!("{n}: {e}")))
+        .try_for_each(|(n, b)| write(n, b).map_err(|e| format!("{}: {e}", name(n))))
         .and_then(|()| {
             files.iter().try_for_each(|(n, _)| {
-                std::fs::rename(part(n), to.join(n)).map_err(|e| format!("{n}: {e}"))
+                std::fs::rename(part(n), n).map_err(|e| format!("{}: {e}", name(n)))
             })
         });
     if result.is_err() {
@@ -537,8 +621,8 @@ mod tests {
         let from = now[0].folder.clone().unwrap_or_default().join("shaft.ngc");
         let to = folder("vm");
         assert_eq!(
-            copy(&from, &to, false),
-            Ok(Brought::Here(to.join("shaft.ngc")))
+            copy(&from, &to, &to, false),
+            Ok(Brought::Here(to.join("shaft.ngc"), vec![]))
         );
         assert_eq!(
             std::fs::read(from).ok(),
@@ -583,10 +667,63 @@ mod tests {
         let names = ["shaft-1.ngc", "shaft-2.ngc", "shaft-3.ngc", "../secret.ngc"];
         write(&from.join("shaft.intuijob"), &job(&names));
         write(&from.join("other.intuijob"), &job(&["other.ngc"]));
-        let end = copy(&from.join("shaft-2.ngc"), &to, false);
-        assert_eq!(end, Ok(Brought::Here(to.join("shaft-2.ngc"))));
+        let end = copy(&from.join("shaft-2.ngc"), &to, &to, false);
+        assert_eq!(end, Ok(Brought::Here(to.join("shaft-2.ngc"), vec![])));
         assert_eq!(files(&to), ["shaft-1.ngc", "shaft-2.ngc", "shaft.intuijob"]);
         assert_eq!(files(&dir.join("a")), ["programs"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // Reference: LinuxCNC's documentation, O codes: "Calling Files", its two examples, the note
+    // on small letters, "Subroutines", "Computed O- numbers"; that LinuxCNC finds the copies is
+    // tried in `program_run_live.rs`.
+    #[test]
+    fn called_files_are_told_from_the_text() {
+        for (text, files) in [
+            ("o<myfile> call", vec!["myfile.ngc"]),
+            ("o123 call", vec!["123.ngc"]),
+            ("N10 O <MyFile> CALL [1] [#2]", vec!["myfile.ngc"]),
+            ("o100 sub\nG1 X1\no100 endsub\no100 call\nM2", vec![]),
+            ("(o1 call)\nG0 X1 ; o2 call\no[#1 + 100] call", vec![]),
+            ("o101 if [#1 EQ 0]\no101 endif\nM98 P100", vec![]),
+        ] {
+            assert_eq!(calls(text), files, "{text}");
+        }
+    }
+
+    // Reference: the same, "The file must be in the directory pointed to by 'PROGRAM_PREFIX'".
+    #[test]
+    fn a_program_brings_the_files_it_calls() {
+        let dir = folder("calls");
+        let (from, top) = (dir.join("stick"), dir.join("programs"));
+        let to = top.join("Shafts");
+        std::fs::create_dir_all(&to).unwrap_or_else(|e| panic!("{e}"));
+        write(
+            &from.join("main.ngc"),
+            "o<groove> call\no<lost> call\no<here> call\nM2\n",
+        );
+        write(
+            &from.join("GROOVE.NGC"),
+            "o<groove> sub\no<deep> call\no<groove> endsub\nM2\n",
+        );
+        write(
+            &from.join("deep.ngc"),
+            "o<deep> sub\no<groove> call\no<deep> endsub\nM2\n",
+        );
+        write(&from.join("other.ngc"), "M2\n");
+        write(&top.join("here.ngc"), "o<here> sub\no<here> endsub\nM2\n");
+        let main = from.join("main.ngc");
+        let end = Brought::Here(to.join("main.ngc"), vec!["lost.ngc".into()]);
+        assert_eq!(copy(&main, &top, &to, false), Ok(end));
+        assert_eq!(files(&to), ["main.ngc"]);
+        assert_eq!(
+            files(&top),
+            ["Shafts", "deep.ngc", "groove.ngc", "here.ngc"]
+        );
+        // another file of that name is not replaced without being asked
+        write(&top.join("deep.ngc"), "M2\n");
+        let taken = Brought::Taken(vec!["deep.ngc".into()]);
+        assert_eq!(copy(&main, &top, &to, false), Ok(taken));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -602,19 +739,22 @@ mod tests {
         let bytes = |n: &str| std::fs::read_to_string(to.join(n)).unwrap_or_default();
         let step = from.join("shaft.step");
         let taken = ["shaft.step", "shaft.step.setup.json"].map(String::from);
-        assert_eq!(copy(&step, &to, false), Ok(Brought::Taken(taken.to_vec())));
+        assert_eq!(
+            copy(&step, &to, &to, false),
+            Ok(Brought::Taken(taken.to_vec()))
+        );
         assert_eq!(bytes("shaft.step"), "old");
         assert_eq!(
-            copy(&step, &to, true),
-            Ok(Brought::Here(to.join("shaft.step")))
+            copy(&step, &to, &to, true),
+            Ok(Brought::Here(to.join("shaft.step"), vec![]))
         );
         assert_eq!(bytes("shaft.step"), "new");
         assert_eq!(bytes("shaft.step.setup.json"), "from the stick");
         // the part is here already: choices made here since then stay
         write(&to.join("shaft.step.setup.json"), "made here");
         assert_eq!(
-            copy(&step, &to, false),
-            Ok(Brought::Here(to.join("shaft.step")))
+            copy(&step, &to, &to, false),
+            Ok(Brought::Here(to.join("shaft.step"), vec![]))
         );
         assert_eq!(bytes("shaft.step.setup.json"), "made here");
         assert_eq!(files(&to).len(), 2, "no half copies: {:?}", files(&to));
