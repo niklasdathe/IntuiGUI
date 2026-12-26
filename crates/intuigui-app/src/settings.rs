@@ -22,6 +22,8 @@ pub struct Settings {
     pub language: Option<String>,
     /// Typed commands, newest first.
     pub commands: Vec<String>,
+    /// Somebody said that the transport bar is out of the lathe ([`crate::transport`]).
+    pub transport_bar_out: bool,
 }
 
 impl Settings {
@@ -78,6 +80,7 @@ mod tests {
         let s = Settings {
             language: Some("de".into()),
             commands: vec!["G0 X20".into(), "M8".into()],
+            transport_bar_out: true,
         };
         assert_eq!(s.save(&path), Ok(()));
         assert_eq!(Settings::load(&path), s);

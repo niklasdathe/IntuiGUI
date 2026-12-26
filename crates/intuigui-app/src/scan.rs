@@ -1755,7 +1755,13 @@ pub(crate) fn muted(ui: &mut Ui, s: &str) -> egui::Response {
 /// off the part and the run controls.
 pub(crate) fn field(ui: &mut Ui, label: &str, value: &mut String, unit: &str, keys: Keys) {
     let l = muted(ui, label);
-    pad::field(ui, label, value, FIELD, keys, Side::Left).labelled_by(l.id);
+    // a name is as long as it likes, so it gets what is left of the row
+    let width = if keys == Keys::Words {
+        FIELD.max(ui.available_width())
+    } else {
+        FIELD
+    };
+    pad::field(ui, label, value, width, keys, Side::Left).labelled_by(l.id);
     if !unit.is_empty() {
         muted(ui, unit);
     }

@@ -29,6 +29,8 @@ fn language_and_commands_outlive_a_restart() {
     let path = folder.join("intuigui.json");
     let mut h = start(&path);
     assert!(!path.exists(), "nothing was chosen yet");
+    // asked on the lathe's first start only (`transport.rs`)
+    tour::press(&mut h, "The bar is out");
     for step in ["Reset emergency stop", "Switch on", "Home all axes"] {
         tour::press(&mut h, step);
     }

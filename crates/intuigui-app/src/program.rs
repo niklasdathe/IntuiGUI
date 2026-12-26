@@ -1158,17 +1158,15 @@ impl ProgramPage {
             Ask::Close => self.cycle = None,
             Ask::InFront => self.set_in_front(true),
             Ask::Run { file, text } => {
-                let path = self.made_dir().join(file);
-                let written = self.write(&path, &text);
-                let name = path.display().to_string();
+                let made = self.make(&file, &text);
                 let c = self.cycle.as_mut()?;
-                if let Err(e) = written {
-                    c.failed(format!("{name}: {e}"));
-                    return None;
-                }
-                if let Some(give) = &mut self.hand_over {
-                    give(&name, &text);
-                }
+                let name = match made {
+                    Ok(name) => name,
+                    Err(e) => {
+                        c.failed(e);
+                        return None;
+                    }
+                };
                 c.started(name.clone());
                 let mut v = to_auto.to_vec();
                 v.extend([Command::OpenProgram(name), Command::Run { from_line: None }]);
@@ -1230,6 +1228,17 @@ impl ProgramPage {
             (Some(_), Some(d)) => d.to_path_buf(),
             _ => std::env::temp_dir().join("intuigui-scans"),
         }
+    }
+
+    /// Writes a program of the screen's own where the controller can open it. Returns its path.
+    pub(crate) fn make(&mut self, file: &str, text: &str) -> Result<String, String> {
+        let path = self.made_dir().join(file);
+        let name = path.display().to_string();
+        (self.write(&path, text)).map_err(|e| format!("{name}: {e}"))?;
+        if let Some(give) = &mut self.hand_over {
+            give(&name, text);
+        }
+        Ok(name)
     }
 
     /// The open IntuiCAM project, if a project was picked.
