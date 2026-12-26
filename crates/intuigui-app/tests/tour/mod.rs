@@ -123,7 +123,11 @@ pub fn enter(h: &mut H, label: &str, value: &str) {
 pub fn wait_for(h: &mut H, label: &str) {
     let t0 = Instant::now();
     while h.query_all_by_label_contains(label).next().is_none() {
-        assert!(t0.elapsed() < Duration::from_secs(120), "no \"{label}\"");
+        assert!(
+            t0.elapsed() < Duration::from_secs(120),
+            "no \"{label}\" in {:?}",
+            words(h)
+        );
         std::thread::sleep(Duration::from_millis(20));
         h.step();
     }

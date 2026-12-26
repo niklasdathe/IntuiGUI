@@ -46,6 +46,12 @@ pub enum JobCheck {
         findings: Vec<Finding>,
         /// The tools the program calls, as IntuiCAM planned them.
         tools: Vec<Tool>,
+        /// The program that has to run before this one: it turns the part that this one only
+        /// parts off (`Manifest::runs_after`).
+        after: Option<String>,
+        /// The program that parts off the part this one leaves on its bar
+        /// (`Manifest::parted_off_by`).
+        parted_off_by: Option<String>,
     },
     /// It may not start.
     Blocked {
@@ -71,6 +77,24 @@ impl JobCheck {
         match self {
             JobCheck::Clear { tools, .. } => tools,
             _ => &[],
+        }
+    }
+
+    /// The program that has to run before this one.
+    #[must_use]
+    pub fn after(&self) -> Option<&str> {
+        match self {
+            JobCheck::Clear { after, .. } => after.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// The program that parts off the part this one leaves on its bar.
+    #[must_use]
+    pub fn parted_off_by(&self) -> Option<&str> {
+        match self {
+            JobCheck::Clear { parted_off_by, .. } => parted_off_by.as_deref(),
+            _ => None,
         }
     }
 
@@ -128,6 +152,8 @@ pub fn check_program(file: &str, program: &[u8], jobs: &[(String, String)]) -> J
                 worst,
                 findings,
                 tools: setup.tools.clone(),
+                after: manifest.runs_after(file).map(|s| s.program.file.clone()),
+                parted_off_by: manifest.parted_off_by(file).map(|s| s.program.file.clone()),
             },
             Gate::Blocked(blocks) => JobCheck::Blocked {
                 job: name.clone(),
@@ -261,7 +287,7 @@ pub fn check_tools(job: &[Tool], table: &[ToolEntry]) -> Vec<ToolProblem> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use intuicam_job::{ProgramFile, Setup, Source};
+    use intuicam_job::{ProgramFile, Setup, Source, Step};
 
     const PROGRAM: &[u8] = b"G7 G18 G21\nM30\n";
 
@@ -269,6 +295,7 @@ mod tests {
         let mut m = Manifest::new("IntuiCAM test", "pin", "ModuLathe v2", "C45");
         m.setups.push(Setup {
             number: 1,
+            step: Step::Whole,
             work_offset: Some("G54".into()),
             program: ProgramFile::new("pin.ngc", PROGRAM, "linuxcnc"),
             blank: String::new(),
@@ -295,6 +322,26 @@ mod tests {
             c.why_not(),
             Some("IntuiCAM found a critical problem in this program.")
         );
+    }
+
+    // Reference: IntuiCAM's `docs/job-handoff.md`, "Turn, scan, part off": the job file
+    // names the program that turns and the one that parts off, in the order they run.
+    #[test]
+    fn a_program_that_parts_off_comes_after_the_one_that_turns() {
+        let (name, text) = job(Severity::Info);
+        let mut m = Manifest::from_json(&text).unwrap_or_else(|e| panic!("{e}"));
+        m.setups[0].step = Step::Turning;
+        let mut cut = m.setups[0].clone();
+        cut.step = Step::PartingOff;
+        cut.program = ProgramFile::new("pin_part_off.ngc", PROGRAM, "linuxcnc");
+        m.setups.push(cut);
+        let jobs = [(name, m.to_json())];
+        let turns = check_program("pin.ngc", PROGRAM, &jobs);
+        assert_eq!(turns.parted_off_by(), Some("pin_part_off.ngc"));
+        assert_eq!(turns.after(), None);
+        let cuts = check_program("pin_part_off.ngc", PROGRAM, &jobs);
+        assert_eq!(cuts.after(), Some("pin.ngc"));
+        assert_eq!(cuts.parted_off_by(), None);
     }
 
     // Reference: none outside; the rule of this module (a plain program may start, an

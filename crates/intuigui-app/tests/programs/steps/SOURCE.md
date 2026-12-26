@@ -7,7 +7,7 @@ one gives its Ø20 the tolerance class k5 in the file (AP242 PMI).
 `slender_shaft.step` is a plain shaft, Ø20 × 120 with a 1 mm chamfer, made for IntuiGUI with
 IntuiCAM's own STEP writer (`intuicam_io::revolved_section_step`).
 
-Everything else was written by IntuiCAM's command line at the pinned commit `35f4c3b`. The
+Everything else was written by IntuiCAM's command line at the pinned commit `e9ad8ff`. The
 page must write the same files for the same choices.
 
 ```sh
@@ -18,6 +18,9 @@ intuicam plan showcase_shaft.step --material 42crmo4 --tools paulimot-12mm \
   -o showcase_shaft.ngc --job showcase_shaft.intuijob --tool-table showcase_shaft.tbl
 intuicam plan collar_shaft.step --material c45 --machine modulathe-v2 \
   --tools paulimot-12mm-drills -o collar_shaft_modulathe.ngc
+intuicam plan collar_shaft.step --material c45 --machine modulathe-v2 \
+  --tools paulimot-12mm-drills --part-off-separately -o collar_shaft.ngc \
+  --job collar_shaft.intuijob
 intuicam plan collar_shaft.step --material c45 --tools intui-standard \
   --fit "Ø20 h6" -o collar_shaft.ngc
 intuicam plan slender_shaft.step --material c45 --tools intui-standard --tailstock \
@@ -37,6 +40,8 @@ intuicam plan slender_shaft.step --material c45 --machine modulathe-v2 \
   the tailstock.
 - `collar_shaft_modulathe.ngc.expected`: for the lathe that `linuxcnc-lathe-sim` simulates,
   with the tools of its table.
+- `collar_shaft_turned.ngc.expected`, `collar_shaft_part_off.ngc.expected` and
+  `collar_shaft_turned.intuijob.expected`: the two programs and the job file of the call with `--part-off-separately`.
 - `*.tbl`: LinuxCNC tool tables that hold the tools of the job.
 
 After a move to another IntuiCAM commit, write them again with that commit's command line.

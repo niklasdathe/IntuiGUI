@@ -488,8 +488,15 @@ simulated scanner: no scanner has been built, and none of the sizes below was me
 - A part made from its drawing gets IntuiCAM's measurement report as PDF, in `scans/` beside
   the programs. A scanned and changed part is compared with its changes, and the new scan can be
   changed further. Decisions follow ISO 14253-1: a size too near a limit reads *Not sure*.
-- A part the program cuts off is not scanned: what holds it, if anything, is a thin web. So the
-  report comes only for parts finished in a second set-up, until the cut can wait for the scan.
+- A part made in one set-up is scanned on its bar. *Measure, then part off* in its set-up (on by
+  itself on a lathe with a scanner) makes parting off a program of its own (IntuiCAM issue 552):
+  when the part is turned, the page offers the scan and *Part it off*, and nothing is asked again
+  for the second program. The same goes for a project with that setting and for two programs in a
+  folder with their job file. The second program does not run for a planned part that was not
+  turned; from a folder the page only says which program comes first. A part that one program
+  turns and cuts off is not scanned: what holds it, if anything, is a thin web.
+
+  ![The part is turned and still on its bar](images/cycle-turned.png)
 - `report.toml` beside the programs fills in who, when and where (IntuiCAM
   `docs/measurement-report.md`).
 - A part that stands out more than about 150 mm is scanned in one go with the scanner pushed

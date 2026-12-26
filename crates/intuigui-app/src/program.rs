@@ -50,9 +50,22 @@ pub struct OpenProject {
     cache: intuicam_view::lathe::MaterialCache,
     /// Show IntuiCAM's plan view; otherwise the toolpath.
     show_plan: bool,
+    /// The plan of its first program: without parting off, where that has its own.
+    turned: Option<intuicam_cam::Plan>,
 }
 
 impl OpenProject {
+    fn new(mut job: intuicam_project::Job) -> OpenProject {
+        let steps = job.step_programs().ok();
+        OpenProject {
+            turned: steps.and_then(|s| s.into_iter().next()).map(|s| s.plan),
+            job: Box::new(job),
+            view: intuicam_view::lathe::View2::default(),
+            cache: intuicam_view::lathe::MaterialCache::default(),
+            show_plan: true,
+        }
+    }
+
     /// The job, as IntuiCAM plans it.
     pub fn job_mut(&mut self) -> &mut intuicam_project::Job {
         &mut self.job
@@ -632,6 +645,13 @@ impl ProgramPage {
             if !self.load(&made.clone()) {
                 return false;
             }
+        } else if let (Some(_), Some(_), Some((made, _))) =
+            (&self.project, self.check.after(), &self.selected)
+        {
+            // the part in the chuck was turned with the project as it was then
+            if !self.load(&made.clone()) {
+                return false;
+            }
         } else if !self.select(&path) {
             return false;
         }
@@ -715,6 +735,22 @@ impl ProgramPage {
         }
     }
 
+    /// Writes the programs of a project that parts off in one of its own, with their job file,
+    /// to a folder named after their content beside `out`. Returns the first, or `None` when
+    /// there is only one or IntuiCAM does not release them.
+    fn write_steps(&mut self, job: &mut intuicam_project::Job, out: &Path) -> Option<PathBuf> {
+        let files = job.machine_files(out.file_stem()?.to_str()?).ok()?;
+        if files.len() < 3 {
+            return None;
+        }
+        let all: String = files.iter().map(|(_, t)| t.as_str()).collect();
+        let dir = out.with_file_name(&intuicam_job::sha256_hex(all.as_bytes())[..12]);
+        for (name, text) in &files {
+            self.write(&dir.join(name), text).ok()?;
+        }
+        Some(dir.join(&files.first()?.0))
+    }
+
     /// Posts the IntuiCAM project at `path` and checks the program as IntuiCAM's job
     /// hand-off would ([`intuicam_project::Job::manifest`], the same gate as a
     /// `.intuijob` beside a posted program).
@@ -737,6 +773,13 @@ impl ProgramPage {
             });
         match opened {
             Ok((mut job, program, out)) => {
+                if job.settings.part_off_separately
+                    && let Some(first) = self.write_steps(&mut job, &out)
+                {
+                    let read = self.load(&first);
+                    self.project = Some(OpenProject::new(job));
+                    return read;
+                }
                 let name = out
                     .file_name()
                     .and_then(|n| n.to_str())
@@ -765,12 +808,7 @@ impl ProgramPage {
                 };
                 self.backplot = Some(crate::backplot::Backplot::read(&program));
                 self.selected = Some((out, program.lines().map(String::from).collect()));
-                self.project = Some(OpenProject {
-                    job: Box::new(job),
-                    view: intuicam_view::lathe::View2::default(),
-                    cache: intuicam_view::lathe::MaterialCache::default(),
-                    show_plan: true,
-                });
+                self.project = Some(OpenProject::new(job));
                 self.error = None;
                 true
             }
@@ -808,6 +846,11 @@ impl ProgramPage {
         }
         self.observe_cut(status);
         self.observe_end(status);
+        if self.ran == Ran::ToItsEnd
+            && let Some(p) = &mut self.part
+        {
+            p.is_off();
+        }
         if let Some(c) = &mut self.cycle {
             c.observe(status);
         }
@@ -909,12 +952,39 @@ impl ProgramPage {
             if !ended {
                 return None;
             }
-            let plan = p.job.plan().ok()?.clone();
+            // the program that parts off comes last
+            if self.check.after().is_some() {
+                return None;
+            }
+            let plan = p.turned.clone()?;
             return Some(made(scan_cycle::Made::of(&p.job, &plan, false)));
         }
         self.selected
             .is_none()
             .then_some(Ok((tr!("Scan a part"), Subject::Unknown)))
+    }
+
+    /// Whether the picked program has turned a part that another program parts off, so that one
+    /// is next.
+    fn waits_for_parting(&self) -> bool {
+        self.ran == Ran::ToItsEnd && self.check.parted_off_by().is_some()
+    }
+
+    /// Goes on to the program that parts off what the picked one has turned.
+    fn go_and_part_off(&mut self) {
+        let next = self.selected_program().zip(self.check.parted_off_by());
+        let Some(next) = next.map(|(p, file)| p.with_file_name(file)) else {
+            return;
+        };
+        self.cycle = None;
+        self.ran = Ran::No;
+        if let Some(p) = &mut self.part {
+            p.go_and_part_off();
+        } else if self.project.is_some() {
+            self.load(&next);
+        } else {
+            self.select(&next);
+        }
     }
 
     /// Opens the set-up of a scan. Returns the work offset the part has, if it is not the
@@ -1127,7 +1197,9 @@ impl ProgramPage {
             self.save_changes();
         }
         self.save_part();
+        let scans = self.scanner.is_some();
         if let Some(p) = &mut self.part {
+            p.sees_scanner(scans);
             p.poll();
             if let Some(Ok(table)) = &self.tool_table {
                 p.sees_table(table);
@@ -1169,6 +1241,9 @@ impl ProgramPage {
             if controls.why_not.is_none() || controls.why_not.as_deref() == Some(pick()) {
                 controls.why_not = Some(p.next_step().to_string());
             }
+        }
+        if self.waits_for_parting() && self.part.is_some() && controls.why_not.is_some() {
+            controls.why_not = Some(tr!("Measure the part, then part it off.").into());
         }
         if self.cycle.is_some() {
             (controls.run, controls.step) = (false, false);
@@ -1418,6 +1493,12 @@ impl ProgramPage {
             }
             v
         };
+        // for a planned part the part's own page says it
+        if let Some(first) = check.after().filter(|_| self.part.is_none() && idle) {
+            ui.label(tr!(
+                "Run {first} first. This program only cuts the turned part off."
+            ));
+        }
         // A block by IntuiCAM's check is said in the check card below.
         if let Some(why) = &controls.why_not
             && check.why_not().map(say).as_deref() != Some(why.as_str())
@@ -1518,6 +1599,16 @@ impl ProgramPage {
                 out.push((tr!("Scan").into(), v));
             }
         }
+        if idle
+            && self.waits_for_parting()
+            && self.cycle.as_ref().is_none_or(over)
+            && !self.in_front
+        {
+            ui.add_space(space::S);
+            if big(ui, tr!("Part it off"), Role::Neutral, true).clicked() {
+                self.go_and_part_off();
+            }
+        }
         if let Some(load) = status.spindles.first().and_then(|s| s.load_percent)
             && !idle
         {
@@ -1528,7 +1619,9 @@ impl ProgramPage {
             ui.add_space(space::M);
             ui.label(RichText::new(e).color(Role::Emergency.swatch(ui.ctx()).fill));
         }
-        if self.selected.is_some() {
+        // the two offers above take the room of the notes on a program that is done
+        let done = self.waits_for_parting() && self.cycle.is_none() && !controls.run;
+        if self.selected.is_some() && !done {
             ui.add_space(space::S);
             let tools = self.check.tools();
             check_card(ui, &check, tools, &problems, &mut self.show_notes);
