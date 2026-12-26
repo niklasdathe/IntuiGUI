@@ -111,7 +111,7 @@ impl MockConfig {
     }
 
     /// The Intui lathe of `linuxcnc-lathe-sim` (`configs/intui_lathe/machine.inc` at
-    /// bb27071: X −35…65, Z −97.5…160.5, home 0, 10 m/min, spindle up to 3500 rpm), which
+    /// 2e92aeb: X −35…65, Z −97.5…160.5, home 0, 10 m/min, spindle up to 3500 rpm), which
     /// knows the load on its spindle motor. Its tools are those of the ModuLathe.
     pub fn intui_lathe() -> MockConfig {
         let axis = |axis, min, max| AxisConfig {
@@ -137,7 +137,7 @@ impl MockConfig {
 }
 
 /// The ModuLathe v2's tool table in `linuxcnc-lathe-sim` (`configs/modulathe_v2/tool.tbl`
-/// at 284356f, IntuiCAM's Paulimot 12 mm set): `D` is the nose diameter, `Q` the
+/// at 72d7692, IntuiCAM's Paulimot 12 mm set): `D` is the nose diameter, `Q` the
 /// orientation; no offsets.
 fn modulathe_v2_tools() -> Vec<ToolEntry> {
     [

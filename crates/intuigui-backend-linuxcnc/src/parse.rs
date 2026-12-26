@@ -450,7 +450,7 @@ mod tests {
 
     // Reference: LinuxCNC documentation, "Tool Compensation", "Tool Table Format" (the
     // table, the rules for comment lines, duplicate numbers and lines without T), and the
-    // sim's own tool.tbl line for T1 (`configs/modulathe_v2/tool.tbl` at f45808c).
+    // sim's own tool.tbl line for T1 (`configs/modulathe_v2/tool.tbl` at 0309b48).
     #[test]
     fn tool_table_as_documented() {
         let text = "; a comment line\n\
