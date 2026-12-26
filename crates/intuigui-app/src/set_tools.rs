@@ -26,6 +26,7 @@ use intuigui_protocol::{
 use intuigui_words::tr;
 
 use crate::design::{self, space, text};
+use crate::scan::said;
 use crate::tools::{Out, SAME, button, card, choice, field, note, number, show, value};
 
 /// Uncertainty of a caliper with a 0.01 mm display (mm, k = 2). Assumed: 0.02 to 0.03 mm is
@@ -454,9 +455,7 @@ impl SetTools {
                     if button(ui, &tr!("Use {name}"), false, true).clicked() {
                         let profile = std::fs::read_to_string(&path)
                             .map_err(|e| e.to_string())
-                            .and_then(|t| {
-                                MeasuredProfile::from_json(&t).map_err(|e| e.to_string())
-                            });
+                            .and_then(|t| MeasuredProfile::from_json(&t).map_err(|e| said(&e)));
                         match (profile, &mut self.setting) {
                             (Ok(p), Some(set)) => {
                                 self.before = Some(set.clone());
@@ -777,16 +776,7 @@ fn refused_tool(e: &intuicam_project::tool_setting::ReadingError) -> u32 {
 
 /// IntuiCAM's reason as a sentence.
 fn sentence(e: &impl ToString) -> String {
-    let e = e.to_string();
-    let mut c = e.chars();
-    let mut s: String = c
-        .next()
-        .map(|f| f.to_uppercase().chain(c).collect())
-        .unwrap_or_default();
-    if !s.ends_with('.') {
-        s.push('.');
-    }
-    s
+    crate::scan::sentence(&e.to_string())
 }
 
 /// The bar with the places of this round's cuts, chuck on the left (ISO 841: Z+ to the

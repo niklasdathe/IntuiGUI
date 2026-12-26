@@ -140,6 +140,8 @@ pub fn check_program(file: &str, program: &[u8], jobs: &[(String, String)]) -> J
         let manifest = match Manifest::from_json(text) {
             Ok(m) => m,
             Err(e) => {
+                let e = e.to_string();
+                let e = crate::intuicam::say(&e);
                 // A manifest that cannot be read may still name this program.
                 if text.contains(&format!("\"{file}\"")) {
                     return JobCheck::Blocked {

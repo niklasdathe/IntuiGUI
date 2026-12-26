@@ -2,7 +2,7 @@
 //!
 //! Reference: WCAG 2.2 success criterion 1.4.10 (reflow: nothing needs scrolling sideways) and
 //! 2.5.8 (targets that do not cover each other) for the longer German words; for the words
-//! themselves the translation file, `crates/intuigui-words/po/de.po`. (No outside reference
+//! themselves the translation files, `crates/intuigui-words/po/de.po` and IntuiCAM's. (No outside reference
 //! says how an operator's screen has to be worded.)
 //!
 //! With `INTUIGUI_SCREENSHOTS=1` it also writes `docs/images/german-*.png`.
@@ -18,7 +18,12 @@ use egui_kittest::kittest::Queryable;
 use intuigui_words::{Language, set_language};
 
 /// The views whose pictures are in the documents.
-const KEPT: [&str; 3] = ["machine-ready", "part-operations", "cycles-turn"];
+const KEPT: [&str; 4] = [
+    "machine-ready",
+    "part-operations",
+    "part-notes",
+    "cycles-turn",
+];
 
 fn every_page_fits(size: egui::Vec2, kind: &str) {
     let german: HashMap<&'static str, &'static str> =
@@ -39,6 +44,13 @@ fn every_page_fits(size: egui::Vec2, kind: &str) {
         for w in tour::words(h) {
             if german.contains_key(&*w) && !words.contains(&*w) {
                 wrong.push(format!("{name}: \"{w}\" is English"));
+            }
+            let said = intuicam_words::Language::German.say(&w);
+            // the comments of a program stay as they stand in it
+            if said != w && !w.starts_with('(') {
+                wrong.push(format!(
+                    "{name}: IntuiCAM's \"{w}\" is English, not \"{said}\""
+                ));
             }
         }
         if let Some(d) = std::env::var_os("INTUIGUI_TOUR_DIR") {

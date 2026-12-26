@@ -97,10 +97,16 @@ pub fn choose(h: &mut H, menu: &str, entry: &str) {
     steps(h, 3);
 }
 
-/// What the screen says, for a failure.
+/// What the screen says: the names of its controls and its plain texts, which AccessKit has as
+/// the value of a label.
 pub fn words(h: &H) -> Vec<String> {
     let all = h.query_all_by_label_contains("");
-    all.filter_map(|n| n.accesskit_node().label()).collect()
+    all.filter_map(|n| {
+        let n = n.accesskit_node();
+        let text = (n.role() == egui::accesskit::Role::Label).then(|| n.value());
+        text.flatten().or_else(|| n.label())
+    })
+    .collect()
 }
 
 pub fn enter(h: &mut H, label: &str, value: &str) {
@@ -181,6 +187,9 @@ pub fn tour(
     see(h, "program-checked");
     press(h, "collar_unsafe.ngc");
     see(h, "program-blocked");
+    let notes = t("Read {n} notes").replace("{n}", "7");
+    press(h, &notes);
+    see(h, "program-notes");
     press(h, "plain.ngc");
     see(h, "program-plain");
     press(h, "scanned.json");
@@ -208,6 +217,9 @@ pub fn tour(
     see(h, "part-hold");
     press(h, t("Operations"));
     see(h, "part-operations");
+    let notes = t("Read {n} notes").replace("{n}", "8");
+    press(h, &notes);
+    see(h, "part-notes");
 
     press(h, t("Cycles"));
     see(h, "cycles-bar");

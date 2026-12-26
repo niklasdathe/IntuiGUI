@@ -1895,6 +1895,7 @@ dependencies = [
  "intuicam-theme",
  "intuicam-tooling",
  "intuicam-view",
+ "intuicam-words",
  "intuigui-backend-linuxcnc",
  "intuigui-backend-mock",
  "intuigui-bridge",
@@ -1960,6 +1961,7 @@ dependencies = [
  "intuicam-geom",
  "intuicam-job",
  "intuicam-nc",
+ "intuicam-words",
  "intuigui-protocol",
  "intuigui-words",
 ]

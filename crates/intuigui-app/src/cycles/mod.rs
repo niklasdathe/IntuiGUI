@@ -16,6 +16,7 @@ use intuicam_project::Settings;
 use intuicam_tooling::thread::{COARSE, FINE, MetricThread};
 use intuicam_tooling::{MachineProfile, Material, Tool, ToolLibrary, builtin_materials};
 use intuicam_view::lathe::{MaterialCache, Scene, View2};
+use intuigui_core::intuicam::say;
 use intuigui_protocol::ToolEntry;
 use intuigui_words::tr;
 use serde::{Deserialize, Serialize};
@@ -607,12 +608,11 @@ impl CyclesPage {
             _ => None,
         };
         let scene = Scene {
-            // the German comes with IntuiGUI PR 190
-            language: Default::default(),
             plan,
             selected,
             scrub: 1.0,
             playback: None,
+            language: intuigui_core::intuicam::language(),
         };
         intuicam_view::lathe::show(&mut ui, &mut self.view, &mut self.cache, &scene);
     }
@@ -715,9 +715,9 @@ impl CyclesPage {
 
     fn bar_form(&mut self, ui: &mut Ui) {
         let chosen = self.material.and_then(|i| self.materials.get(i));
-        let chosen = chosen.map_or(tr!("Choose it"), |m| m.name.as_str());
-        let names = self.materials.iter().map(|m| m.name.as_str());
-        if let Some(i) = menu(ui, tr!("Material"), chosen, self.material, names) {
+        let chosen = chosen.map_or(tr!("Choose it").into(), |m| say(&m.name));
+        let names = self.materials.iter().map(|m| say(&m.name));
+        if let Some(i) = menu(ui, tr!("Material"), &chosen, self.material, names) {
             self.material = Some(i);
         }
         size(ui, tr!("Bar Ø"), &mut self.bar, "mm");
@@ -1043,12 +1043,12 @@ fn own(ui: &mut Ui, what: &str, v: &mut Own, suggested: Option<f64>, digits: usi
 }
 
 /// A menu with its label in front; the number of the entry tapped.
-fn menu<'a>(
+fn menu<N: Into<egui::WidgetText>>(
     ui: &mut Ui,
     what: &str,
     chosen: &str,
     on: Option<usize>,
-    names: impl Iterator<Item = &'a str>,
+    names: impl Iterator<Item = N>,
 ) -> Option<usize> {
     let mut taken = None;
     ui.horizontal(|ui| {

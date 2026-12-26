@@ -54,6 +54,8 @@ intuicam-analysis = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f1
 # The measurement report (#75).
 intuicam-report = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
 intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
+# IntuiCAM's sentences in German (issue 589 there).
+intuicam-words = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
 # Writes the G-code of the cycles page (roadmap step 6.1).
 intuicam-post = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "f175bdb2acfadb2b26dd60ba229abf41ed1ebb6c" }
 # The plane regions IntuiCAM plans in; the version IntuiCAM uses.

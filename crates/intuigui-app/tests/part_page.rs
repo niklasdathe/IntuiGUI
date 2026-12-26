@@ -212,6 +212,45 @@ fn a_part_is_planned_for_the_lathe_it_is_opened_on() {
     );
 }
 
+/// The page with a part of `tests/programs/materials` in its folder.
+fn page_with_material(file: &str) -> H {
+    let dir = folder();
+    let from = steps().join("../materials").join(file);
+    std::fs::copy(&from, dir.join("part.step")).unwrap_or_else(|e| panic!("{e}"));
+    let mut h = page_in(&dir, MockConfig::intui_lathe(), PANEL, Vec::new());
+    press(&mut h, "part.step");
+    wait_for(&mut h, "Turn round");
+    h
+}
+
+// Reference: the material Open CASCADE was given for the file (`materials/SOURCE.md`), C45, which
+// EN 10277 and IntuiCAM's list call by the same name.
+#[test]
+fn the_material_in_the_file_is_taken() {
+    let mut h = page_with_material("collar_shaft_material_occt.step");
+    h.get_by_label("From the file: C45, Carbon steel.");
+    assert!(enabled(&h, "Plan the part"));
+    picture(&mut h, "material");
+
+    // another choice by hand counts, and the note about the file's goes
+    choose(&mut h, "Material", "EN AW-6082");
+    assert!(h.query_by_label_contains("From the file").is_none());
+    assert!(enabled(&h, "Plan the part"));
+}
+
+// Reference: SolidCraft's "Steel" of 7.85 g/cm³ (`materials/SOURCE.md`) names no grade of
+// EN 10027-1; aluminium has about 2.7 g/cm³ (EN 573-3 alloys, EN 1999-1-1 clause 3.2.5).
+#[test]
+fn a_file_without_a_grade_asks_for_the_material() {
+    let mut h = page_with_material("cylinder_material_solidcraft.step");
+    h.get_by_label("The file says \"Steel\", not which grade: choose the material.");
+    assert!(!enabled(&h, "Plan the part"));
+    choose(&mut h, "Material", "C45");
+    assert!(h.query_by_label_contains("The file").is_none());
+    choose(&mut h, "Material", "EN AW-6082");
+    h.get_by_label_contains("The file gives a density: its 7.85 g/cm³ does not fit");
+}
+
 #[test]
 fn a_step_part_is_planned_as_intuicam_plans_it_and_runs() {
     let mut h = page(PANEL, table("collar_shaft.tbl"));

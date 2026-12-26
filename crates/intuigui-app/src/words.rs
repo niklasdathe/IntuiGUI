@@ -1,5 +1,5 @@
-//! IntuiCAM's fixed words in the language on the screen. IntuiCAM itself speaks English
-//! (IntuiGUI issue #167); its sentences, such as the notes on a program, stay English.
+//! IntuiCAM's fixed words in the language on the screen, as this screen calls them (IntuiGUI
+//! issue #167). Its sentences go through [`intuigui_core::intuicam::say`].
 
 use intuicam_analysis::features::FeatureKind;
 use intuicam_cam::OperationKind;
