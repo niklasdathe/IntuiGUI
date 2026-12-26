@@ -246,6 +246,12 @@ impl MachinePage {
         self.program = crate::program::ProgramPage::new(Some(dir));
     }
 
+    /// Offers the programs on these USB sticks on the program page. Goes after
+    /// [`set_program_dir`](Self::set_program_dir).
+    pub fn set_sticks(&mut self, sticks: crate::stick::Sticks) {
+        self.program.set_sticks(sticks);
+    }
+
     /// Draws the machine in 3D from its own model in `folder` (a `linuxcnc-lathe-sim`
     /// checkout: `machines.json` names each machine's model), read in the background.
     #[cfg(not(target_arch = "wasm32"))]

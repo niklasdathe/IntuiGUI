@@ -18,6 +18,12 @@ msgstr "Diese Seite neu laden"
 msgid "IntuiGUI on the lathe has been updated."
 msgstr "IntuiGUI an der Drehmaschine wurde aktualisiert."
 
+msgid "Scan the code again"
+msgstr "Code neu scannen"
+
+msgid "The lathe's screen shows a new code every time watching is switched on."
+msgstr "Die Drehmaschine zeigt bei jedem Einschalten des Zusehens einen neuen Code."
+
 msgid "Looking for the lathe"
 msgstr "Drehmaschine wird gesucht"
 
@@ -490,8 +496,8 @@ msgstr "Telefone können nicht zusehen: {e}."
 msgid "Watch on a phone: on"
 msgstr "Am Telefon zusehen: an"
 
-msgid "Point the phone's camera at the code. The phone has to be in the same network. Watching now: {viewers}."
-msgstr "Die Kamera des Telefons auf den Code richten. Das Telefon muss im selben Netz sein. Es sehen zu: {viewers}."
+msgid "Point the phone's camera at the code. The phone has to be in the same network. Only someone with this code can watch; it is a new one every time. Watching now: {viewers}."
+msgstr "Die Kamera des Telefons auf den Code richten. Das Telefon muss im selben Netz sein. Nur wer diesen Code hat, kann zusehen; er ist jedes Mal neu. Es sehen zu: {viewers}."
 
 msgid "This computer is in no network, so no phone can reach it."
 msgstr "Dieser Rechner ist in keinem Netz, kein Telefon kann ihn erreichen."
@@ -577,10 +583,53 @@ msgid "By name"
 msgstr "Nach Name"
 
 msgid "Newest first"
-msgstr "Neueste zuerst"
+msgstr "Neueste"
 
 msgid "No programs in this folder."
 msgstr "Keine Programme in diesem Ordner."
+
+msgid "USB stick: {}"
+msgstr "USB-Stick: {}"
+
+msgid "USB stick: {trail}"
+msgstr "USB-Stick: {trail}"
+
+msgid "The USB stick {n} cannot be read. Use one formatted as FAT32 or exFAT."
+msgstr "Der USB-Stick {n} ist nicht lesbar. Bitte einen mit FAT32 oder exFAT formatierten verwenden."
+
+msgid "Press a file to copy it to {to} and open it."
+msgstr "Datei drücken, um sie nach {to} zu kopieren und zu öffnen."
+
+msgid "Copying {}"
+msgstr "{} wird kopiert"
+
+msgid "{} is copied. You can pull the stick out."
+msgstr "{} ist kopiert. Der Stick kann abgezogen werden."
+
+msgid "The stick was pulled out before {} was copied."
+msgstr "Der Stick wurde abgezogen, bevor {} kopiert war."
+
+msgid "Not copied. {e}"
+msgstr "Nicht kopiert. {e}"
+
+msgid "{to} already holds a different {}. Replace it with the one from the stick?"
+msgstr "In {to} liegt schon eine andere Datei {}. Durch die vom Stick ersetzen?"
+
+msgid "Wait until the running program has ended."
+msgstr "Bitte warten, bis das laufende Programm beendet ist."
+
+msgid "Keep what is there"
+msgstr "Vorhandene behalten"
+
+msgid "Replace"
+msgstr "Ersetzen"
+
+# app/src/stick
+msgid "{} is not a file."
+msgstr "{} ist keine Datei."
+
+msgid "{} is larger than {} MB."
+msgstr "{} ist größer als {} MB."
 
 # app/src/report
 msgid "OK"

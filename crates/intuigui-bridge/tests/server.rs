@@ -39,7 +39,13 @@ fn ask(s: &Server, request: &str) -> (String, Vec<u8>) {
     (head, all[end + 4..].to_vec())
 }
 
+/// `path` below the key, as the page's own links go.
 fn get(s: &Server, path: &str) -> (String, Vec<u8>) {
+    get_bare(s, &format!("/{}{path}", s.key()))
+}
+
+/// `path` as somebody asks who knows only the address.
+fn get_bare(s: &Server, path: &str) -> (String, Vec<u8>) {
     ask(
         s,
         &format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"),
@@ -54,7 +60,10 @@ struct Events(TcpStream, Vec<u8>);
 impl Events {
     fn open(s: &Server) -> Events {
         let mut e = Events(
-            send(s, "GET /feed HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+            send(
+                s,
+                &format!("GET /{}/feed HTTP/1.1\r\nHost: localhost\r\n\r\n", s.key()),
+            ),
             Vec::new(),
         );
         let head = e.block().unwrap_or_else(|| panic!("no answer"));
@@ -119,7 +128,10 @@ fn only_reading_is_allowed() {
             assert!(head.contains("\r\nAllow: GET, HEAD\r\n"), "{head}");
         }
     }
-    let (head, body) = ask(&s, "HEAD / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    let (head, body) = ask(
+        &s,
+        &format!("HEAD /{}/ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", s.key()),
+    );
     assert!(head.contains("Content-Length: 15"), "{head}");
     assert!(body.is_empty());
 }
@@ -131,8 +143,12 @@ fn the_feed_cannot_be_turned_into_a_two_way_channel() {
     let s = server();
     let mut c = send(
         &s,
-        "GET /feed HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
-         Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+        &format!(
+            "GET /{}/feed HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\n\
+             Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+             Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+            s.key()
+        ),
     );
     let mut first = [0; 13];
     c.read_exact(&mut first).unwrap_or_else(|e| panic!("{e}"));
@@ -156,11 +172,46 @@ fn only_the_page_s_files_are_served() {
         "/%2e%2e/Cargo.toml",
         "//etc/passwd",
         "/etc/passwd",
-        "",
+        "//",
     ] {
         let (head, _) = get(&s, path);
         assert!(head.starts_with("HTTP/1.1 404 "), "{path}: {head}");
     }
+}
+
+// Reference: RFC 9110 sections 15.5.4 (403) and 15.4.9 (308), and the key the server itself
+// says: without it nothing of the lathe or the page is given out, whatever is asked for.
+#[test]
+fn without_the_key_there_is_nothing_to_see() {
+    let s = server();
+    s.publish(snapshot("private"), Some("private"));
+    let key = s.key();
+    let other = server();
+    assert_ne!(key, other.key());
+    for path in [
+        "/".to_string(),
+        "/feed".into(),
+        "/program".into(),
+        "/viewer.wasm".into(),
+        format!("/feed?{key}"),
+        format!("/?key={key}"),
+        format!("//{key}/feed"),
+        format!("/{}/feed", other.key()),
+        format!("/{}/feed", &key[1..]),
+        format!("/{key}{key}/feed"),
+        format!("/{}/feed", key.to_uppercase()),
+    ] {
+        let (head, body) = get_bare(&s, &path);
+        assert!(head.starts_with("HTTP/1.1 403 "), "{path}: {head}");
+        let body = String::from_utf8_lossy(&body);
+        assert!(body.contains("Scan the code"), "{body}");
+        for told in [&head, &*body] {
+            assert!(!told.contains("private") && !told.contains(key), "{told}");
+        }
+    }
+    let (head, _) = get_bare(&s, &format!("/{key}"));
+    assert!(head.starts_with("HTTP/1.1 308 "), "{head}");
+    assert!(head.contains(&format!("Location: /{key}/\r\n")), "{head}");
 }
 
 // Reference: RFC 9110 section 15.5.20 (421 Misdirected Request): the request names a host
@@ -171,6 +222,7 @@ fn a_foreign_host_name_gets_nothing() {
     s.publish(snapshot("private"), None);
     for host in ["Host: evil.example:8080\r\n", ""] {
         for path in ["/", "/feed", "/program"] {
+            let path = format!("/{}{path}", s.key());
             let (head, body) = ask(&s, &format!("GET {path} HTTP/1.1\r\n{host}\r\n"));
             assert!(head.starts_with("HTTP/1.1 421 "), "{head}");
             assert!(!String::from_utf8_lossy(&body).contains("private"));

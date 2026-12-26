@@ -20,7 +20,9 @@ fn folder() -> PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("intuigui-tour-{}-{n}", std::process::id()));
-    std::fs::create_dir_all(dir.join("Customer parts")).unwrap_or_else(|e| panic!("{e}"));
+    for d in ["Customer parts", ".stick"] {
+        std::fs::create_dir_all(dir.join(d)).unwrap_or_else(|e| panic!("{e}"));
+    }
     for (from, to) in [
         ("tests/programs/jobs/collar.ngc", "collar.ngc"),
         ("tests/programs/jobs/collar.intuijob", "collar.intuijob"),
@@ -32,6 +34,9 @@ fn folder() -> PathBuf {
         ("tests/programs/faults/no_feed.ngc", "plain.ngc"),
         ("tests/programs/scans/collar_shaft.json", "scanned.json"),
         ("tests/programs/steps/showcase_shaft.step", "shaft.step"),
+        // on the stick
+        ("tests/programs/jobs/collar.ngc", ".stick/shaft_24.ngc"),
+        ("tests/programs/faults/no_feed.ngc", ".stick/collar.ngc"),
     ] {
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join(from);
         std::fs::copy(&from, dir.join(to)).unwrap_or_else(|e| panic!("{}: {e}", from.display()));
@@ -41,7 +46,18 @@ fn folder() -> PathBuf {
 
 pub fn open(size: egui::Vec2) -> H {
     let mut gui = IntuiGui::new(Box::new(MockLathe::new(MockConfig::intui_lathe())));
-    gui.machine.set_program_dir(folder());
+    let dir = folder();
+    let stick = |name: &str, folder| intuigui_app::stick::Stick {
+        name: name.into(),
+        folder,
+    };
+    let sticks = vec![
+        stick("INTUI", Some(dir.join(".stick"))),
+        stick("Ultra Fit", None),
+    ];
+    gui.machine.set_program_dir(dir);
+    gui.machine
+        .set_sticks(std::sync::Arc::new(std::sync::Mutex::new(sticks)));
     gui.machine
         .set_scanner(intuigui_app::scan_cycle::Scanner::simulated());
     let mut h = Harness::builder()
@@ -151,6 +167,16 @@ pub fn tour(
 
     press(h, t("Program"));
     see(h, "program-empty");
+    h.get_by_label_contains("INTUI").click();
+    wait_for(h, "shaft_24.ngc");
+    see(h, "program-stick");
+    press(h, "collar.ngc");
+    wait_for(h, t("Keep what is there"));
+    see(h, "program-stick-replace");
+    press(h, t("Keep what is there"));
+    press(h, "shaft_24.ngc");
+    wait_for(h, "collar_unsafe.ngc");
+    see(h, "program-stick-copied");
     press(h, "collar.ngc");
     see(h, "program-checked");
     press(h, "collar_unsafe.ngc");

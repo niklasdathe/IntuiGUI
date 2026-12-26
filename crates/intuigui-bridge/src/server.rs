@@ -7,8 +7,12 @@
 //! Who gets an answer: only addresses of the local network (RFC 1918, RFC 3927 and this
 //! machine), and only requests that name the machine by its address, `localhost` or a
 //! `.local` name (RFC 6762), so that a web page from elsewhere cannot read the feed by
-//! pointing its own name at the lathe (DNS rebinding). There is no password: whoever is in
-//! the network may look while the operator has the viewer switched on.
+//! pointing its own name at the lathe (DNS rebinding).
+//!
+//! Everything lies below a key, `http://192.168.1.5:8080/KEY/`, that each server draws anew
+//! and that the QR code on the lathe's screen holds. Whoever has only the address gets
+//! nothing but the hint to scan the code (issue #155). The connection is not encrypted: the
+//! key keeps out onlookers, not somebody who records the network.
 
 use intuigui_words::tr;
 use std::collections::BTreeMap;
@@ -32,6 +36,10 @@ const REQUEST_TIME: Duration = Duration::from_secs(5);
 /// How long a write may hang on a phone that went away.
 const WRITE_TIME: Duration = Duration::from_secs(5);
 const ACCEPT_EVERY: Duration = Duration::from_millis(50);
+
+/// Random bytes in the key: 80 bits, above the 64 bits that OWASP's Session Management Cheat
+/// Sheet ("Session ID Entropy") asks for, and short enough to type into a computer.
+const KEY_BYTES: usize = 10;
 
 /// Only our own server is spoken to, and no other page may frame it. The page's start
 /// script is written into it by trunk, hence `unsafe-inline`.
@@ -57,7 +65,7 @@ impl Page {
                 page.add(name, std::fs::read(&path).map_err(say)?);
             }
         }
-        if page.files.contains_key("/") {
+        if page.files.contains_key("") {
             Ok(page)
         } else {
             Err(format!("{}: no index.html", dir.display()))
@@ -75,12 +83,8 @@ impl Page {
             "svg" => "image/svg+xml",
             _ => return,
         };
-        let path = if name == "index.html" {
-            "/".to_string()
-        } else {
-            format!("/{name}")
-        };
-        self.files.insert(path, (kind, bytes.into()));
+        let path = if name == "index.html" { "" } else { name };
+        self.files.insert(path.into(), (kind, bytes.into()));
     }
 }
 
@@ -95,11 +99,14 @@ struct Latest {
     program: Arc<str>,
     revision: u64,
     connections: usize,
+    /// Those of them that follow the feed.
+    viewers: usize,
     stop: bool,
 }
 
 #[derive(Debug)]
 struct Shared {
+    key: String,
     latest: Mutex<Latest>,
     changed: Condvar,
 }
@@ -131,7 +138,9 @@ impl Server {
         let listener = TcpListener::bind(address).map_err(say)?;
         listener.set_nonblocking(true).map_err(say)?;
         let address = listener.local_addr().map_err(say)?;
+        let key = new_key().map_err(|e| format!("{address}: {e}"))?;
         let shared = Arc::new(Shared {
+            key,
             latest: Mutex::new(Latest {
                 json: String::new(),
                 change: 0,
@@ -139,6 +148,7 @@ impl Server {
                 program: "".into(),
                 revision: 0,
                 connections: 0,
+                viewers: 0,
                 stop: false,
             }),
             changed: Condvar::new(),
@@ -163,9 +173,14 @@ impl Server {
         self.address
     }
 
-    /// How many viewers follow the feed or load the page now.
+    /// The key: everything served lies below `/KEY/`. Another one for every server.
+    pub fn key(&self) -> &str {
+        &self.shared.key
+    }
+
+    /// How many viewers follow the feed now.
     pub fn viewers(&self) -> usize {
-        self.shared.lock().connections
+        self.shared.lock().viewers
     }
 
     /// Publishes what the lathe's screen shows now and the text of the loaded program.
@@ -214,6 +229,39 @@ pub fn local_address() -> Option<Ipv4Addr> {
     }
 }
 
+/// A key nobody can guess, in the letters of base32 (RFC 4648 section 6) in lower case: no
+/// digit in it looks like a letter.
+fn new_key() -> Result<String, getrandom::Error> {
+    const LETTERS: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
+    let mut random = [0; KEY_BYTES];
+    getrandom::fill(&mut random)?;
+    Ok(random
+        .chunks(5)
+        .flat_map(|five| {
+            let bits = five.iter().fold(0_u64, |b, x| b << 8 | u64::from(*x));
+            (0..8)
+                .rev()
+                .map(move |i| char::from(LETTERS[(bits >> (5 * i) & 31) as usize]))
+        })
+        .collect())
+}
+
+/// What `path` names below the key, without the `/` before it; `None` without the right key.
+/// `Some(None)` for the key alone, to which the last `/` is missing.
+fn below<'a>(path: &'a str, key: &str) -> Option<Option<&'a str>> {
+    let path = path.strip_prefix('/')?;
+    let (given, rest) = match path.split_once('/') {
+        Some((given, rest)) => (given, Some(rest)),
+        None => (path, None),
+    };
+    // Every byte is looked at, so that the time taken does not tell how many were right.
+    let differs = given
+        .bytes()
+        .zip(key.bytes())
+        .fold(0, |d, (a, b)| d | (a ^ b));
+    (given.len() == key.len() && differs == 0).then_some(rest)
+}
+
 fn accept(listener: &TcpListener, shared: &Arc<Shared>, page: &Arc<Page>) {
     loop {
         if shared.lock().stop {
@@ -258,6 +306,22 @@ impl Connection {
 impl Drop for Connection {
     fn drop(&mut self) {
         self.shared.lock().connections -= 1;
+    }
+}
+
+/// Counts itself among the viewers as long as it lives.
+struct Viewer<'a>(&'a Shared);
+
+impl<'a> Viewer<'a> {
+    fn new(shared: &'a Shared) -> Viewer<'a> {
+        shared.lock().viewers += 1;
+        Viewer(shared)
+    }
+}
+
+impl Drop for Viewer<'_> {
+    fn drop(&mut self) {
+        self.0.lock().viewers -= 1;
     }
 }
 
@@ -336,11 +400,21 @@ fn serve(mut stream: TcpStream, connection: &Connection, page: &Page) -> std::io
         let why = "Too many viewers at once.\n";
         return answer(&mut stream, "503 Service Unavailable", why, with_body);
     }
-    match target.split('?').next().unwrap_or_default() {
-        FEED_PATH if with_body => feed(&mut stream, &connection.shared),
+    let shared = &connection.shared;
+    let path = target.split('?').next().unwrap_or_default();
+    let path = match below(path, &shared.key) {
+        Some(Some(path)) => path,
+        Some(None) => return to_the_page(&mut stream, &shared.key),
+        None => {
+            let why = "Scan the code on the lathe's screen to watch. It changes every time.\n";
+            return answer(&mut stream, "403 Forbidden", why, with_body);
+        }
+    };
+    match path {
+        FEED_PATH if with_body => feed(&mut stream, shared),
         FEED_PATH => send(&mut stream, "200 OK", "text/event-stream", None, &[], false),
         PROGRAM_PATH => {
-            let text = connection.shared.lock().program.clone();
+            let text = shared.lock().program.clone();
             let kind = "text/plain; charset=utf-8";
             send(
                 &mut stream,
@@ -363,6 +437,17 @@ fn serve(mut stream: TcpStream, connection: &Connection, page: &Page) -> std::io
             None => answer(&mut stream, "404 Not Found", "Not here.\n", with_body),
         },
     }
+}
+
+/// Sends a browser from `/KEY` to `/KEY/`, where the page's own links are right (RFC 9110
+/// section 15.4.9).
+fn to_the_page(stream: &mut TcpStream, key: &str) -> std::io::Result<()> {
+    write!(
+        stream,
+        "HTTP/1.1 308 Permanent Redirect\r\nLocation: /{key}/\r\nContent-Length: 0\r\n\
+         Connection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n\r\n"
+    )?;
+    stream.flush()
 }
 
 fn answer(stream: &mut TcpStream, code: &str, why: &str, with_body: bool) -> std::io::Result<()> {
@@ -408,6 +493,7 @@ fn send(
 /// Sends the newest snapshot whenever it changes, and once per heartbeat. A slow phone
 /// skips snapshots; it never gets a backlog.
 fn feed(stream: &mut TcpStream, shared: &Shared) -> std::io::Result<()> {
+    let _viewer = Viewer::new(shared);
     send(stream, "200 OK", "text/event-stream", None, &[], false)?;
     let mut sent = 0;
     loop {
@@ -460,6 +546,45 @@ mod tests {
         ] {
             let parsed: IpAddr = ip.parse().unwrap_or_else(|e| panic!("{e}"));
             assert_eq!(is_local(parsed), local, "{ip}");
+        }
+    }
+
+    // Reference: RFC 4648 section 6 (the base32 alphabet, 8 letters for 5 bytes) and OWASP's
+    // Session Management Cheat Sheet (64 bits of entropy at least).
+    #[test]
+    fn every_key_is_new_and_long_enough() {
+        let keys: std::collections::BTreeSet<String> = (0..1000)
+            .map(|_| new_key().unwrap_or_else(|e| panic!("{e}")))
+            .collect();
+        assert_eq!(keys.len(), 1000);
+        let mut letters = std::collections::BTreeSet::new();
+        for k in &keys {
+            assert!(k.len() * 5 >= 64, "{k}");
+            letters.extend(k.chars());
+        }
+        let alphabet = ('a'..='z').chain('2'..='7');
+        assert_eq!(letters, alphabet.collect());
+    }
+
+    // No outside reference: what counts as the right key.
+    #[test]
+    fn only_the_whole_key_opens() {
+        for (path, inside) in [
+            ("/abc/", Some(Some(""))),
+            ("/abc/feed", Some(Some("feed"))),
+            ("/abc/../x", Some(Some("../x"))),
+            ("/abc", Some(None)),
+            ("/ab/feed", None),
+            ("/abcd/feed", None),
+            ("/abd/feed", None),
+            ("/ABC/feed", None),
+            ("//feed", None),
+            ("/feed", None),
+            ("abc/", None),
+            ("/", None),
+            ("", None),
+        ] {
+            assert_eq!(below(path, "abc"), inside, "{path}");
         }
     }
 

@@ -227,6 +227,7 @@ fn window() -> Result<(), String> {
                 gui.keep_settings(path);
             }
             gui.machine.set_program_dir(program_dir());
+            gui.machine.set_sticks(intuigui_app::stick::watch());
             if let Some(s) = scanner {
                 gui.machine.set_scanner(s);
             }

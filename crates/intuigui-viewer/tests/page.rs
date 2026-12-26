@@ -222,6 +222,16 @@ fn another_version_asks_to_load_the_page_again() {
     assert_eq!(h.state().page.news(0.0), News::OtherVersion);
 }
 
+// No outside reference: a page whose key the lathe no longer takes says what to do.
+#[test]
+fn an_old_code_has_to_be_scanned_again() {
+    let mut h = cutting(PHONE, 19);
+    h.state_mut().page.refused();
+    steps(&mut h);
+    h.get_by_label("Scan the code again");
+    assert!(h.query_by_label("Running program").is_none());
+}
+
 #[test]
 fn messages_and_a_lost_controller_are_shown() {
     let mut h = harness(PHONE);

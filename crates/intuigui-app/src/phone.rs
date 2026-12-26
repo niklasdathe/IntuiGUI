@@ -4,7 +4,8 @@
 //! What is published is a copy of what this screen has read; `intuigui-bridge` hands it
 //! on. Nothing comes back: the server has no way to this screen or the controller. It is
 //! off until the operator switches it on (or `--viewer` does), and off again after a
-//! restart.
+//! restart. The address holds a key, new every time, so only who sees the code can watch
+//! (issue #155).
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -86,9 +87,9 @@ pub fn snapshot(page: &MachinePage) -> Snapshot {
     s
 }
 
-/// The address a phone opens, as text and QR code.
-pub fn link(ip: Ipv4Addr, port: u16) -> String {
-    format!("http://{ip}:{port}/")
+/// The address a phone opens, as text and QR code. Without the `key` the server shows nothing.
+pub fn link(ip: Ipv4Addr, port: u16, key: &str) -> String {
+    format!("http://{ip}:{port}/{key}/")
 }
 
 impl Phone {
@@ -179,16 +180,17 @@ impl Phone {
         let on = self
             .server
             .as_ref()
-            .map(|s| (s.address().port(), s.viewers()));
-        match (on, local_address()) {
-            (Some((port, viewers)), Some(ip)) => {
-                let link = link(ip, port);
+            .map(|s| (s.address().port(), s.key().to_string(), s.viewers()));
+        match (&on, local_address()) {
+            (Some((port, key, viewers)), Some(ip)) => {
+                let link = link(ip, *port, key);
                 ui.vertical_centered(|ui| code(ui, &link));
                 ui.label(RichText::new(&link).font(text::body()));
                 ui.label(
                     RichText::new(tr!(
                         "Point the phone's camera at the code. The phone has to be in the \
-                         same network. Watching now: {viewers}."
+                         same network. Only someone with this code can watch; it is a new \
+                         one every time. Watching now: {viewers}."
                     ))
                     .font(text::small()),
                 );

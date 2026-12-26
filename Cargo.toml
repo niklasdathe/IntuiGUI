@@ -30,6 +30,8 @@ toml = { version = "1", default-features = false, features = ["parse", "serde", 
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = "0.3"
+# Random numbers of the operating system, for the key in the viewer's address.
+getrandom = "0.4"
 # The QR code that opens the viewer on a phone; the tests read it back with rqrr.
 qrcodegen = "1.8"
 rqrr = "0.11"
