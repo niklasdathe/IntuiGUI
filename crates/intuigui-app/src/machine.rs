@@ -208,7 +208,7 @@ pub struct MachinePage {
     tools: crate::tools::ToolsPage,
     stop: crate::stop::StopWatch,
     by_hand: crate::by_hand::ByHand,
-    bar_pull: crate::stop::BarPull,
+    between: crate::stop::BetweenStarts,
     /// A note at the end of the page tabs on every page, such as the browser demo's
     /// "not a machine" line.
     pub notice: Option<fn() -> &'static str>,
@@ -259,7 +259,7 @@ impl MachinePage {
             tools: crate::tools::ToolsPage::default(),
             stop: crate::stop::StopWatch::default(),
             by_hand: crate::by_hand::ByHand::default(),
-            bar_pull: crate::stop::BarPull::default(),
+            between: crate::stop::BetweenStarts::default(),
             controller,
         }
     }
@@ -429,7 +429,10 @@ impl MachinePage {
             let at = self.started.elapsed();
             for e in events {
                 match e {
-                    Event::Error(m) => self.log.push(at, Kind::Error, m),
+                    Event::Error(m) => {
+                        self.program.stopped_itself(&m);
+                        self.log.push(at, Kind::Error, m);
+                    }
                     Event::Message(m) => self.log.push(at, Kind::Message, m),
                 }
             }
@@ -438,7 +441,7 @@ impl MachinePage {
 
     pub(crate) fn send_all(&mut self, label: &str, commands: &[Command]) {
         for c in commands {
-            if let Some(why) = self.program.refuses(c).or(self.bar_pull.refuses(c)) {
+            if let Some(why) = self.program.refuses(c) {
                 let text = format!("{label}: {why}.");
                 self.log.push(self.started.elapsed(), Kind::Refused, text);
                 break;
@@ -446,6 +449,7 @@ impl MachinePage {
             let sent = self.controller.command(c);
             if sent.is_ok() {
                 self.stop.sent(c);
+                self.program.sent(c);
             }
             if let Err(e) = sent {
                 self.log.push(
@@ -524,18 +528,27 @@ impl MachinePage {
         let asks = self
             .program
             .running(&status)
-            .and_then(|p| self.stop.asks(&status, p));
-        let led = self.bar_pull.step(asks.as_deref(), &status);
-        let asks = led.or_else(|| asks.map(crate::stop::in_words));
-        self.program.set_stuck(self.bar_pull.is_pushed());
+            .and_then(|(p, stops)| self.stop.asks(&status, p, stops))
+            .map(crate::stop::in_words);
+        let ready = is_ready(&status);
+        let says = self.program.between_starts();
+        let led = self.between.step(says, &status, ready);
+        let waits = says.is_some() && self.between.is_waiting(&status);
+        self.program.set_waits_for_lid(waits);
+        let asks = asks.or(led);
         let asks = asks.or_else(|| {
             is_ready(&status)
                 .then(|| self.program.next_words(&status))
                 .flatten()
         });
+        let mut head = headline(&status);
+        // ready, but in the middle of a part
+        if ready && let Some(title) = self.program.unfinished() {
+            (head.role, head.title) = (Role::Abnormal, title);
+        }
         banner(
             ui,
-            &headline(&status),
+            &head,
             asks.as_deref(),
             &format!("{} · {caps}", mode_words(status.mode)),
         );
@@ -699,12 +712,7 @@ impl MachinePage {
             // Middle: the next step, the spindle, coolant and overrides.
             let page = &mut *ui;
             let ui = &mut cols[1];
-            // from a pushed bar stop only Stop program leads on
-            let on = |a: &Action| {
-                let refused = |c| self.bar_pull.refuses(c).is_some();
-                !a.commands.iter().any(refused)
-            };
-            if let Some(a) = next_step(status).filter(on) {
+            if let Some(a) = next_step(status) {
                 let r = motion_button(ui, a.label, Role::Mandatory);
                 if a.commands == [Command::Pause] {
                     pad::keep_clear(ui.ctx(), r.rect, Clear::Stops);

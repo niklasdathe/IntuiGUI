@@ -16,12 +16,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use egui::{Button, Frame, RichText, ScrollArea, Ui};
 use intuicam_job::Finding;
+use intuicam_tooling::MachineProfile;
 use intuigui_core::intuicam::say;
 use intuigui_core::job::{self, JobCheck, ToolProblem};
 use intuigui_core::readback::{self, Plain};
 use intuigui_protocol::{
-    Axis, Capabilities, Command, Lid, MachineState, MachineStatus, OperatingMode, ProgramState,
-    ToolEntry, WORK_OFFSETS,
+    Axis, AxisValues, Capabilities, Command, Lid, MachineState, MachineStatus, OperatingMode,
+    ProgramState, ToolEntry, WORK_OFFSETS,
 };
 use intuigui_words::tr;
 
@@ -33,6 +34,7 @@ use crate::pad::{self, Clear};
 use crate::part::{self, OpenPart};
 use crate::scan::{self, CutEnd, Made, OpenScan};
 use crate::scan_cycle::{self, Ask, ScanCycle, Scanner, Subject};
+use crate::stop::Stops;
 use crate::tools;
 
 /// Beside the programs while the scanner stands in front.
@@ -162,17 +164,26 @@ pub struct ProgramPage {
     /// The part that the picked program only parts off is turned and still in the chuck
     /// (issue #193). A planned part keeps that itself ([`OpenPart::holds_back`]).
     turned: bool,
-    /// Why the program must not go on from its stop, if it must not.
-    stuck: bool,
+    /// Where the picked program stops for the operator.
+    stops: Stops,
+    /// The program has ended to be started again, and the lid was not opened yet.
+    waits_for_lid: bool,
+    /// Why the program refused to go on, in words, until it runs again.
+    refused: Option<String>,
     /// Height the run controls took last, for the upright layout.
     controls_height: f32,
 }
 
 /// What the picked program has done since it was picked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 enum Ran {
     No,
     Now,
+    /// It has ended to be started again: what it said, and where the slides stand.
+    UntilStart {
+        says: String,
+        at: AxisValues,
+    },
     ToItsEnd,
 }
 
@@ -261,6 +272,16 @@ pub fn run_controls(s: &MachineStatus, has_program: bool, check: &JobCheck) -> R
     }
 }
 
+/// Whether the slides have left the place `from` where a program ended to be started again, by
+/// more than a push on the bar: as far as IntuiCAM's program looks for itself there.
+fn has_left(from: &AxisValues, now: &AxisValues) -> bool {
+    let by = |a: Axis| {
+        let of = |v: &AxisValues| v.iter().find(|(x, _)| *x == a).map_or(0.0, |(_, v)| *v);
+        (of(now) - of(from)).abs()
+    };
+    by(Axis::Z) >= MachineProfile::BAR_STOP_BACK_OFF - 1.0 || by(Axis::X) >= 1.0
+}
+
 /// Whether the axes can be moved to touch something.
 fn on_and_homed(s: &MachineStatus) -> bool {
     s.state == MachineState::On && !s.homed.is_empty() && s.homed.iter().all(|(_, h)| *h)
@@ -314,7 +335,9 @@ impl ProgramPage {
             hold: crate::hold::Hold::default(),
             hold_for: None,
             editor: None,
-            stuck: false,
+            stops: Stops::default(),
+            waits_for_lid: false,
+            refused: None,
             in_front: false,
             controls_height: 0.0,
         }
@@ -402,6 +425,7 @@ impl ProgramPage {
         self.picked = None;
         self.cycle = None;
         self.ran = Ran::No;
+        self.refused = None;
         self.plain = None;
         self.project = None;
         if let Some((s, _)) = self.scan.take() {
@@ -650,6 +674,7 @@ impl ProgramPage {
     /// Reads the toolpath, the steps and the planned time of `text`.
     fn draw(&mut self, text: &str) {
         self.backplot = Some(crate::backplot::Backplot::read(text));
+        self.stops = Stops::of(text);
         let machine = self.machine.as_deref();
         self.steps = Some(crate::steps::Steps::read(text, machine));
         // the same file read again is for the same blank
@@ -728,6 +753,16 @@ impl ProgramPage {
     /// Reads the picked program again just before it starts, so a file changed since it
     /// was picked is checked as it is now. `false` when it may not start.
     fn recheck(&mut self) -> bool {
+        let (ran, before) = (self.ran.clone(), self.selected.clone());
+        let may = self.read_again();
+        // the same program goes on where it ended
+        if matches!(ran, Ran::UntilStart { .. }) && self.selected == before {
+            self.ran = ran;
+        }
+        may
+    }
+
+    fn read_again(&mut self) -> bool {
         let Some(path) = self.picked.clone() else {
             return false;
         };
@@ -943,10 +978,42 @@ impl ProgramPage {
         self.backplot.as_ref()
     }
 
-    /// The lines of the program the controller has open, if it is the one shown here.
-    pub fn running(&self, status: &MachineStatus) -> Option<&[String]> {
+    /// The lines of the program the controller has open, and where it stops, if it is the one
+    /// shown here.
+    pub fn running(&self, status: &MachineStatus) -> Option<(&[String], &Stops)> {
         let (path, lines) = self.selected.as_ref()?;
-        (status.program == Some(path.display().to_string())).then_some(lines)
+        (status.program == Some(path.display().to_string())).then_some((lines, &self.stops))
+    }
+
+    /// What the program said when it ended to be started again, until it is.
+    pub fn between_starts(&self) -> Option<&str> {
+        match &self.ran {
+            Ran::UntilStart { says, .. } => Some(says),
+            _ => None,
+        }
+    }
+
+    /// What to call a program that is not finished although nothing runs.
+    pub fn unfinished(&self) -> Option<&'static str> {
+        if self.refused.is_some() {
+            return Some(tr!("Program stopped"));
+        }
+        self.between_starts().map(|_| tr!("Program waits"))
+    }
+
+    /// A command the controller accepted.
+    pub(crate) fn sent(&mut self, c: &Command) {
+        if matches!(c, Command::Run { .. } | Command::Step) {
+            self.refused = None;
+        }
+    }
+
+    /// The controller reports `error`: the picked program may have stopped itself with it.
+    pub(crate) fn stopped_itself(&mut self, error: &str) {
+        if let Some(why) = crate::stop::refused(error) {
+            self.refused = Some(why);
+            self.ran = Ran::No;
+        }
     }
 
     /// Feed a status read to the toolpath's trace, while the picked program is the one
@@ -974,10 +1041,10 @@ impl ProgramPage {
             && status.program == picked
             && let Some(p) = &mut self.part
         {
-            p.observe(
-                status.program_state != ProgramState::Idle
-                    && status.mode == OperatingMode::Automatic,
-            );
+            let runs = status.program_state != ProgramState::Idle
+                && status.mode == OperatingMode::Automatic;
+            // the bar stays in the chuck between two starts of one program
+            p.observe(runs || matches!(self.ran, Ran::UntilStart { .. }));
         }
     }
 
@@ -1034,15 +1101,37 @@ impl ProgramPage {
         if here && runs && !scans && status.mode == OperatingMode::Automatic {
             if self.ran != Ran::Now {
                 self.began = Some(web_time::Instant::now());
+                // the time between two starts is the operator's
+                if self.between_starts().is_none() {
+                    self.took = std::time::Duration::ZERO;
+                }
             }
             self.ran = Ran::Now;
         } else if !runs && self.ran == Ran::Now {
             let last = self.backplot.as_ref().and_then(|b| b.cutting_lines());
-            let whole = here && last.is_some_and(|(_, l)| status.program_line as usize >= l);
+            let line = status.program_line as usize;
+            let whole = here && last.is_some_and(|(_, l)| line >= l);
+            let says = (self.selected.as_ref())
+                .filter(|_| here && status.state == MachineState::On)
+                .and_then(|(_, p)| self.stops.ended_at(p, line));
+            self.took += self
+                .began
+                .take()
+                .map_or_else(Default::default, |t| t.elapsed());
+            if let Some(says) = says {
+                let at = status.machine_position.clone();
+                self.ran = Ran::UntilStart { says, at };
+                return;
+            }
             self.ran = if whole { Ran::ToItsEnd } else { Ran::No };
-            self.took = self.began.take().map_or(self.took, |t| t.elapsed());
             // the part is off, or no longer as it was turned
             self.turned = false;
+        } else if let Ran::UntilStart { at, .. } = &self.ran
+            && on_and_homed(status)
+            && has_left(at, &status.machine_position)
+        {
+            // it does not find itself there, and begins from its first line
+            self.ran = Ran::No;
         }
     }
 
@@ -1214,6 +1303,9 @@ impl ProgramPage {
 
     /// What comes next, for the state bar of a machine that is ready.
     pub fn next_words(&self, status: &MachineStatus) -> Option<String> {
+        if self.refused.is_some() {
+            return self.refused.clone();
+        }
         if self.is_done(status) {
             let s = self.took.as_secs();
             let time = format!("{}:{:02}", s / 60, s % 60);
@@ -1287,9 +1379,9 @@ impl ProgramPage {
         self.part.is_none() && self.check.after().is_some() && !self.turned
     }
 
-    /// Takes whether the program must not go on from the stop where it stands.
-    pub fn set_stuck(&mut self, stuck: bool) {
-        self.stuck = stuck;
+    /// Takes whether the lid has to be opened before the program is started again.
+    pub fn set_waits_for_lid(&mut self, waits: bool) {
+        self.waits_for_lid = waits;
     }
 
     /// Opens the set-up of a scan. Returns the work offset the part has, if it is not the
@@ -1593,8 +1685,11 @@ impl ProgramPage {
             controls.why_not = Some(tr!("Save the program or close it first.").into());
         }
         let can_edit = expert && idle && self.can_edit();
-        if self.stuck {
-            (controls.resume, controls.step) = (false, false);
+        if self.waits_for_lid {
+            (controls.run, controls.step) = (false, false);
+            controls.why_not = controls.why_not.or_else(|| {
+                Some(tr!("Open the lid first, the program waits for your hand.").into())
+            });
         }
         if let Some((s, _)) = &self.scan
             && s.holds_back()

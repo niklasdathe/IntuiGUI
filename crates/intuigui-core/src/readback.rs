@@ -233,6 +233,7 @@ impl Found {
             source: Source::Readback,
             severity,
             message,
+            action: None,
         };
         self.0.push((kind, finding));
     }
