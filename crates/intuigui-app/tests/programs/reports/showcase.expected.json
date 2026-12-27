@@ -1,7 +1,7 @@
 {
   "header": {
-    "number": "20261226T171023Z-showcase",
-    "issued": "2026-12-26",
+    "number": "20261227T031728Z-showcase",
+    "issued": "2026-12-27",
     "measured_on": "",
     "owner": "",
     "place": "",
@@ -327,10 +327,10 @@
       "kind": "Thread",
       "side": "Outer",
       "label": "M24x1.5-6g",
-      "source": "ISO 965-1",
+      "source": "ISO 965-1, limits of the pitch diameter",
       "limits": [
-        null,
-        null
+        22.843721420742508,
+        22.993721420742506
       ],
       "nominal": 24.0,
       "at": [

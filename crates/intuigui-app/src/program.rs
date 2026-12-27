@@ -1152,11 +1152,31 @@ impl ProgramPage {
     }
 
     /// Does what the scan asks for. Returns the commands to run its program.
-    fn scan_asks(&mut self, ask: Ask, to_auto: &[Command]) -> Option<Vec<Command>> {
+    fn scan_asks(
+        &mut self,
+        ask: Ask,
+        mode: OperatingMode,
+        to_auto: &[Command],
+    ) -> Option<Vec<Command>> {
         match ask {
             Ask::None => {}
             Ask::Close => self.cycle = None,
             Ask::InFront => self.set_in_front(true),
+            Ask::Correct { tools, again } => {
+                if again {
+                    self.cycle = None;
+                    self.ran = Ran::No;
+                    if let Some(p) = &mut self.part {
+                        p.turn_again();
+                    }
+                } else {
+                    self.cycle.as_mut()?.corrected = true;
+                }
+                let mdi = OperatingMode::ManualDataInput;
+                let first = (mode != mdi).then_some(Command::SetMode(mdi));
+                let set = tools.into_iter().map(Command::SetTool);
+                return Some(first.into_iter().chain(set).collect());
+            }
             Ask::Run { file, text } => {
                 let made = self.make(&file, &text);
                 let c = self.cycle.as_mut()?;
@@ -1540,7 +1560,7 @@ impl ProgramPage {
                 });
         });
 
-        if let Some(commands) = self.scan_asks(ask, &to_auto) {
+        if let Some(commands) = self.scan_asks(ask, status.mode, &to_auto) {
             out.push((tr!("Scan").into(), commands));
         }
 

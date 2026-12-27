@@ -65,6 +65,7 @@ fn folder() -> PathBuf {
         "collar_shaft.step",
         "showcase_shaft.step",
         "slender_shaft.step",
+        "stepped_ring.step",
     ] {
         std::fs::copy(steps().join(f), dir.join(f)).unwrap_or_else(|e| panic!("{e}"));
     }
@@ -300,6 +301,47 @@ fn a_step_part_is_planned_as_intuicam_plans_it_and_runs() {
     assert!(!enabled(&h, "Run program"));
 }
 
+// Reference: IntuiCAM's command line, which takes the end that leaves less undone when none is
+// named, and geometry: a boring bar from the front cannot cut a Ø22 bore behind a Ø17 mouth, so
+// the wide end comes first (issue #189).
+#[test]
+fn a_part_starts_from_the_end_that_leaves_less_undone() {
+    let dir = folder();
+    let open = || {
+        let c = MockConfig::intui_lathe();
+        page_in(&dir, c, PANEL, table("stepped_ring.tbl"))
+    };
+    let mut h = open();
+    plan(&mut h, "stepped_ring.step", "Carbon steel C45");
+    wait_for(&mut h, "It is held like this");
+    h.get_by_label("Turned round: less is left to do from this end.");
+    picture(&mut h, "turned-round");
+    for f in ["stepped_ring.ngc", "stepped_ring.intuijob"] {
+        assert_eq!(posted(&h, f), text(&format!("{f}.expected")), "{f}");
+    }
+    drop(h);
+
+    // it is kept, and by hand the other end comes first again
+    let mut h = open();
+    press(&mut h, "stepped_ring.step");
+    wait_for(&mut h, "Turn round");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "It is held like this");
+    assert_eq!(
+        posted(&h, "stepped_ring.ngc"),
+        text("stepped_ring.ngc.expected")
+    );
+    press(&mut h, "Change the set-up");
+    press(&mut h, "Turn round");
+    wait_for(&mut h, "Turn round");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "It is held like this");
+    assert_ne!(
+        posted(&h, "stepped_ring.ngc"),
+        text("stepped_ring.ngc.expected")
+    );
+}
+
 #[test]
 fn a_part_with_two_sides_gives_two_programs() {
     let mut h = page(PANEL, table("showcase_shaft.tbl"));
@@ -458,7 +500,7 @@ fn a_plan_that_is_not_released_gives_no_program_until_it_is_changed() {
     enter(&mut h, "On its scale", "236");
     press(&mut h, "Back to the set-up");
     press(&mut h, "Plan the part");
-    wait_for(&mut h, "runs into the tailstock");
+    wait_for(&mut h, "which stands at 236 on its scale");
     let program = |h: &H| {
         h.state()
             .machine

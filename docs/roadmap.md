@@ -499,6 +499,12 @@ simulated scanner: no scanner has been built, and none of the sizes below was me
   turns and cuts off is not scanned: what holds it, if anything, is a thin web.
 
   ![The part is turned and still on its bar](images/cycle-turned.png)
+- A size outside its limits: the page names the tool that finished it and offers one correction
+  of its wear, if that brings every size the tool finished inside (#179). Unless one is too
+  small, the whole program then runs again on the same part: it cuts air down to the last pass.
+  Not offered for a simulated scan, nor after a program that pulled the bar out.
+
+  ![Three sizes too large, and the correction for them](images/cycle-too-thick.png)
 - `report.toml` beside the programs fills in who, when and where (IntuiCAM
   `docs/measurement-report.md`).
 - A part that stands out more than about 150 mm is scanned in one go with the scanner pushed

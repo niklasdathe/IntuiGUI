@@ -75,7 +75,7 @@ fn enabled(h: &H, label: &str) -> bool {
     !h.get_by_label(label).accesskit_node().is_disabled()
 }
 
-// Reference: ISO 965-1, the crest of M10-6g is 9.968 mm; the program's words are ISO 6983's and
+// Reference: ISO 965-1, the middle of the crest of M10-6g is 9.85 mm; the program's words are ISO 6983's and
 // LinuxCNC's G76. Which steps there are and what the page says is our choice.
 #[test]
 fn a_threaded_pin_is_made_from_the_form_and_runs() {
@@ -102,10 +102,10 @@ fn a_threaded_pin_is_made_from_the_form_and_runs() {
     enter(&mut h, "Length", "15");
 
     // the outside of the thread is thinner than its name says
-    wait_for(&mut h, "The outside for M10-6g has to be Ø9.968 mm");
+    wait_for(&mut h, "The outside for M10-6g has to be Ø9.85 mm");
     assert!(h.query_by_label(TAKE).is_none());
     picture(&mut h, "fix");
-    press(&mut h, "Make step 2 Ø9.968 mm");
+    press(&mut h, "Make step 2 Ø9.85 mm");
     wait_for(&mut h, TAKE);
 
     add(&mut h, "Part off");

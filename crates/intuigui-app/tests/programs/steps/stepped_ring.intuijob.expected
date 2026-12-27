@@ -1,0 +1,67 @@
+{
+  "format": "intuicam-job",
+  "version": 1,
+  "generator": "IntuiCAM 0.1.0",
+  "part": "stepped_ring",
+  "machine": "Intui lathe (1.5 kW servo spindle)",
+  "material": "Carbon steel C45 (1.0503), normalized",
+  "findings": [],
+  "setups": [
+    {
+      "number": 1,
+      "work_offset": null,
+      "program": {
+        "file": "stepped_ring.ngc",
+        "sha256": "ad63b6f3d3ba7353a05373900c20e4e7d4a546fa04314dfd0d208caa25842e9f",
+        "bytes": 4197,
+        "dialect": "linuxcnc"
+      },
+      "blank": "Ø32.0 mm bar, part 8.0 mm long",
+      "tools": [
+        {
+          "number": 1,
+          "name": "SDJCR1212F07 all outside turning",
+          "nose_radius_mm": 0.4,
+          "orientation": 2
+        },
+        {
+          "number": 6,
+          "name": "Drill 10.2 mm DIN 1897, ER20 chuck",
+          "nose_radius_mm": 0.0,
+          "orientation": 0
+        },
+        {
+          "number": 7,
+          "name": "A08H-SCLCR06 boring bar 8 mm",
+          "nose_radius_mm": 0.4,
+          "orientation": 3
+        },
+        {
+          "number": 3,
+          "name": "MGEHR1212-2 grooving and parting",
+          "nose_radius_mm": 0.1,
+          "orientation": 2
+        }
+      ],
+      "cycle_time_s": 76.2374227549117,
+      "released_unverified": false,
+      "findings": [
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "workholding: VDI 3106 asks for 21069 N of clamping force with its safety factors, the chuck gives 14000 N (drilling with 4.6 N·m and 2510 N of thrust)"
+        },
+        {
+          "source": "plan",
+          "severity": "info",
+          "message": "edges: 3 sharp edge(s) broken 0.2 × 45° (ISO 13715 −0.1 / −0.3)"
+        },
+        {
+          "source": "plan",
+          "severity": "quality",
+          "message": "1 sharp edge(s) of the back face are left as parted off: break them in a second setup or by hand (ISO 13715 −0.1 / −0.3)"
+        }
+      ]
+    }
+  ]
+}

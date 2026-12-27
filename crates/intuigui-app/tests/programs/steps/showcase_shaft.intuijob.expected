@@ -12,8 +12,8 @@
       "work_offset": "G54",
       "program": {
         "file": "showcase_shaft.ngc",
-        "sha256": "24d7ec253afa579f8afa8b68d44de28371439af899db3e33b56d92c4b63c9434",
-        "bytes": 8966,
+        "sha256": "eef572e9a53128f13dbcce607457593346bb73369e916cb6c569e0322c8859f3",
+        "bytes": 8933,
         "dialect": "linuxcnc"
       },
       "blank": "Ø36.0 mm bar, part 74.0 mm long",
@@ -37,13 +37,13 @@
           "orientation": 2
         }
       ],
-      "cycle_time_s": 343.75555311894004,
+      "cycle_time_s": 343.7300515383213,
       "released_unverified": false,
       "findings": [
         {
           "source": "plan",
           "severity": "quality",
-          "message": "Ø20 k5: IT5 is finer than finish turning holds (about IT6, unverified); plan a fine finishing or grinding step"
+          "message": "Ø20 k5: IT5 is finer than finish turning holds (IT6 at best); plan a fine finishing or grinding step"
         },
         {
           "source": "plan",
@@ -97,8 +97,8 @@
       "work_offset": "G55",
       "program": {
         "file": "showcase_shaft_op2.ngc",
-        "sha256": "4c9b2f0986842e198c14d7e091a603892b85b0bf5aa610296e04284b62b64093",
-        "bytes": 6787,
+        "sha256": "22a5561299b0c5d598ae4c1e2855e6565f352ac73ba94c5daf34ec0f07681c20",
+        "bytes": 6911,
         "dialect": "linuxcnc"
       },
       "blank": "Blank: setup 1 part flipped, gripped D30.00 x 10.9 in bored soft jaws",
@@ -122,18 +122,18 @@
           "orientation": 2
         }
       ],
-      "cycle_time_s": 206.50665657649537,
+      "cycle_time_s": 218.7021029114064,
       "released_unverified": false,
       "findings": [
         {
           "source": "plan",
           "severity": "quality",
-          "message": "Ø20 k5: IT5 is finer than finish turning holds (about IT6, unverified); plan a fine finishing or grinding step"
+          "message": "Ø20 k5: IT5 is finer than finish turning holds (IT6 at best); plan a fine finishing or grinding step"
         },
         {
           "source": "plan",
           "severity": "quality",
-          "message": "workholding: VDI 3106 asks for 75934 N of clamping force with its safety factors, the chuck gives 14000 N (573 N cut on Ø24.1, 64.1 mm in front of the jaws)"
+          "message": "workholding: VDI 3106 asks for 73880 N of clamping force with its safety factors, the chuck gives 14000 N (558 N cut on Ø24.0, 64.1 mm in front of the jaws)"
         }
       ]
     }

@@ -560,6 +560,99 @@ fn a_part_is_scanned_on_its_bar_and_then_parted_off() {
     assert!(!enabled(&h, "Run program"));
 }
 
+/// The scan of `collar_shaft` with every surface but the groove `thicker` on the diameter, as if
+/// a scanner had measured it.
+fn thicker_scan(to: &Path, thicker: f64) {
+    let text = read(&programs().join("scans/collar_shaft.json"));
+    let mut json: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
+    json["source"] = "scanner".into();
+    for s in json["samples"].as_array_mut().into_iter().flatten() {
+        if s["r_mean"].as_f64().is_none_or(|r| r < 9.0) {
+            continue;
+        }
+        for k in ["r_mean", "r_min", "r_max"] {
+            if let Some(r) = s[k].as_f64() {
+                s[k] = (r + thicker / 2.0).into();
+            }
+        }
+    }
+    std::fs::write(to, json.to_string()).unwrap_or_else(|e| panic!("{e}"));
+}
+
+// Reference: closed form. A tool moved by `c` cuts `2c` off the diameter, so with Ø20, Ø20 and
+// Ø30 (±0.2) measured as they are the wear that brings them to the middle on average is half the
+// mean difference; the groove was cut by another tool and stays out of it. ISO 14253-1 decides.
+#[test]
+fn a_part_that_is_too_thick_is_turned_again_with_a_corrected_tool() {
+    let dir = folder(&["steps/collar_shaft.step"]);
+    let scans = folder(&[]);
+    let scanner = Scanner {
+        ahead: INTUI_AHEAD,
+        source: Source::Folder(scans.clone()),
+    };
+    let (mut h, lathe) = page(MockConfig::modulathe_v2(), &dir, scanner, 60.0);
+    press(&mut h, "collar_shaft.step");
+    wait_for(&mut h, "Plan the part");
+    choose(&mut h, "Material", "Carbon steel C45");
+    press(&mut h, "Plan the part");
+    wait_for(&mut h, "It is held like this");
+    press(&mut h, "It is held like this and the zero is set");
+    let turning = picked(&h);
+    let table = |h: &mut H| {
+        let c = h.state_mut().machine.controller_mut();
+        c.tool_table().unwrap_or_else(|e| panic!("{e}"))
+    };
+    let before = table(&mut h);
+    let scan = |h: &mut H, name: &str, thicker: f64| {
+        press(h, "Run program");
+        run_out(h, &lathe, 0.2);
+        press(h, "Scan the finished part");
+        enter(h, "Serial number", name);
+        press(h, "Start the scan");
+        run_out(h, &lathe, 0.2);
+        thicker_scan(&scans.join(format!("{name}.json")), thicker);
+        wait_for(h, "Open the report");
+    };
+    scan(&mut h, "1", 0.3);
+    let rows = report(&h).rows.clone();
+    let outside: Vec<_> = rows
+        .iter()
+        .filter(|r| r.decision == Decision::NonConform)
+        .collect();
+    assert_eq!(outside.len(), 3, "{rows:?}");
+    let off = |r: &&intuigui_app::report::Row| r.measured.map_or(0.0, |(v, _)| r.asked - v);
+    let want = outside.iter().map(off).sum::<f64>() / 3.0;
+    picture(&mut h, "too-thick");
+
+    press(&mut h, "Correct the wear and turn it again");
+    lathe.wait(0.2);
+    h.step();
+    let after = table(&mut h);
+    let changed: Vec<_> = before.iter().zip(&after).filter(|(a, b)| a != b).collect();
+    let [(a, b)] = changed[..] else {
+        panic!("{changed:?}");
+    };
+    assert!(
+        (b.x_wear - a.x_wear - want / 2.0).abs() < 6e-4,
+        "{want} {b:?}"
+    );
+    assert!((b.x_offset - a.x_offset - want / 2.0).abs() < 6e-4);
+    assert_eq!((b.z_offset, b.z_wear), (a.z_offset, a.z_wear));
+
+    // the same program is ready, and nobody has to say again how the part is held
+    assert_eq!(picked(&h), turning);
+    assert!(enabled(&h, "Run program"), "{:?}", labels(&h));
+    scan(&mut h, "2", 0.3 + want);
+    let r = report(&h);
+    assert!(
+        r.rows.iter().all(|r| r.decision != Decision::NonConform),
+        "{:?}",
+        r.rows
+    );
+    assert!(h.query_by_label_contains("Correct the wear").is_none());
+    h.get_by_label("Part it off");
+}
+
 // Reference: IntuiCAM's `docs/job-handoff.md`, "Turn, scan, part off": the job file names the
 // two programs in the order they run, and the screen sees to the order.
 #[test]

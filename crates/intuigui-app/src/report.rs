@@ -279,12 +279,16 @@ impl Report {
         }
     }
 
-    /// Draws the result as a list.
-    pub fn ui(&self, ui: &mut Ui) {
+    /// Draws the result in a sentence.
+    pub fn headline_ui(&self, ui: &mut Ui) {
         design::marked(ui, role(self.decision()), space::S, |ui, ink| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new(self.headline()).font(text::body()).color(ink));
         });
+    }
+
+    /// Draws the sizes as a list.
+    pub fn ui(&self, ui: &mut Ui) {
         let limit = |v: Option<f64>| v.map_or_else(|| "-".to_string(), |v| format!("{v:.3}"));
         egui::Grid::new("scan-rows")
             .num_columns(4)

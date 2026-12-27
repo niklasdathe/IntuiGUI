@@ -21,7 +21,7 @@ use intuicam_cam::Plan;
 use intuicam_cam::simulate::remove;
 use intuicam_geom::lathe::Zr;
 use intuicam_project::{
-    FitRequest, Job, OperationOverride, PlanOverrides, Settings, ThreadRequest,
+    FitRequest, Job, OperationOverride, PlanOverrides, Settings, SetupStrategy, ThreadRequest,
 };
 use intuicam_tooling::fits::{
     FIRST_CHOICE_HOLES, FIRST_CHOICE_SHAFTS, GENERAL_HOLES, GENERAL_SHAFTS, ToleranceClass,
@@ -175,6 +175,8 @@ struct Planned {
     /// The programs, one for each side and one for parting off, and the job file; or why there
     /// are none.
     files: Result<Vec<(String, String)>, String>,
+    /// The part turned round, when IntuiCAM took its other end.
+    turned: Option<Box<Job>>,
 }
 
 /// What IntuiCAM hands back.
@@ -289,8 +291,19 @@ fn cuts(tools: &ToolLibrary, thread: &MetricThread) -> bool {
     })
 }
 
-/// Plans the part in as many set-ups as it needs and posts its programs.
-fn plan(mut job: Job, stem: &str) -> Result<Box<Planned>, String> {
+/// Plans the part in as many set-ups as it needs and posts its programs. With `choose_end` it
+/// starts from the end that leaves less undone, as IntuiCAM's command line does.
+fn plan(mut job: Job, stem: &str, choose_end: bool) -> Result<Box<Planned>, String> {
+    let turned = choose_end && {
+        // a part made in one set-up is not turned round into one that needs two
+        let strategy = job.settings.setup_strategy;
+        if !job.has_second_setup() {
+            job.settings.setup_strategy = SetupStrategy::SingleSetup;
+        }
+        let turned = job.turn_to_better_end();
+        job.settings.setup_strategy = strategy;
+        turned
+    };
     let settings = job.settings.clone();
     let mut parting = None;
     let sides = if job.has_second_setup() {
@@ -335,6 +348,7 @@ fn plan(mut job: Job, stem: &str) -> Result<Box<Planned>, String> {
         sides,
         parting,
         files,
+        turned: turned.then(|| Box::new(job)),
     }))
 }
 
@@ -547,6 +561,10 @@ pub struct OpenPart {
     note: String,
     /// The choices to be saved.
     save: Option<String>,
+    /// The choices the last plan was made with.
+    choices: Option<Saved>,
+    /// Which end comes first is settled: by hand, by the last time, or by the first plan.
+    end_chosen: bool,
     /// What the operator should know about tools and the machine's tool table.
     of_tools: Option<String>,
 
@@ -644,6 +662,8 @@ impl OpenPart {
             detail: None,
             note,
             save: None,
+            choices: None,
+            end_chosen: last.is_some(),
             of_tools: None,
             planned: None,
             changed: false,
@@ -693,7 +713,16 @@ impl OpenPart {
                 }
                 self.read = Some(*r);
             }
-            Done::Planned(Ok(p)) => {
+            Done::Planned(Ok(mut p)) => {
+                self.end_chosen = true;
+                if let (Some(job), Some(r)) = (p.turned.take(), &mut self.read) {
+                    r.job = *job;
+                    self.note = tr!("Turned round: less is left to do from this end.").into();
+                    if let Some(c) = &mut self.choices {
+                        c.turned_round = r.job.settings.analysis.flip;
+                        self.save = serde_json::to_string_pretty(c).ok();
+                    }
+                }
                 self.error = p.files.as_ref().err().map(|e| sentence(e));
                 self.planned = Some(*p);
                 self.changed = true;
@@ -759,6 +788,13 @@ impl OpenPart {
     pub fn go_and_part_off(&mut self) {
         self.show_parting(true);
         self.held[self.at()] = true;
+    }
+
+    /// The part stays as it is held and is turned once more, with a corrected tool.
+    pub fn turn_again(&mut self) {
+        self.turned = false;
+        self.held[self.at()] = true;
+        self.show = Show::Part;
     }
 
     /// Takes whether the program shown has turned the part and another one parts it off. Returns
@@ -1026,10 +1062,12 @@ impl OpenPart {
             second_side: s.op2_overrides.clone(),
         };
         self.save = serde_json::to_string_pretty(&saved).ok();
+        self.choices = Some(saved);
         self.note.clear();
         let (job, stem) = (r.job.clone(), self.stem.clone());
         self.forget_plan();
-        self.working = Some(beside(move || Done::Planned(plan(job, &stem))));
+        let choose_end = !self.end_chosen;
+        self.working = Some(beside(move || Done::Planned(plan(job, &stem, choose_end))));
     }
 
     fn forget_plan(&mut self) {
@@ -1045,6 +1083,7 @@ impl OpenPart {
         let Some(mut r) = self.read.take() else {
             return;
         };
+        self.end_chosen = true;
         r.job.settings.analysis.flip ^= true;
         r.job.settings.overrides = PlanOverrides::default();
         r.job.settings.op2_overrides = PlanOverrides::default();
