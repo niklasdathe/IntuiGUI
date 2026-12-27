@@ -16,6 +16,9 @@ use intuigui_app::{IntuiGui, design};
 use intuigui_backend_mock::{MockConfig, MockLathe};
 use intuigui_protocol::{Command, MachineStatus, ProgramState};
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 type H = Harness<'static, IntuiGui>;
 
 fn plain() -> PathBuf {
@@ -107,11 +110,13 @@ fn a_program_the_machine_would_stop_does_not_start() {
 
     press(&mut h, "warnings.ngc");
     h.get_by_label("3 warnings: read them before you start");
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program") && enabled(&h, "One line"));
     shot(&mut h, "program-warnings.png");
 
     press(&mut h, "fine.ngc");
     h.get_by_label("No problem found. Collisions are not checked.");
+    press(&mut h, HELD);
     press(&mut h, "Run program");
     assert_eq!(state(&mut h).program_state, ProgramState::Running);
 }
@@ -137,6 +142,7 @@ fn subroutines_loops_inches_and_programs_without_modes_are_followed() {
 
     press(&mut h, "block_delete.ngc");
     h.get_by_label_contains("This program could not be checked. Line 4: ");
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program"));
 }
 
@@ -147,6 +153,7 @@ fn a_moved_zero_point_is_seen_at_once() {
     use intuigui_protocol::{Axis, OperatingMode};
     let mut h = page(plain(), egui::Theme::Light);
     press(&mut h, "fine.ngc");
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program"));
     let zero = [
         Command::SetMode(OperatingMode::ManualDataInput),
@@ -176,6 +183,7 @@ fn a_program_edited_after_it_was_picked_is_read_again() {
     write(&text);
     let mut h = page(dir.clone(), egui::Theme::Light);
     press(&mut h, "fine.ngc");
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program"));
     write(&text.replacen("Z-6", "Z-600", 1));
     press(&mut h, "Run program");

@@ -16,6 +16,9 @@ use intuigui_app::{IntuiGui, design};
 use intuigui_backend_mock::{MockConfig, MockLathe};
 use intuigui_protocol::{Command, MachineStatus, ProgramState};
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 type H = Harness<'static, IntuiGui>;
 
 fn programs() -> std::path::PathBuf {
@@ -74,6 +77,7 @@ fn pick_run_pause_step_and_stop_a_program() {
     }
     wait(&mut h, "homed", |s| s.homed.iter().all(|(_, x)| *x));
     press(&mut h, "turn.ngc");
+    press(&mut h, HELD);
     h.get_by_label("G21 G18 G90 G7 G94");
     press(&mut h, "Run program");
     let s = wait(&mut h, "running", |s| s.program_line >= 6);
@@ -155,6 +159,7 @@ fn the_page_says_what_comes_next_after_homing_and_after_a_part() {
     shot(&mut h, "homed.png");
     press(&mut h, "Choose a part");
     press(&mut h, "pin.ngc");
+    press(&mut h, HELD);
     press(&mut h, "Run program");
     wait(&mut h, "running", |s| s.program_line >= 3);
     wait(&mut h, "done", |s| s.program_state == ProgramState::Idle);
@@ -165,6 +170,7 @@ fn the_page_says_what_comes_next_after_homing_and_after_a_part() {
     shot(&mut h, "finished.png");
     press(&mut h, "A new bar is in");
     assert!(h.query_by_label_contains("Finished in").is_none());
+    press(&mut h, HELD);
     press(&mut h, "Run program");
     assert_eq!(state(&mut h).program_state, ProgramState::Running);
     std::fs::remove_dir_all(dir).unwrap_or_else(|e| panic!("{e}"));

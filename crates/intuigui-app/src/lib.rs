@@ -9,6 +9,7 @@ mod correction;
 pub mod cycles;
 pub mod demo;
 mod files;
+pub mod hold;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod lathe_model;
 mod layout;

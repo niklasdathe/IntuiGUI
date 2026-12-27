@@ -25,6 +25,9 @@ use intuigui_app::{IntuiGui, design};
 use intuigui_backend_mock::{MockConfig, MockLathe};
 use intuigui_protocol::{Axis, Command, MachineStatus, OperatingMode, ProgramState, ToolEntry};
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 type H = Harness<'static, IntuiGui>;
 
 fn jobs() -> PathBuf {
@@ -142,6 +145,7 @@ fn shot(h: &mut H, name: &str) {
 fn a_zero_point_the_part_does_not_fit_at_blocks_a_checked_program() {
     let mut h = page(jobs());
     press(&mut h, "collar.ngc");
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program") && enabled(&h, "One line"));
     let touch_off = |h: &mut H, position: f64| {
         for cmd in [
@@ -180,6 +184,7 @@ fn critical_findings_block_the_start() {
     // released by IntuiCAM: may run, its notes shown
     press(&mut h, "collar.ngc");
     h.get_by_label(CAN_RUN);
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program") && enabled(&h, "One line"));
     shot(&mut h, "program-page-checked.png");
 
@@ -202,6 +207,7 @@ fn a_program_changed_after_the_check_is_blocked() {
     }
     let mut h = page(dir.clone());
     press(&mut h, "collar.ngc");
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program"));
 
     // edited after it was picked: Run reads it again and refuses it
@@ -223,6 +229,7 @@ fn a_plain_program_says_it_was_not_checked() {
     let mut h = page(dir);
     press(&mut h, "turn.ngc");
     h.get_by_label("1 warning: read it before you start");
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program"));
 }
 
@@ -240,6 +247,7 @@ fn an_intuicam_project_is_checked_like_a_job() {
     let mut h = page(parts);
     press(&mut h, "collar_shaft.intuicam");
     h.get_by_label(CAN_RUN);
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program"));
 }
 
@@ -253,6 +261,7 @@ fn the_sims_own_tool_table_holds_the_jobs_tools() {
     sleep(Duration::from_millis(1100));
     h.step();
     h.step();
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program"));
 }
 
@@ -301,6 +310,7 @@ fn every_note_can_be_read_on_a_720p_panel() {
 
     let mut h = page_sized(jobs(), collar_tools(), 720.0);
     press(&mut h, "collar.ngc");
+    press(&mut h, HELD);
     let button = match findings.len() {
         1 => "Read 1 note".to_string(),
         n => format!("Read {n} notes"),
@@ -347,4 +357,51 @@ fn every_note_can_be_read_on_a_720p_panel() {
     press(&mut h, "Run program");
     h.get_by_label("(COLLAR_SHAFT)");
     assert_ne!(state(&mut h).program_state, ProgramState::Idle);
+}
+
+// Reference: the job file IntuiCAM wrote for the collar (its bar and part length) and its
+// program's facing step (1 mm in front of the finished face). LinuxCNC's documentation of
+// `G10 L20`: afterwards the present position reads the value given.
+#[test]
+fn the_bar_and_the_zero_are_asked_before_the_first_run() {
+    let mut h = page(jobs());
+    let commands = [
+        Command::SetMode(OperatingMode::ManualDataInput),
+        Command::ManualDataInput("T1 M6 G43".into()),
+    ];
+    for cmd in &commands {
+        let c = h.state_mut().machine.controller_mut();
+        c.command(cmd).unwrap_or_else(|e| panic!("{e}"));
+    }
+    sleep(Duration::from_millis(300));
+    h.step();
+    press(&mut h, "collar.ngc");
+    h.get_by_label("Put the bar in the chuck: Ø32.0 mm, long enough for a part of 60.0 mm.");
+    h.get_by_label("Put the bar in the chuck.");
+    assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
+    shot(&mut h, "program-hold.png");
+    press(&mut h, "Set G54 here");
+    sleep(Duration::from_millis(300));
+    h.step();
+    h.step();
+    let z = |s: &MachineStatus| {
+        let of = s.work_position.iter().find(|(a, _)| *a == Axis::Z);
+        of.map_or(f64::NAN, |(_, z)| *z)
+    };
+    let now = z(&state(&mut h));
+    assert!((now - 1.0).abs() < 1e-6, "{now}");
+    press(&mut h, HELD);
+    assert!(enabled(&h, "Run program") && enabled(&h, "One line"));
+    // the program that runs is not asked about, and stopping it leaves the bar where it is
+    press(&mut h, "Run program");
+    press(&mut h, "Stop program");
+    sleep(Duration::from_millis(300));
+    h.step();
+    h.step();
+    assert!(h.query_by_label(HELD).is_none());
+    // another program is for another bar
+    press(&mut h, "collar_unsafe.ngc");
+    assert!(h.query_by_label(HELD).is_none());
+    press(&mut h, "collar.ngc");
+    assert!(!enabled(&h, "Run program"));
 }

@@ -133,6 +133,9 @@ pub struct ProgramPage {
     backplot: Option<crate::backplot::Backplot>,
     /// Its steps by name and its planned time.
     steps: Option<crate::steps::Steps>,
+    /// The blank and the zero of the program picked.
+    hold: crate::hold::Hold,
+    hold_for: Option<PathBuf>,
     /// The controller's tool table as last read (issue #59); `None` before the first
     /// read.
     tool_table: Option<Result<Vec<ToolEntry>, String>>,
@@ -255,6 +258,11 @@ pub fn run_controls(s: &MachineStatus, has_program: bool, check: &JobCheck) -> R
     }
 }
 
+/// Whether the axes can be moved to touch something.
+fn on_and_homed(s: &MachineStatus) -> bool {
+    s.state == MachineState::On && !s.homed.is_empty() && s.homed.iter().all(|(_, h)| *h)
+}
+
 impl ProgramPage {
     /// A page listing programs from `dir` (none: nothing listed).
     pub fn new(dir: Option<PathBuf>) -> ProgramPage {
@@ -300,6 +308,8 @@ impl ProgramPage {
             began: None,
             took: std::time::Duration::ZERO,
             turned: false,
+            hold: crate::hold::Hold::default(),
+            hold_for: None,
             stuck: false,
             in_front: false,
             controls_height: 0.0,
@@ -620,6 +630,12 @@ impl ProgramPage {
         self.backplot = Some(crate::backplot::Backplot::read(text));
         let machine = self.machine.as_deref();
         self.steps = Some(crate::steps::Steps::read(text, machine));
+        // the same file read again is for the same blank
+        let path = self.picked.clone();
+        let held = self.hold.is_held() && path == self.hold_for;
+        self.hold = crate::hold::Hold::of(text, self.reach());
+        self.hold.set_held(held);
+        self.hold_for = path;
     }
 
     /// Takes the program made from a changed scan (`None`: every change was taken back).
@@ -1060,8 +1076,30 @@ impl ProgramPage {
             && self.scan.is_none()
     }
 
+    /// The lowest `Z` the program goes to.
+    fn reach(&self) -> Option<f64> {
+        let moves = self.backplot.as_ref()?.motions().ok()?;
+        moves.iter().map(|m| m.to.z).reduce(f64::min)
+    }
+
+    /// Whether nobody has said yet that the blank of this program is in the chuck and its zero
+    /// is right. A planned part, a scanned one and one that is only parted off ask it their own
+    /// way, and a program that may not run at all does not ask.
+    fn waits_for_bar(&self, status: &MachineStatus) -> bool {
+        !self.hold.is_held()
+            && self.selected.is_some()
+            && self.part.is_none()
+            && self.scan.is_none()
+            && self.cycle.is_none()
+            && self.check.after().is_none()
+            && !matches!(self.check, JobCheck::Blocked { .. })
+            && status.program_state == ProgramState::Idle
+            && !self.is_done(status)
+    }
+
     /// Another bar is in the chuck: back to the first program of the part.
     fn begin_again(&mut self) {
+        self.hold.set_held(false);
         self.ran = Ran::No;
         self.cycle = None;
         let first = self.selected_program().zip(self.check.after());
@@ -1441,6 +1479,15 @@ impl ProgramPage {
             (controls.run, controls.step) = (false, false);
             controls.why_not = None;
         }
+        // before that it has to be switched on and homed
+        let asks_bar = (controls.run || check.why_not().is_some() && on_and_homed(status))
+            && self.waits_for_bar(status);
+        if asks_bar {
+            (controls.run, controls.step) = (false, false);
+            controls.why_not = controls
+                .why_not
+                .or_else(|| Some(tr!("Put the bar in the chuck.").into()));
+        }
         if self.stuck {
             (controls.resume, controls.step) = (false, false);
         }
@@ -1535,6 +1582,7 @@ impl ProgramPage {
         let project = &mut self.project;
         let backplot = &mut self.backplot;
         let steps = &self.steps;
+        let (hold, raw) = (&mut self.hold, &self.check);
         let scan = &mut self.scan;
         let part = &mut self.part;
         let mut orders = Vec::new();
@@ -1579,7 +1627,9 @@ impl ProgramPage {
                 return;
             };
             let caption = ui.text_style_height(&egui::TextStyle::Body) + 2.0 * space::M;
+            let step = crate::hold::Hold::height(ui.available_width());
             let share = |ui: &Ui| match expert {
+                _ if asks_bar => ui.available_height() - caption - step,
                 true => ui.available_height() * 0.55,
                 false => ui.available_height() - caption,
             };
@@ -1644,6 +1694,10 @@ impl ProgramPage {
                     .font(text::small())
                     .color(design::palette(ui.ctx()).ink_muted),
             );
+            if asks_bar {
+                orders.extend(hold.ui(ui, status, raw));
+                return;
+            }
             if !expert {
                 return;
             }

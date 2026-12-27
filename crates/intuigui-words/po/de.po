@@ -3301,3 +3301,30 @@ msgstr "Zum Programm"
 
 msgid "A new bar is in"
 msgstr "Neue Stange ist drin"
+
+msgid "The tool goes to Z {}: keep the jaws behind that."
+msgstr "Das Werkzeug fährt bis Z {}: Die Backen müssen dahinter bleiben."
+
+msgid "The program stops for you to pull the bar out. Set the zero where it was planned."
+msgstr "Das Programm hält zum Herausziehen der Stange an. Den Nullpunkt setzen, wo er geplant ist."
+
+msgid "Touch the front end with the tool in place, then set the zero."
+msgstr "Mit dem Werkzeug im Halter die Stirnfläche berühren, dann den Nullpunkt setzen."
+
+msgid "To set the zero, put a tool in place and touch the front end with it."
+msgstr "Zum Setzen des Nullpunkts ein Werkzeug einsetzen und damit die Stirnfläche berühren."
+
+msgid "Z of the front end"
+msgstr "Z der Stirnfläche"
+
+msgid "Set {word} here"
+msgstr "{word} hier setzen"
+
+msgid "{word} is at machine Z {z}."
+msgstr "{word} liegt bei Maschine Z {z}."
+
+msgid "Put the bar in the chuck: Ø{diameter} mm, long enough for a part of {long} mm."
+msgstr "Die Stange ins Futter spannen: Ø{diameter} mm, lang genug für ein Teil von {long} mm."
+
+msgid "Put the part in the chuck. {}"
+msgstr "Das Teil ins Futter spannen. {}"

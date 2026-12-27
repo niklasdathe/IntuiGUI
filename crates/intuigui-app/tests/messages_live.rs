@@ -28,6 +28,9 @@ use intuigui_app::{IntuiGui, design};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
 use intuigui_protocol::{Command, MachineStatus, OperatingMode, ProgramState};
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 type H = Harness<'static, IntuiGui>;
 
 const PROGRAMS: [&str; 5] = [
@@ -157,6 +160,9 @@ fn every_error_the_runner_reports_is_in_the_log() {
     for (p, (errors, messages, pauses)) in &refs {
         let before = h.state().machine.log().entries().len();
         press(&mut h, &format!("{p}.ngc"));
+        if h.query_by_label(HELD).is_some() {
+            press(&mut h, HELD);
+        }
         if h.get_by_label("Run program").accesskit_node().is_disabled() {
             // the page sees this fault itself (issue #148, `readback_live.rs`); the log must
             // still show it when it comes from elsewhere

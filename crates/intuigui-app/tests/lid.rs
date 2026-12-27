@@ -21,6 +21,9 @@ use intuigui_protocol::{
     ProgramState, SpindleDirection, ToolEntry,
 };
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 /// The lathe, with a hand on its lid beside the screen.
 #[derive(Clone)]
 struct Lathe(Arc<Mutex<MockLathe>>, Capabilities, Arc<Mutex<f64>>);
@@ -280,6 +283,7 @@ fn at_the_bar_stop(name: &str) -> (Lathe, Harness<'static, IntuiGui>) {
     h.state_mut().machine.set_program_dir(dir);
     press(&mut h, "Program");
     press(&mut h, "bar.ngc");
+    press(&mut h, HELD);
     press(&mut h, "Run program");
     lathe.get().advance(Duration::from_secs(5));
     assert_eq!(lathe.now().program_state, ProgramState::Paused);

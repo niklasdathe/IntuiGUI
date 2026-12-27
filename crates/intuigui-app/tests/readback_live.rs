@@ -23,6 +23,9 @@ use intuigui_app::{IntuiGui, design};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
 use intuigui_protocol::{Command, MachineStatus, OperatingMode, ProgramState, ToolValues};
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 type H = Harness<'static, IntuiGui>;
 
 fn plain() -> PathBuf {
@@ -117,6 +120,7 @@ fn runs(h: &mut H, file: &str, says: &str) {
     press(h, file);
     h.get_by_label_contains(says);
     let from = h.state().machine.log().entries().len();
+    press(h, HELD);
     press(h, "Run program");
     at_rest(h, file);
     assert_eq!(errors(h, from), Vec::<String>::new(), "{file}");
