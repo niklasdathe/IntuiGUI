@@ -708,7 +708,8 @@ fn the_turret_goes_to_the_place_for_the_transport_bar() {
     let dir = std::env::temp_dir().join(format!("intuigui-run-park-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
     let (_sim, mut h) = intui_switched_on(&lcnc, &sim, &dir);
-    press(&mut h, "Transport");
+    press(&mut h, "Settings of this screen");
+    press(&mut h, "Put the transport bar in");
     press(&mut h, "Go to the place for the bar");
     follow(&mut h, false);
     wait_for(&mut h, "Put the red bar in");

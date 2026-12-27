@@ -63,6 +63,15 @@ pub fn next_step(s: &MachineStatus) -> Option<Action> {
     }
 }
 
+/// Whether nothing is left to do on the machine itself before a part can be made.
+fn is_ready(s: &MachineStatus) -> bool {
+    s.state == MachineState::On
+        && s.program_state == ProgramState::Idle
+        && all_homed(s)
+        && s.lid_shut()
+        && !s.by_hand()
+}
+
 /// Other actions that fit the state, less prominent than the next step.
 pub fn other_actions(s: &MachineStatus) -> Vec<Action> {
     let mut actions = match (s.state, s.program_state) {
@@ -187,6 +196,10 @@ pub struct MachinePage {
     command: String,
     history: Vec<String>,
     view: View,
+    /// Whether the status was asked for at least once.
+    polled: bool,
+    /// Whether typed commands and the lines of a program show.
+    expert: bool,
     twin: crate::twin::Twin,
     /// Whether phones can watch the 3D twin while another page shows.
     watched: bool,
@@ -216,6 +229,8 @@ pub enum View {
     Messages,
     /// Read-only 3D model of the machine driven by the latest status.
     Twin,
+    /// The screen's own settings; [`crate::IntuiGui`] draws them, because it keeps them.
+    Settings,
 }
 
 impl MachinePage {
@@ -235,6 +250,8 @@ impl MachinePage {
             command: String::new(),
             history: Vec::new(),
             view: View::Machine,
+            polled: false,
+            expert: false,
             twin: crate::twin::Twin::of(controller.capabilities().machine.as_deref()),
             watched: false,
             program: crate::program::ProgramPage::new(None),
@@ -258,7 +275,14 @@ impl MachinePage {
         let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
         self.tools.set_dir(dir.clone());
         self.cycles.set_dir(&dir);
+        let last = self.program.take_last();
         self.program = crate::program::ProgramPage::new(Some(dir));
+        self.program.set_last(last);
+    }
+
+    /// The file to open again on the program page, from before a restart.
+    pub fn set_last_file(&mut self, file: Option<std::path::PathBuf>) {
+        self.program.set_last(file);
     }
 
     /// Offers the programs on these USB sticks on the program page. Goes after
@@ -312,6 +336,22 @@ impl MachinePage {
         self.view
     }
 
+    /// Whether the controller does not answer.
+    pub(crate) fn lost(&self) -> bool {
+        self.polled && self.status.is_err()
+    }
+
+    /// Whether typed commands and the lines of a program show.
+    pub fn expert(&self) -> bool {
+        self.expert
+    }
+
+    /// Shows typed commands and the lines of a program, or keeps them out of the way: whoever
+    /// only wants a part needs neither (issue #222).
+    pub fn set_expert(&mut self, expert: bool) {
+        self.expert = expert;
+    }
+
     /// The last status read.
     pub fn status(&self) -> Option<&MachineStatus> {
         self.status.as_ref().ok()
@@ -353,6 +393,7 @@ impl MachinePage {
     /// Read status and events from the controller.
     pub fn poll(&mut self) {
         self.status = self.controller.status().map_err(|e| e.to_string());
+        self.polled = true;
         self.program
             .set_capabilities(self.controller.capabilities());
         self.cycles
@@ -487,6 +528,11 @@ impl MachinePage {
         let led = self.bar_pull.step(asks.as_deref(), &status);
         let asks = led.or_else(|| asks.map(crate::stop::in_words));
         self.program.set_stuck(self.bar_pull.is_pushed());
+        let asks = asks.or_else(|| {
+            is_ready(&status)
+                .then(|| self.program.next_words(&status))
+                .flatten()
+        });
         banner(
             ui,
             &headline(&status),
@@ -496,8 +542,8 @@ impl MachinePage {
         ui.add_space(space::S);
         let mut beside = true;
         ui.horizontal(|ui| {
-            let gaps = 5.0 * ui.spacing().item_spacing.x;
-            let tab = TAB.min((ui.available_width() - gaps) / 6.0);
+            let gaps = 6.0 * ui.spacing().item_spacing.x;
+            let tab = TAB.min((ui.available_width() - gaps - design::TOUCH_MIN) / 6.0);
             ui.spacing_mut().button_padding.x = 4.0;
             for (v, label) in [
                 (View::Machine, tr!("Machine")),
@@ -526,6 +572,9 @@ impl MachinePage {
                 if r.clicked() {
                     self.view = v;
                 }
+            }
+            if settings_tab(ui, self.view == View::Settings).clicked() {
+                self.view = View::Settings;
             }
             let unseen = self.log.unseen_errors();
             if unseen > 0 && self.view != View::Messages {
@@ -568,7 +617,7 @@ impl MachinePage {
             self.twin.show(ui, &status);
         } else if self.view == View::Program {
             let mode = self.in_mode(OperatingMode::Automatic, Vec::new());
-            self.program.ui(ui, &status, mode, &mut out);
+            self.program.ui(ui, &status, mode, self.expert, &mut out);
         } else if self.view == View::Cycles {
             let idle = status.program_state == ProgramState::Idle;
             if let Some(files) = self.cycles.ui(ui, idle)
@@ -580,7 +629,7 @@ impl MachinePage {
             let mode = self.in_mode(OperatingMode::ManualDataInput, Vec::new());
             let why_not = allow.commands.err();
             self.tools.ui(ui, &status, why_not, mode, &mut out);
-        } else {
+        } else if self.view != View::Settings {
             // In a window too short for the three columns (a 1280 × 720 panel), the page
             // scrolls, so every control stays reachable (issue #50). Jog buttons take
             // drags themselves, so a held jog never scrolls the page under the finger.
@@ -665,6 +714,16 @@ impl MachinePage {
                 }
                 ui.add_space(space::S);
             }
+            if is_ready(status) {
+                let label = match self.program.selected_program() {
+                    Some(_) => tr!("Go to the program"),
+                    None => tr!("Choose a part"),
+                };
+                if motion_button(ui, label, Role::Mandatory).clicked() {
+                    self.view = View::Program;
+                }
+                ui.add_space(space::S);
+            }
             for a in other_actions(status) {
                 let r = plain_button(ui, a.label, true);
                 if a.commands == [Command::Abort] {
@@ -687,10 +746,8 @@ impl MachinePage {
             }
             ui.add_space(space::M);
             self.spindle_panel(ui, status, allow, out);
-            ui.add_space(space::M);
-            overrides(ui, status, out);
 
-            // Right: standing warnings about the machine's setup (not its state, so not in
+            // Right: the overrides, first so that they never move or leave the screen, standing warnings about the machine's setup (not its state, so not in
             // the banner), typed commands and messages. The warnings sit here so that the
             // jog buttons on the left stay where they are.
             if upright {
@@ -701,6 +758,8 @@ impl MachinePage {
                 rect.max.y = rect.max.y.max(rect.min.y);
                 cols.push(layout::part(page, ("column", 2), rect));
             }
+            overrides(&mut cols[2], status, out);
+            cols[2].add_space(space::M);
             for w in self.controller.warnings() {
                 let ui = &mut cols[2];
                 design::marked(ui, Role::Abnormal, space::S, |ui, ink| {
@@ -709,8 +768,10 @@ impl MachinePage {
                 });
                 ui.add_space(space::M);
             }
-            self.command_panel(&mut cols[2], allow);
-            cols[2].add_space(space::M);
+            if self.expert {
+                self.command_panel(&mut cols[2], allow);
+                cols[2].add_space(space::M);
+            }
             machine_values(&mut cols[2], status);
             if !self.log.entries().is_empty() {
                 let ui = &mut cols[2];
@@ -835,12 +896,13 @@ impl MachinePage {
             let to_manual = self.in_mode(OperatingMode::Manual, Vec::new());
             let mut held = None;
             let w = (ui.available_width() - 2.0 * space::S) / 3.0;
-            let mut jog_button = |ui: &mut Ui, label: &str, axis: Axis, sign: f64| {
+            let gap = ui.spacing().item_spacing.y;
+            let mut jog_button = |ui: &mut Ui, label: &str, axis: Axis, sign: f64, height: f32| {
                 // takes drags too: a finger that slides while holding a jog does not
                 // scroll the page (issue #50)
                 let b = Button::new(RichText::new(label).font(text::title()))
                     .fill(Role::Neutral.swatch(ui.ctx()).fill)
-                    .min_size(egui::vec2(w, design::TOUCH_MOTION))
+                    .min_size(egui::vec2(w, height))
                     .sense(egui::Sense::click_and_drag());
                 let r = ui.add_enabled(enabled, b);
                 match self.jog_step {
@@ -859,18 +921,22 @@ impl MachinePage {
                     _ => {}
                 }
             };
+            // X+ over X-, between Z- and Z+: two rows, so that all four are on the screen
+            // without scrolling (issue #219)
+            let one = design::TOUCH_MOTION;
+            let both = 2.0 * one + gap;
             ui.horizontal(|ui| {
-                ui.add_space(w + space::S);
-                jog_button(ui, "X+", Axis::X, 1.0);
-            });
-            ui.horizontal(|ui| {
-                jog_button(ui, "Z-", Axis::Z, -1.0);
-                ui.add_space(w + space::S);
-                jog_button(ui, "Z+", Axis::Z, 1.0);
-            });
-            ui.horizontal(|ui| {
-                ui.add_space(w + space::S);
-                jog_button(ui, "X-", Axis::X, -1.0);
+                ui.spacing_mut().item_spacing.x = space::S;
+                jog_button(ui, "Z-", Axis::Z, -1.0, both);
+                ui.allocate_ui_with_layout(
+                    egui::vec2(w, both),
+                    Layout::top_down(Align::Center),
+                    |ui| {
+                        jog_button(ui, "X+", Axis::X, 1.0, one);
+                        jog_button(ui, "X-", Axis::X, -1.0, one);
+                    },
+                );
+                jog_button(ui, "Z+", Axis::Z, 1.0, both);
             });
             held
         })
@@ -1019,6 +1085,34 @@ impl MachinePage {
             }
         });
     }
+}
+
+/// The tab of the screen's settings: a gear wheel, as wide as a finger. (Not checked against
+/// ISO 7000 or IEC 60417, see issue #208.)
+fn settings_tab(ui: &mut Ui, open: bool) -> egui::Response {
+    let look = if open {
+        design::selected(ui.ctx())
+    } else {
+        design::unselected(ui.ctx())
+    };
+    let size = egui::Vec2::splat(design::TOUCH_MIN);
+    let r = ui.add(Button::new("").fill(look.fill).min_size(size));
+    let (c, stroke) = (r.rect.center(), egui::Stroke::new(3.5, look.text));
+    ui.painter().circle_stroke(c, 7.0, stroke);
+    for tooth in 0..8u8 {
+        let to = egui::Vec2::angled(f32::from(tooth) * std::f32::consts::FRAC_PI_4);
+        ui.painter()
+            .line_segment([c + to * 8.0, c + to * 12.0], stroke);
+    }
+    r.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::Role::Button,
+            true,
+            open,
+            tr!("Settings of this screen"),
+        )
+    });
+    r
 }
 
 /// Feed and spindle override sliders (percent).

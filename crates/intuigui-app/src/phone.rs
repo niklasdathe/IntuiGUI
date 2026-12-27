@@ -22,7 +22,7 @@ use crate::log::Kind;
 use crate::machine::MachinePage;
 pub use crate::twin_shapes::ToPhones;
 
-/// The button at the foot of the screen.
+/// The button on the settings page.
 #[must_use]
 pub fn label() -> &'static str {
     tr!("Watch on a phone")

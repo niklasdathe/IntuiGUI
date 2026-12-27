@@ -96,6 +96,7 @@ fn program_page_matches_linuxcnc() {
     let dir: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../intuigui-controller/tests/reference/conformance");
     let mut gui = IntuiGui::new(Box::new(c));
+    gui.machine.set_expert(true);
     gui.machine.set_program_dir(dir);
     let mut h = Harness::builder()
         .with_size(egui::vec2(1280.0, 800.0))
@@ -132,10 +133,7 @@ fn program_page_matches_linuxcnc() {
         s.program_state == ProgramState::Paused
     });
     check("paused", &s, &oracle(&lcnc));
-    h.get_by_label(&format!(
-        "turn.ngc  ·  14 lines  ·  line {}",
-        s.program_line
-    ));
+    h.get_by_label_contains(&format!("line {} of 14", s.program_line));
     if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
         let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
         let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/images");
@@ -162,6 +160,9 @@ fn program_page_matches_linuxcnc() {
     // stays 0 until the tool actually moves (issue #43). Check both state and program_line
     // on every press: first directly after `turn.ngc` ended at X34 Z5 (so line 4
     // `G0 X34 Z5` makes no motion), then from X40 Z20 (so line 4 moves).
+    // The page starts nothing after a run to the end until a new bar is in (issue #218).
+    assert!(h.query_by_label("Run program").is_none());
+    press(&mut h, "A new bar is in");
     for (tag, move_away) in [("at target", false), ("away", true)] {
         if move_away {
             for cmd in [

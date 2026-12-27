@@ -139,12 +139,9 @@ fn hold(h: &mut H) {
 }
 
 /// Asserts that every control named in `labels` lies inside the card, unscrolled: above
-/// the choice of screen at the foot of the page and the margins between.
+/// the margins at the foot of the page.
 fn in_view(h: &H, step: &str, labels: &[&str]) {
-    let foot = h.get_by_label("Screen").rect().center().y
-        - design::TOUCH_MIN / 2.0
-        - design::space::S
-        - design::space::M;
+    let foot = h.ctx.content_rect().bottom() - design::space::L - design::space::M;
     for label in labels {
         let r = h.get_by_label(label).rect();
         assert!(

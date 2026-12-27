@@ -111,13 +111,14 @@ fn the_first_start_asks_for_the_bar_before_anything_can_be_switched_on() {
     h.get_by_label("Reset emergency stop");
     drop(h);
     // another lathe has no such bar
-    let h = start(
+    let mut h = start(
         MockConfig::modulathe_v2(),
         &settings("bar-other"),
         [1280.0, 800.0],
     );
     h.get_by_label("Reset emergency stop");
-    assert!(h.query_by_label("Transport").is_none());
+    tour::press(&mut h, "Settings of this screen");
+    assert!(h.query_by_label("Put the transport bar in").is_none());
 }
 
 #[test]
@@ -125,7 +126,8 @@ fn packing_leads_to_the_place_for_the_bar() {
     let path = settings("bar-pack");
     let mut h = start(intui(), &path, [1280.0, 800.0]);
     tour::press(&mut h, "The bar is out");
-    tour::press(&mut h, "Transport");
+    tour::press(&mut h, "Settings of this screen");
+    tour::press(&mut h, "Put the transport bar in");
     let go = "Go to the place for the bar";
     h.get_by_label("Switch the machine on and home it first.");
     assert!(h.get_by_label(go).accesskit_node().is_disabled());
@@ -170,7 +172,8 @@ fn a_turret_that_is_stopped_on_the_way_is_not_at_its_place() {
     tour::press(&mut h, "The bar is out");
     send(&mut h, &READY);
     std::thread::sleep(std::time::Duration::from_secs(2));
-    tour::press(&mut h, "Transport");
+    tour::press(&mut h, "Settings of this screen");
+    tour::press(&mut h, "Put the transport bar in");
     tour::press(&mut h, "Go to the place for the bar");
     tour::press(&mut h, "Stop program");
     tour::wait_for(&mut h, "The turret has not got there.");

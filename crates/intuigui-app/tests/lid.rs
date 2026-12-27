@@ -93,7 +93,7 @@ fn screen(lathe: &Lathe) -> Harness<'static, IntuiGui> {
         .with_render_cursor(false)
         .build_ui_state(
             |ui, app: &mut IntuiGui| app.ui(ui),
-            IntuiGui::new(Box::new(lathe.clone())),
+            IntuiGui::new(Box::new(lathe.clone())).for_experts(),
         );
     h.step();
     h

@@ -26,6 +26,7 @@ pub mod scan_turret;
 mod set_tools;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod settings;
+pub mod steps;
 pub mod stick;
 pub mod stop;
 pub mod tips;
@@ -115,6 +116,13 @@ impl IntuiGui {
         }
     }
 
+    /// With G-code shown, as the settings page switches it on.
+    #[must_use]
+    pub fn for_experts(mut self) -> IntuiGui {
+        self.machine.set_expert(true);
+        self
+    }
+
     /// The app on a controller with the user's theme file (IntuiCAM's `docs/theme.md`):
     /// installs it on the context and follows changes to it, so IntuiGUI and IntuiCAM
     /// look the same.
@@ -144,6 +152,8 @@ impl IntuiGui {
     pub fn keep_settings(&mut self, path: std::path::PathBuf) {
         let settings = settings::Settings::load(&path);
         self.machine.set_history(settings.commands.clone());
+        self.machine.set_expert(settings.expert);
+        self.machine.set_last_file(settings.file.clone());
         self.kept = Some((path, settings));
     }
 
@@ -170,7 +180,8 @@ impl IntuiGui {
         }
     }
 
-    /// Writes the settings when `language` was chosen or a command was typed.
+    /// Writes the settings when `language` was chosen, a command was typed or the switch for
+    /// experts was turned.
     #[cfg(not(target_arch = "wasm32"))]
     fn save_settings(&mut self, language: Option<Language>) {
         let Some((path, now)) = &mut self.kept else {
@@ -182,6 +193,9 @@ impl IntuiGui {
                 .or_else(|| now.language.clone()),
             commands: self.machine.history().to_vec(),
             transport_bar_out: now.transport_bar_out,
+            file: (self.machine.program_page().picked().map(Into::into))
+                .or_else(|| now.file.clone()),
+            expert: self.machine.expert(),
         };
         if new != *now {
             // Tried once: a full disk must not be written to in every frame.
@@ -203,10 +217,17 @@ impl IntuiGui {
             .inner_margin(design::space::L)
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
-                egui::Panel::bottom("screen")
-                    .show_separator_line(false)
-                    .frame(egui::Frame::new())
-                    .show(ui, |ui| self.screen_choice(ui));
+                // the settings page has them; these pages stand in place of its tab
+                #[cfg(not(target_arch = "wasm32"))]
+                let alone = self.transport_asks() || self.machine.lost();
+                #[cfg(target_arch = "wasm32")]
+                let alone = self.machine.lost();
+                if alone {
+                    egui::Panel::bottom("screen")
+                        .show_separator_line(false)
+                        .frame(egui::Frame::new())
+                        .show(ui, |ui| self.screen_choice(ui));
+                }
                 #[cfg(not(target_arch = "wasm32"))]
                 if self.transport_asks() {
                     if let Some(out) = self.transport.ui(ui, &mut self.machine) {
@@ -217,6 +238,9 @@ impl IntuiGui {
                 }
                 #[cfg(target_arch = "wasm32")]
                 self.machine.ui(ui);
+                if !alone && self.machine.view() == machine::View::Settings {
+                    self.settings_page(ui);
+                }
                 #[cfg(not(target_arch = "wasm32"))]
                 self.save_settings(None);
                 #[cfg(not(target_arch = "wasm32"))]
@@ -228,18 +252,104 @@ impl IntuiGui {
             });
     }
 
-    /// The language, and light, dark or like the system, at the foot of the page. Saved to the theme
-    /// file, so IntuiCAM follows.
+    /// Takes over the choice of light, dark or like the system. Saved to the theme file, so
+    /// IntuiCAM follows.
+    fn prefer(&mut self, ctx: &egui::Context, p: intuicam_theme::Preference) {
+        intuicam_theme::set_preference(ctx, p);
+        if let Some(w) = &mut self.theme {
+            w.save_preference(p);
+        }
+    }
+
+    fn speak(&mut self, l: Language) {
+        set_language(l);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.save_settings(Some(l));
+    }
+
+    /// The page behind the gear wheel: what is chosen once and then left alone (issue #222).
+    fn settings_page(&mut self, ui: &mut egui::Ui) {
+        use machine::{card, choice, plain_button};
+        let said = |ui: &mut egui::Ui, text: &str| {
+            ui.label(
+                egui::RichText::new(text)
+                    .font(design::text::small())
+                    .color(design::palette(ui.ctx()).ink_muted),
+            );
+        };
+        let area = ui.available_rect_before_wrap();
+        let sides = layout::columns(area, [0.5, 0.5]);
+        let ui = &mut layout::part(ui, ("settings", 0), sides[0]);
+        card(ui, tr!("Language"), |ui| {
+            ui.horizontal(|ui| {
+                // each named in itself, so that whoever cannot read the screen finds it
+                for l in Language::ALL {
+                    if choice(ui, l.name(), l == language()).clicked() {
+                        self.speak(l);
+                    }
+                }
+            });
+        });
+        ui.add_space(design::space::M);
+        card(ui, tr!("Screen"), |ui| {
+            let now = intuicam_theme::themes(ui.ctx()).preference;
+            ui.horizontal_wrapped(|ui| {
+                for p in intuicam_theme::Preference::ALL {
+                    if choice(ui, words::preference(p), now == p).clicked() {
+                        self.prefer(ui.ctx(), p);
+                    }
+                }
+            });
+            self.theme_error(ui);
+        });
+        ui.add_space(design::space::M);
+        card(ui, tr!("G-code"), |ui| {
+            let now = self.machine.expert();
+            ui.horizontal(|ui| {
+                for (label, on) in [(tr!("Hidden"), false), (tr!("Shown"), true)] {
+                    if choice(ui, label, now == on).clicked() {
+                        self.machine.set_expert(on);
+                    }
+                }
+            });
+            said(
+                ui,
+                tr!("Shows the lines of a program, One line, and a field for typed commands."),
+            );
+        });
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let ui = &mut layout::part(ui, ("settings", 1), sides[1]);
+            card(ui, tr!("Phone"), |ui| {
+                said(ui, tr!("Phones in the same network can watch this lathe."));
+                self.phone.button(ui);
+            });
+            if transport::has_bar(&self.machine) {
+                ui.add_space(design::space::M);
+                card(ui, tr!("Moving the lathe to another place"), |ui| {
+                    if plain_button(ui, tr!("Put the transport bar in"), true).clicked() {
+                        self.transport.pack();
+                    }
+                });
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = plain_button;
+    }
+
+    fn theme_error(&self, ui: &mut egui::Ui) {
+        if let Some(e) = self.theme.as_ref().and_then(|w| w.error.as_ref()) {
+            ui.label(
+                egui::RichText::new(tr!("Theme file: {e}"))
+                    .font(design::text::small())
+                    .color(design::Role::Emergency.swatch(ui.ctx()).fill),
+            );
+        }
+    }
+
+    /// The language, and light, dark or like the system, at the foot of a page without tabs.
     fn screen_choice(&mut self, ui: &mut egui::Ui) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            // everything in one row on the upright screen
-            let narrow = ui.available_width() < 900.0;
-            let (padding, gap) = if narrow {
-                (5.0, design::space::S)
-            } else {
-                (10.0, design::space::M)
-            };
-            ui.spacing_mut().button_padding.x = padding;
             // right to left: the choices in reverse, then their label
             let now = intuicam_theme::themes(ui.ctx()).preference;
             for p in intuicam_theme::Preference::ALL.iter().rev() {
@@ -248,10 +358,7 @@ impl IntuiGui {
                     .clicked()
                     && now != *p
                 {
-                    intuicam_theme::set_preference(ui.ctx(), *p);
-                    if let Some(w) = &mut self.theme {
-                        w.save_preference(*p);
-                    }
+                    self.prefer(ui.ctx(), *p);
                 }
             }
             ui.label(
@@ -259,33 +366,13 @@ impl IntuiGui {
                     .font(design::text::small())
                     .color(design::palette(ui.ctx()).ink_muted),
             );
-            ui.add_space(gap);
-            // named in itself, so that whoever cannot read the screen finds it
+            ui.add_space(design::space::M);
             for l in Language::ALL.into_iter().filter(|l| *l != language()) {
                 if ui.selectable_label(false, l.name()).clicked() {
-                    set_language(l);
-                    #[cfg(not(target_arch = "wasm32"))]
-                    self.save_settings(Some(l));
+                    self.speak(l);
                 }
             }
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                ui.add_space(gap);
-                self.phone.button(ui);
-                if transport::has_bar(&self.machine) && !self.transport_asks() {
-                    ui.add_space(gap);
-                    if ui.selectable_label(false, tr!("Transport")).clicked() {
-                        self.transport.pack();
-                    }
-                }
-            }
-            if let Some(e) = self.theme.as_ref().and_then(|w| w.error.as_ref()) {
-                ui.label(
-                    egui::RichText::new(tr!("Theme file: {e}"))
-                        .font(design::text::small())
-                        .color(design::Role::Emergency.swatch(ui.ctx()).fill),
-                );
-            }
+            self.theme_error(ui);
         });
     }
 }

@@ -110,6 +110,10 @@ pub struct ProgramPage {
     setup: readback::Setup,
     /// The file picked in the list (a project's program is run from another path).
     picked: Option<PathBuf>,
+    /// The file open before the last restart, offered again once.
+    last: Option<PathBuf>,
+    /// A file was opened by itself, or the operator had something else in mind.
+    offered: bool,
     project: Option<OpenProject>,
     /// The scanned part being changed, and the manifest of the program made from it.
     scan: Option<(OpenScan, String)>,
@@ -127,6 +131,8 @@ pub struct ProgramPage {
     hand_over: Option<HandOver>,
     /// The picked program's toolpath and the live trace (roadmap 2.3).
     backplot: Option<crate::backplot::Backplot>,
+    /// Its steps by name and its planned time.
+    steps: Option<crate::steps::Steps>,
     /// The controller's tool table as last read (issue #59); `None` before the first
     /// read.
     tool_table: Option<Result<Vec<ToolEntry>, String>>,
@@ -144,6 +150,9 @@ pub struct ProgramPage {
     in_front: bool,
     /// The picked program runs, or ran to its last move.
     ran: Ran,
+    /// When it started, and how long the run to its end took.
+    began: Option<web_time::Instant>,
+    took: std::time::Duration,
     /// The part that the picked program only parts off is turned and still in the chuck
     /// (issue #193). A planned part keeps that itself ([`OpenPart::holds_back`]).
     turned: bool,
@@ -269,6 +278,8 @@ impl ProgramPage {
             travel: Vec::new(),
             setup: readback::Setup::default(),
             picked: None,
+            last: None,
+            offered: false,
             project: None,
             scan: None,
             parked: Vec::new(),
@@ -278,6 +289,7 @@ impl ProgramPage {
             memory,
             hand_over,
             backplot: None,
+            steps: None,
             tool_table: None,
             machine: None,
             show_notes: false,
@@ -285,6 +297,8 @@ impl ProgramPage {
             scanner: None,
             cycle: None,
             ran: Ran::No,
+            began: None,
+            took: std::time::Duration::ZERO,
             turned: false,
             stuck: false,
             in_front: false,
@@ -351,14 +365,9 @@ impl ProgramPage {
         std::fs::rename(&part, path)
     }
 
-    /// Reads `path` (a program, or an IntuiCAM project posted here) and IntuiCAM's
-    /// check of it; `false` when it cannot be read.
-    fn select(&mut self, path: &Path) -> bool {
-        if self.picked.as_deref() != Some(path) {
-            self.show_notes = false;
-            self.turned = false;
-        }
-        self.picked = Some(path.to_path_buf());
+    /// Closes the file picked; changed scans and planned parts are kept as they were left.
+    fn put_away(&mut self) {
+        self.picked = None;
         self.cycle = None;
         self.ran = Ran::No;
         self.plain = None;
@@ -367,6 +376,17 @@ impl ProgramPage {
             self.parked.push(s);
         }
         self.parked_parts.extend(self.part.take());
+    }
+
+    /// Reads `path` (a program, or an IntuiCAM project posted here) and IntuiCAM's
+    /// check of it; `false` when it cannot be read.
+    fn select(&mut self, path: &Path) -> bool {
+        if self.picked.as_deref() != Some(path) {
+            self.show_notes = false;
+            self.turned = false;
+        }
+        self.put_away();
+        self.picked = Some(path.to_path_buf());
         let is_project = path
             .extension()
             .and_then(|e| e.to_str())
@@ -389,7 +409,7 @@ impl ProgramPage {
         match self.read(path) {
             Ok(bytes) => {
                 let text = String::from_utf8_lossy(&bytes);
-                self.backplot = Some(crate::backplot::Backplot::read(&text));
+                self.draw(&text);
                 self.selected =
                     Some((path.to_path_buf(), text.lines().map(String::from).collect()));
                 let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -592,6 +612,14 @@ impl ProgramPage {
         self.selected = None;
         self.check = JobCheck::NotChecked;
         self.backplot = None;
+        self.steps = None;
+    }
+
+    /// Reads the toolpath, the steps and the planned time of `text`.
+    fn draw(&mut self, text: &str) {
+        self.backplot = Some(crate::backplot::Backplot::read(text));
+        let machine = self.machine.as_deref();
+        self.steps = Some(crate::steps::Steps::read(text, machine));
     }
 
     /// Takes the program made from a changed scan (`None`: every change was taken back).
@@ -612,7 +640,7 @@ impl ProgramPage {
         self.check = check_made(&m.file, m.text.as_bytes(), &m.manifest);
         self.plain = Some(Plain::new(&m.text));
         self.read_back();
-        self.backplot = Some(crate::backplot::Backplot::read(&m.text));
+        self.draw(&m.text);
         self.selected = Some((path, m.text.lines().map(String::from).collect()));
         if let Some((_, manifest)) = &mut self.scan {
             *manifest = m.manifest;
@@ -850,7 +878,7 @@ impl ProgramPage {
                 };
                 self.plain = Some(Plain::new(&program));
                 self.read_back();
-                self.backplot = Some(crate::backplot::Backplot::read(&program));
+                self.draw(&program);
                 self.selected = Some((out, program.lines().map(String::from).collect()));
                 self.project = Some(OpenProject::new(job));
                 self.error = None;
@@ -960,11 +988,15 @@ impl ProgramPage {
         // when a scan starts, LinuxCNC still names the program before it for a moment
         let scans = self.cycle.as_ref().is_some_and(|c| c.report().is_none());
         if here && runs && !scans && status.mode == OperatingMode::Automatic {
+            if self.ran != Ran::Now {
+                self.began = Some(web_time::Instant::now());
+            }
             self.ran = Ran::Now;
         } else if !runs && self.ran == Ran::Now {
             let last = self.backplot.as_ref().and_then(|b| b.cutting_lines());
             let whole = here && last.is_some_and(|(_, l)| status.program_line as usize >= l);
             self.ran = if whole { Ran::ToItsEnd } else { Ran::No };
+            self.took = self.began.take().map_or(self.took, |t| t.elapsed());
             // the part is off, or no longer as it was turned
             self.turned = false;
         }
@@ -1016,6 +1048,81 @@ impl ProgramPage {
     /// is next.
     fn waits_for_parting(&self) -> bool {
         self.ran == Ran::ToItsEnd && self.check.parted_off_by().is_some()
+    }
+
+    /// Whether the picked program has run to its end and what it made is still in the chuck, so
+    /// that it would cut air or the finished part if it started again (issue #218). A planned
+    /// part and a scanned one ask for the next bar themselves.
+    fn is_done(&self, status: &MachineStatus) -> bool {
+        self.ran == Ran::ToItsEnd
+            && status.program_state == ProgramState::Idle
+            && self.part.is_none()
+            && self.scan.is_none()
+    }
+
+    /// Another bar is in the chuck: back to the first program of the part.
+    fn begin_again(&mut self) {
+        self.ran = Ran::No;
+        self.cycle = None;
+        let first = self.selected_program().zip(self.check.after());
+        if let Some(first) = first.map(|(p, file)| p.with_file_name(file)) {
+            if self.project.is_some() {
+                self.load(&first);
+            } else {
+                self.select(&first);
+            }
+        }
+    }
+
+    /// What comes next, for the state bar of a machine that is ready.
+    pub fn next_words(&self, status: &MachineStatus) -> Option<String> {
+        if self.is_done(status) {
+            let s = self.took.as_secs();
+            let time = format!("{}:{:02}", s / 60, s % 60);
+            return Some(match self.waits_for_parting() {
+                true => tr!("Turned in {time} min. Next: part it off."),
+                false => tr!("Finished in {time} min. Take the part out."),
+            });
+        }
+        self.picked
+            .is_none()
+            .then(|| tr!("Next: choose a part.").to_string())
+    }
+
+    /// Opens a file by itself when the page comes up empty: the one open before the restart, else
+    /// the newest (issue #220). Nothing starts by it.
+    fn offer(&mut self) {
+        if self.offered || self.picked.is_some() || self.selected.is_some() {
+            return;
+        }
+        let there = self.last.take().filter(|p| self.files.show(p));
+        if let Some(file) = there.or_else(|| self.files.newest()) {
+            self.offered = true;
+            self.select(&file);
+        }
+    }
+
+    /// The file picked in the list.
+    pub fn picked(&self) -> Option<&Path> {
+        self.picked.as_deref()
+    }
+
+    /// The file to open again, from before a restart.
+    pub fn set_last(&mut self, last: Option<PathBuf>) {
+        self.last = last;
+    }
+
+    pub(crate) fn take_last(&mut self) -> Option<PathBuf> {
+        self.last.take()
+    }
+
+    /// Whether a part nobody has a file for can be scanned from here, although a file is open.
+    fn scans_another(&mut self) -> bool {
+        self.scanner.is_some()
+            && self.cycle.is_none()
+            && self.picked.is_some()
+            && self.ran != Ran::ToItsEnd
+            && !matches!(self.scannable(), Some(Ok((_, Subject::Unknown))))
     }
 
     /// Goes on to the program that parts off what the picked one has turned.
@@ -1267,14 +1374,19 @@ impl ProgramPage {
     }
 
     /// Draw the page. `to_auto` are the commands that put the controller into its
-    /// program mode first (empty when it is there already).
+    /// program mode first (empty when it is there already). Without `expert` the lines of the
+    /// program and One line stay out of the way.
     pub fn ui(
         &mut self,
         ui: &mut Ui,
         status: &MachineStatus,
         to_auto: Vec<Command>,
+        expert: bool,
         out: &mut Vec<(String, Vec<Command>)>,
     ) {
+        if status.program_state == ProgramState::Idle {
+            self.offer();
+        }
         // without the table the tool's length is not known, and nothing can be set
         let sees = self.table().map(|_| scan::Zero {
             number: status.work_offset_number().unwrap_or(1),
@@ -1320,9 +1432,14 @@ impl ProgramPage {
         if self.in_front {
             (controls.run, controls.step) = (false, false);
         }
-        let asks_turned = self.waits_for_turned() && idle;
+        let done = self.is_done(status);
+        let asks_turned = self.waits_for_turned() && idle && !done;
         if asks_turned {
             (controls.run, controls.step) = (false, false);
+        }
+        if done {
+            (controls.run, controls.step) = (false, false);
+            controls.why_not = None;
         }
         if self.stuck {
             (controls.resume, controls.step) = (false, false);
@@ -1365,7 +1482,13 @@ impl ProgramPage {
             .as_ref()
             .is_some_and(|(s, _)| !s.edits().is_empty());
         let height = parts[0].height();
-        let list_h = if changes { height * 0.45 } else { height } - 120.0;
+        let another = idle && self.scans_another();
+        let room = if another {
+            design::TOUCH_MIN + space::S
+        } else {
+            0.0
+        };
+        let list_h = if changes { height * 0.45 } else { height } - 120.0 - room;
         card(&mut cols[0], tr!("Programs"), |ui| {
             let picked = self.picked.as_deref();
             let pick = self.files.ui(ui, list_h.max(96.0), picked, idle);
@@ -1376,6 +1499,12 @@ impl ProgramPage {
                 self.select(&f);
             }
         });
+        let mut scan_another = false;
+        if another {
+            cols[0].add_space(space::S);
+            let label = tr!("Scan a part");
+            scan_another = crate::machine::plain_button(&mut cols[0], label, true).clicked();
+        }
         if let Some((s, _)) = self.scan.as_mut().filter(|(s, _)| !s.edits().is_empty()) {
             cols[0].add_space(space::S);
             card(&mut cols[0], tr!("Changes"), |ui| {
@@ -1405,6 +1534,7 @@ impl ProgramPage {
         let tools = self.check.tools();
         let project = &mut self.project;
         let backplot = &mut self.backplot;
+        let steps = &self.steps;
         let scan = &mut self.scan;
         let part = &mut self.part;
         let mut orders = Vec::new();
@@ -1448,7 +1578,11 @@ impl ProgramPage {
                 ui.label(tr!("Pick a program on the left."));
                 return;
             };
-            let view_h = (ui.available_height() * 0.55).max(160.0);
+            let caption = ui.text_style_height(&egui::TextStyle::Body) + 2.0 * space::M;
+            let share = |ui: &Ui| match expert {
+                true => ui.available_height() * 0.55,
+                false => ui.available_height() - caption,
+            };
             if let Some(p) = project {
                 let name = p.job.part_name().to_string();
                 let what = match p.job.plan() {
@@ -1465,7 +1599,7 @@ impl ProgramPage {
             }
             let view_rect = egui::Rect::from_min_size(
                 ui.cursor().min,
-                egui::vec2(ui.available_width(), view_h),
+                egui::vec2(ui.available_width(), share(ui).max(160.0)),
             );
             ui.scope_builder(
                 egui::UiBuilder::new().max_rect(view_rect),
@@ -1488,26 +1622,31 @@ impl ProgramPage {
                     }
                     None => {
                         if let Some(b) = backplot {
+                            b.set_cuts_only(!expert);
                             b.ui(ui, if running_this { line as u32 } else { 0 });
                         }
                     }
                 },
             );
             ui.add_space(space::S);
+            let file = path.file_name().and_then(|n| n.to_str()).unwrap_or("?");
+            let at = if running_this && !idle { line } else { 0 };
+            let mut said = vec![file.to_string()];
+            said.extend(steps.as_ref().map(|s| s.at(at)).filter(|s| !s.is_empty()));
+            if expert {
+                said.push(match at {
+                    0 => tr!("{} lines", lines.len()),
+                    _ => tr!("line {line} of {}", lines.len()),
+                });
+            }
             ui.label(
-                RichText::new(tr!(
-                    "{}  ·  {} lines{}",
-                    path.file_name().and_then(|n| n.to_str()).unwrap_or("?"),
-                    lines.len(),
-                    if running_this && line > 0 {
-                        tr!("  ·  line {line}")
-                    } else {
-                        String::new()
-                    }
-                ))
-                .font(text::small())
-                .color(design::palette(ui.ctx()).ink_muted),
+                RichText::new(said.join("  ·  "))
+                    .font(text::small())
+                    .color(design::palette(ui.ctx()).ink_muted),
             );
+            if !expert {
+                return;
+            }
             ScrollArea::vertical()
                 .id_salt("program-text")
                 .max_height(ui.available_height() - space::M)
@@ -1594,7 +1733,10 @@ impl ProgramPage {
             v
         };
         // for a planned part the part's own page says it
-        if let Some(first) = check.after().filter(|_| self.part.is_none() && idle) {
+        if let Some(first) = check
+            .after()
+            .filter(|_| self.part.is_none() && idle && !done)
+        {
             ui.label(tr!(
                 "Run {first} first. This program only cuts the turned part off."
             ));
@@ -1630,6 +1772,16 @@ impl ProgramPage {
             if r.clicked() {
                 out.push((tr!("Pause").into(), vec![Command::Pause]));
             }
+        } else if done {
+            let running = self.cycle.as_ref().is_some_and(ScanCycle::is_running);
+            let role = match self.waits_for_parting() {
+                true => Role::Neutral,
+                false => Role::Mandatory,
+            };
+            let label = tr!("A new bar is in");
+            if big(ui, label, role, !running && !self.in_front).clicked() {
+                self.begin_again();
+            }
         } else if big(ui, tr!("Run program"), Role::Mandatory, controls.run).clicked()
             && self.recheck()
         {
@@ -1645,26 +1797,23 @@ impl ProgramPage {
             out.push((tr!("Run program").into(), v));
         }
         ui.add_space(space::S);
-        let (one, stop) = if upright {
+        let mut one = false;
+        let stop = if upright && expert {
             let w = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
             ui.horizontal(|ui| {
                 ui.spacing_mut().button_padding.x = 4.0;
-                let one = sized(ui, tr!("One line"), Role::Neutral, controls.step, w);
-                (
-                    one,
-                    sized(ui, tr!("Stop program"), Role::Neutral, controls.stop, w),
-                )
+                one = sized(ui, tr!("One line"), Role::Neutral, controls.step, w).clicked();
+                sized(ui, tr!("Stop program"), Role::Neutral, controls.stop, w)
             })
             .inner
         } else {
-            let one = big(ui, tr!("One line"), Role::Neutral, controls.step);
-            ui.add_space(space::S);
-            (
-                one,
-                big(ui, tr!("Stop program"), Role::Neutral, controls.stop),
-            )
+            if expert {
+                one = big(ui, tr!("One line"), Role::Neutral, controls.step).clicked();
+                ui.add_space(space::S);
+            }
+            big(ui, tr!("Stop program"), Role::Neutral, controls.stop)
         };
-        if one.clicked() && (!idle || self.recheck()) {
+        if one && (!idle || self.recheck()) {
             let mut v = if idle { open_first(&sel) } else { Vec::new() };
             v.push(Command::Step);
             out.push((tr!("One line").into(), v));
@@ -1689,13 +1838,17 @@ impl ProgramPage {
                 self.set_in_front(false);
             }
         }
+        if scan_another {
+            self.put_away();
+            self.no_program();
+        }
         if idle
             && self.cycle.is_none()
             && let Some(what) = self.scannable()
         {
             ui.add_space(space::S);
             let label = what.as_ref().map(|(l, _)| *l).map_err(|e| *e);
-            if scan_cycle::offer(ui, label)
+            if (scan_cycle::offer(ui, label) || scan_another)
                 && let Ok((_, subject)) = what
                 && let Some(n) = self.open_scan(subject, status)
             {
@@ -1732,7 +1885,7 @@ impl ProgramPage {
         if self.selected.is_some() && !done && !asks_turned {
             ui.add_space(space::S);
             let tools = self.check.tools();
-            check_card(ui, &check, tools, &problems, &mut self.show_notes);
+            check_card(ui, &check, tools, &mut self.show_notes);
         }
         let took = ui.min_rect().height();
         if (took - self.controls_height).abs() > 0.5 {
@@ -1800,10 +1953,6 @@ fn is_job_file(p: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case(job::EXTENSION))
 }
 
-/// Least room for reading IntuiCAM's notes in the check card itself, px: about ten lines.
-/// With less, a button opens them in the middle column (issue #98).
-const NOTES: f32 = 200.0;
-
 /// Whose check the card shows.
 fn check_title(check: &JobCheck) -> &'static str {
     match check {
@@ -1842,8 +1991,8 @@ fn read_back_verdict(c: &readback::Checked) -> (Role, String) {
 }
 
 /// What IntuiCAM's check says, in IEC 60073 colours: red when it blocks the start
-/// (a hazard), yellow when parts of the job will not be as modelled, green when clean,
-/// grey for a program IntuiCAM did not check.
+/// (a hazard), yellow with the worst note itself when parts of the job will not be as modelled,
+/// green when there is nothing to mind, grey for a program IntuiCAM did not check.
 fn verdict(check: &JobCheck) -> (Role, String, &[intuicam_job::Finding]) {
     use intuicam_job::Severity;
     match check {
@@ -1862,52 +2011,41 @@ fn verdict(check: &JobCheck) -> (Role, String, &[intuicam_job::Finding]) {
             findings,
         ),
         JobCheck::Clear {
-            worst,
-            findings,
-            setup,
-            work_offset,
-            ..
+            worst, findings, ..
         } => {
-            let at = work_offset
-                .as_deref()
-                .map(|w| format!(", {w}"))
-                .unwrap_or_default();
-            match worst {
-                Some(Severity::Quality | Severity::Incomplete) => (
+            // what is wrong with the part itself stands on the button page, not behind it
+            let worst_said = findings
+                .iter()
+                .filter(|f| Some(f.severity) == *worst)
+                .map(|f| say(&f.message).into_owned())
+                .next();
+            match (worst, worst_said) {
+                (Some(Severity::Incomplete), Some(what)) => (
                     Role::Abnormal,
-                    tr!("Checked by IntuiCAM (setup {setup}{at}): read the notes"),
+                    tr!("Can run, but the part is not finished by it: {what}"),
                     findings,
                 ),
-                _ => (
-                    Role::Normal,
-                    tr!("Checked by IntuiCAM (setup {setup}{at})"),
-                    findings,
-                ),
+                (Some(Severity::Quality), Some(what)) => {
+                    (Role::Abnormal, tr!("Can run. Mind this: {what}"), findings)
+                }
+                _ => (Role::Normal, tr!("Checked: fine to run").into(), findings),
             }
         }
     }
 }
 
-/// The check under the run controls: its verdict, and the notes or, where they have no
-/// room, a button for them.
-fn check_card(
-    ui: &mut Ui,
-    check: &JobCheck,
-    tools: &[intuicam_job::Tool],
-    problems: &[ToolProblem],
-    show_notes: &mut bool,
-) {
+/// The check under the run controls: its verdict, and a button that opens the notes in the
+/// middle column (issues #98 and #223).
+fn check_card(ui: &mut Ui, check: &JobCheck, tools: &[intuicam_job::Tool], show_notes: &mut bool) {
     let (role, headline, findings) = verdict(check);
     let nothing = findings.is_empty() && tools.is_empty();
-    // the verdict's box and the card's own margins take about 130 px
-    let upright = layout::upright(ui.ctx());
-    if nothing || (!upright && ui.available_height() - 130.0 >= NOTES && !*show_notes) {
+    if nothing {
         card(ui, check_title(check), |ui| {
             marked_verdict(ui, role, &headline, None);
-            notes(ui, check, findings, tools, problems);
         });
         return;
     }
+    let upright = layout::upright(ui.ctx());
     // Two lines of the verdict above the button need about 154 px; it takes more where there
     // is room, so that it is not cut off (issue #198). Upright the controls grow with it.
     let row = ui.fonts_mut(|f| f.row_height(&text::body()));
@@ -1944,6 +2082,16 @@ fn notes_page(
     problems: &[ToolProblem],
 ) -> bool {
     let (role, headline, findings) = verdict(check);
+    let headline = match check {
+        JobCheck::Clear {
+            setup, work_offset, ..
+        } => {
+            let at = work_offset.as_deref().map(|w| format!(", {w}"));
+            let at = at.unwrap_or_default();
+            tr!("Checked by IntuiCAM (setup {setup}{at})")
+        }
+        _ => headline,
+    };
     marked_verdict(ui, role, &headline, None);
     let list = (ui.available_height() - design::TOUCH_MIN - space::M - space::S).max(24.0);
     ui.allocate_ui(egui::vec2(ui.available_width(), list), |ui| {

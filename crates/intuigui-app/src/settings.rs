@@ -24,6 +24,10 @@ pub struct Settings {
     pub commands: Vec<String>,
     /// Somebody said that the transport bar is out of the lathe ([`crate::transport`]).
     pub transport_bar_out: bool,
+    /// The file open on the program page.
+    pub file: Option<PathBuf>,
+    /// Typed commands and the lines of a program show.
+    pub expert: bool,
 }
 
 impl Settings {
@@ -81,6 +85,8 @@ mod tests {
             language: Some("de".into()),
             commands: vec!["G0 X20".into(), "M8".into()],
             transport_bar_out: true,
+            file: Some("/home/intui/parts/pin.step".into()),
+            expert: true,
         };
         assert_eq!(s.save(&path), Ok(()));
         assert_eq!(Settings::load(&path), s);

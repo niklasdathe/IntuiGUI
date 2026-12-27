@@ -13,14 +13,14 @@
 //! the tool plane (default: the Intui lathe's 109 mm, a design value). `--simulated-scanner`
 //! stands in for one; the mock controller has it without asking.
 //! `--viewer` lets phones and browsers in the network watch from the start (it can also be
-//! switched on at the foot of the screen); `--viewer-port PORT` (default 8080) and
+//! switched on behind the gear wheel); `--viewer-port PORT` (default 8080) and
 //! `--viewer-files DIR` (the built page of `crates/intuigui-viewer`) change where.
 //!
 //! `--models DIR` names the folder with the machines' 3D models (a `linuxcnc-lathe-sim`
 //! checkout; default: the one the `--ini` file lies in).
 //!
 //! `--language en|de` chooses the language for this start (default: the one last chosen at
-//! the foot of the screen, else the system's).
+//! the settings page, else the system's).
 //!
 //! In a browser (`trunk serve` in `crates/intuigui-app`) it runs the demo on the mock
 //! controller instead, see `web.rs`.

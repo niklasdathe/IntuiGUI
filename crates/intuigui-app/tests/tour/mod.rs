@@ -157,6 +157,11 @@ pub fn tour(
     see(h, "machine-not-homed");
     press(h, t("Home all axes"));
     until(h, "homing", |s| s.homed.iter().all(|(_, x)| *x));
+    see(h, "machine-plain");
+    press(h, t("Settings of this screen"));
+    see(h, "settings");
+    press(h, t("Shown"));
+    press(h, t("Machine"));
     press(h, t("Forward"));
     enter(h, t("Command"), "G0 X60 Z40");
     press(h, t("Run command"));
@@ -192,6 +197,10 @@ pub fn tour(
     see(h, "program-stick-copied");
     press(h, "collar.ngc");
     see(h, "program-checked");
+    h.state_mut().machine.set_expert(false);
+    steps(h, 2);
+    see(h, "program-checked-plain");
+    h.state_mut().machine.set_expert(true);
     press(h, "collar_unsafe.ngc");
     see(h, "program-blocked");
     let notes = t("Read {n} notes").replace("{n}", "7");
@@ -312,7 +321,7 @@ fn targets(h: &H) -> Vec<(egui::LayerId, String, Rect, f32)> {
 pub fn fits(h: &H, name: &str, wrong: &mut Vec<String>) {
     let screen = h.ctx.content_rect().size();
     let all = targets(h);
-    assert!(all.len() > 9, "{name}: {all:?}");
+    assert!(all.len() > 6, "{name}: {all:?}");
     for (i, (layer, a, ra, cut)) in all.iter().enumerate() {
         // a pad may lie in the page's margin
         let side = if name.contains("pad") { 8.0 } else { 24.0 };

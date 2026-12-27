@@ -35,7 +35,7 @@ fn an_error_shows_as_new_and_in_the_log() {
         .with_render_cursor(false)
         .build_ui_state(
             |ui, app: &mut IntuiGui| app.ui(ui),
-            IntuiGui::new(Box::new(MockLathe::new(MockConfig::modulathe_v2()))),
+            IntuiGui::new(Box::new(MockLathe::new(MockConfig::modulathe_v2()))).for_experts(),
         );
     h.step();
     for cmd in [

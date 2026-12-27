@@ -204,6 +204,7 @@ fn nothing_a_viewer_sends_reaches_the_machine() {
 fn the_code_on_the_screen_opens_the_page() {
     let dir = page_dir("code");
     let mut h = harness(&dir);
+    press(&mut h, "Settings of this screen");
     press(&mut h, phone::label());
     press(&mut h, "Show on phones");
     let Some(ip) = local_address() else {
@@ -246,8 +247,10 @@ fn the_panel_leaves_the_stop_buttons_free() {
     h.step();
     press(&mut h, "Program");
     press(&mut h, "shaft.ngc");
+    press(&mut h, "Settings of this screen");
     press(&mut h, phone::label());
     press(&mut h, "Show on phones");
+    press(&mut h, "Program");
     press(&mut h, "Run program");
     assert_eq!(status(&h).program_state, ProgramState::Running);
     if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {

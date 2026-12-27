@@ -70,6 +70,10 @@ fn collar_tools() -> Vec<ToolEntry> {
         .collect()
 }
 
+/// The worst note in the collar's job file, as the page says it beside the button.
+const CAN_RUN: &str = "Can run, but the part is not finished by it: \
+                       no drill in the library opens the Ø12.000 bore; it is not machined";
+
 fn page(dir: PathBuf) -> H {
     page_with(dir, collar_tools())
 }
@@ -91,6 +95,7 @@ fn page_sized(dir: PathBuf, tools: Vec<ToolEntry>, height: f32) -> H {
         ..MockConfig::modulathe_v2()
     };
     let mut gui = IntuiGui::new(Box::new(MockLathe::new(cfg)));
+    gui.machine.set_expert(true);
     gui.machine.set_program_dir(dir);
     let mut h = Harness::builder()
         .with_size(egui::vec2(1280.0, height))
@@ -164,7 +169,7 @@ fn a_zero_point_the_part_does_not_fit_at_blocks_a_checked_program() {
     shot(&mut h, "program-blocked-zero.png");
     press(&mut h, "Back to the program");
     touch_off(&mut h, 0.0);
-    h.get_by_label("Checked by IntuiCAM (setup 1): read the notes");
+    h.get_by_label(CAN_RUN);
     assert!(enabled(&h, "Run program") && enabled(&h, "One line"));
 }
 
@@ -174,7 +179,7 @@ fn critical_findings_block_the_start() {
 
     // released by IntuiCAM: may run, its notes shown
     press(&mut h, "collar.ngc");
-    h.get_by_label("Checked by IntuiCAM (setup 1): read the notes");
+    h.get_by_label(CAN_RUN);
     assert!(enabled(&h, "Run program") && enabled(&h, "One line"));
     shot(&mut h, "program-page-checked.png");
 
@@ -234,7 +239,7 @@ fn an_intuicam_project_is_checked_like_a_job() {
 
     let mut h = page(parts);
     press(&mut h, "collar_shaft.intuicam");
-    h.get_by_label("Checked by IntuiCAM (setup 1): read the notes");
+    h.get_by_label(CAN_RUN);
     assert!(enabled(&h, "Run program"));
 }
 
@@ -300,7 +305,7 @@ fn every_note_can_be_read_on_a_720p_panel() {
         1 => "Read 1 note".to_string(),
         n => format!("Read {n} notes"),
     };
-    let foot = h.get_by_label("Light").rect().top();
+    let foot = 720.0;
     let in_view = |h: &H, labels: &[&str]| {
         for l in labels {
             let r = h.get_by_label(l).rect();
