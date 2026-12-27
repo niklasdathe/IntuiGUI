@@ -20,6 +20,7 @@ use intuicam_project::tool_setting::{
     ToolSetting,
 };
 use intuicam_tooling::ToolLibrary;
+use intuigui_core::holder::same_name;
 use intuigui_protocol::{
     Axis, Command, MachineStatus, OperatingMode, ProgramState, ToolEntry, ToolValues,
 };
@@ -688,15 +689,6 @@ fn steps(ui: &mut Ui, now: &Step) {
             );
         }
     });
-}
-
-/// Whether a tool table's comment names the library tool `name`. LinuxCNC keeps about 40
-/// characters of a comment (observed), so a shortened one counts too.
-pub(crate) fn same_name(comment: &str, name: &str) -> bool {
-    let c = comment.trim();
-    // a comment in a program or table has no Ø and no brackets of its own (ISO 6983)
-    let name = name.replace('Ø', "D").replace('(', "<").replace(')', ">");
-    c.len() >= 8 && name.starts_with(c)
 }
 
 fn words(kind: SettingKind) -> &'static str {

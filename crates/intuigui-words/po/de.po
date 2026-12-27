@@ -248,8 +248,17 @@ msgstr "Zeile {line} fährt im Eilgang in die Stange, bei etwa X {:.0} Z {:.0}."
 msgid "From line {line} the zero is another one, so moves after it were not checked against the bar and the jaws."
 msgstr "Ab Zeile {line} gilt ein anderer Nullpunkt. Die Bewegungen danach sind nicht gegen Stange und Backen geprüft."
 
-msgid "Only the tool tip was checked against the bar and the jaws. The holder, the slide and the tailstock were not."
-msgstr "Nur die Werkzeugspitze ist gegen Stange und Backen geprüft. Halter, Schlitten und Reitstock sind es nicht."
+msgid "Line {line}: the holder of T{tool} reaches {:.1} mm behind the front of the jaws."
+msgstr "Zeile {line}: Der Halter von T{tool} reicht {:.1} mm hinter die Vorderseite der Backen."
+
+msgid "Line {line}: the holder of T{tool} touches the bar, near X {:.0} Z {:.0}."
+msgstr "Zeile {line}: Der Halter von T{tool} berührt die Stange, bei etwa X {:.0} Z {:.0}."
+
+msgid "The tools were checked with their holders against the bar and the jaws. The slide, the tailstock and the other tools in the turret were not."
+msgstr "Die Werkzeuge sind mit ihren Haltern gegen Stange und Backen geprüft. Schlitten, Reitstock und die anderen Werkzeuge im Revolver sind es nicht."
+
+msgid "Only the tip was checked against the bar and the jaws for {}: IntuiCAM's tool sets do not have it under the name in the tool table. The slide and the tailstock were not checked."
+msgstr "Nur die Spitze ist gegen Stange und Backen geprüft bei {}: Unter dem Namen in der Werkzeugtabelle haben die Werkzeugsätze von IntuiCAM es nicht. Schlitten und Reitstock sind nicht geprüft."
 
 msgid "Line {}: {what}."
 msgstr "Zeile {}: {what}."
@@ -1135,8 +1144,11 @@ msgstr "Gesperrt: {why}"
 msgid "This program could not be checked. {why}"
 msgstr "Dieses Programm ließ sich nicht prüfen. {why}"
 
-msgid "No problem found. The holder is not checked."
-msgstr "Kein Problem gefunden. Der Halter ist nicht geprüft."
+msgid "No problem found with the bar and the jaws."
+msgstr "Kein Problem mit Stange und Backen gefunden."
+
+msgid "No problem found. Not every holder is checked."
+msgstr "Kein Problem gefunden. Nicht jeder Halter ist geprüft."
 
 msgid "Stands out of the jaws"
 msgstr "Steht aus den Backen"
