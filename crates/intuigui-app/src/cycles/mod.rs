@@ -121,7 +121,6 @@ struct Typed {
     kind: Kind,
     inside: bool,
     /// A left-hand thread.
-    #[serde(default)]
     left: bool,
     diameter: String,
     /// Length, depth, or where an edge or a groove stands.

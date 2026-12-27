@@ -16,7 +16,7 @@ pub fn path() -> Option<PathBuf> {
 
 /// The settings as the file has them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct Settings {
     /// The language chosen on the screen (ISO 639-1), if one was.
     pub language: Option<String>,
@@ -31,14 +31,20 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Reads the file. Without one, or with one that cannot be read, nothing is set: losing a
-    /// language choice must not keep the machine's screen from starting.
+    /// Reads the file. Without one nothing is set. With one that is damaged nothing is set
+    /// either, and the terminal says so: losing a language choice must not keep the machine's
+    /// screen from starting.
     #[must_use]
     pub fn load(path: &Path) -> Settings {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        let read = match std::fs::read_to_string(path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Settings::default(),
+            Err(e) => Err(e.to_string()),
+            Ok(t) => serde_json::from_str(&t).map_err(|e| e.to_string()),
+        };
+        read.unwrap_or_else(|e| {
+            eprintln!("{}: {e}; starting without it", path.display());
+            Settings::default()
+        })
     }
 
     /// Writes the file beside its place and then moves it there, so that a power cut leaves

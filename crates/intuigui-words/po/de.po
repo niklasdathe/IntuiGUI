@@ -1700,9 +1700,6 @@ msgstr "Damit weitermachen"
 msgid "Start again"
 msgstr "Neu beginnen"
 
-msgid "Please also say whether the part is hollow."
-msgstr "Bitte auch angeben, ob das Teil hohl ist."
-
 msgid "It was cut on {}{}"
 msgstr "Es wurde am {}{} bearbeitet"
 

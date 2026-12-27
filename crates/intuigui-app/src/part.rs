@@ -91,14 +91,11 @@ struct Saved {
     turned_round: bool,
     threads: Vec<MetricThread>,
     fits: Vec<FitRequest>,
-    /// Files from before there was a choice (issue #132) leave it parked.
-    #[serde(default)]
+    /// What to do with the tailstock (issue #132).
     tailstock: TailstockUse,
-    /// Files from before there was a choice (issue #188) set the bar by measuring.
-    #[serde(default)]
+    /// Whether the bar is pulled out against the bar stop (issue #188).
     bar_stop: bool,
     /// Whether parting off is a program of its own; `None` where nobody chose.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     part_off_apart: Option<bool>,
     first_side: PlanOverrides,
     second_side: PlanOverrides,

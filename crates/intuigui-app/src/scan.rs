@@ -58,16 +58,12 @@ struct Saved {
     /// IntuiCAM's name of the material.
     material: String,
     clamping: Clamping,
-    /// What the operator said about the inside. Files from before the page asked have none,
-    /// and then it is asked for (issue #105).
-    #[serde(default)]
-    inside: Option<Inside>,
+    /// What the operator said about the inside (issue #105).
+    inside: Inside,
     edits: Vec<Edit>,
     /// When it was cut since the scan, oldest first (issue #106).
-    #[serde(default)]
     cuts: Vec<Cut>,
     /// Where the zero was put for a new front face (issue #113).
-    #[serde(default)]
     zero: Option<ZeroSet>,
 }
 
@@ -426,7 +422,7 @@ impl OpenScan {
             surfaces_mm: self.surfaces(),
             material: self.settings.material.id.clone(),
             clamping: self.held?,
-            inside: self.inside(),
+            inside: self.inside()?,
             edits: self.edits.clone(),
             cuts: self.cuts.clone(),
             zero: self.zero,
@@ -906,14 +902,7 @@ impl OpenScan {
             self.material_chosen = true;
             self.jaws = mm(-s.clamping.chuck_face_z);
             self.gripped = mm(s.clamping.gripped_mm);
-            let Some(inside) = &s.inside else {
-                // saved before the page asked: everything else is kept
-                self.edits = s.edits.clone();
-                self.offered = None;
-                self.error = Some(tr!("Please also say whether the part is hollow.").into());
-                return None;
-            };
-            self.say_inside(inside);
+            self.say_inside(&s.inside);
             let made = self.plan(s.clamping, s.edits.clone());
             if made.is_some() {
                 self.offered = None;

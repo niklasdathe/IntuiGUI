@@ -726,30 +726,24 @@ fn a_shoulder_moves_to_a_typed_length() {
     assert!(made(&h).is_some());
 }
 
-// Reference: the file IntuiGUI wrote before it asked for the inside (issue #91): the same,
-// without the entry `inside`. Its changes are kept, and the page asks for what is missing.
+// No outside reference: a regression test. A file that leaves something out is not guessed at.
 #[test]
-fn changes_saved_before_the_page_asked_for_a_bore_still_open() {
+fn saved_changes_that_leave_something_out_are_not_used() {
     let dir = folder();
     let mut h = open(&dir, 720.0);
     change_all(&mut h);
     drop(h);
     let file = dir.join("collar_shaft.changes.json");
     let text = std::fs::read_to_string(&file).unwrap_or_default();
-    let mut json: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
-    let inside = json.as_object_mut().and_then(|o| o.remove("inside"));
-    assert_eq!(inside, Some("solid".into()));
-    std::fs::write(&file, json.to_string()).unwrap_or_else(|e| panic!("{e}"));
-
-    let mut h = open(&dir, 720.0);
-    press(&mut h, "Go on with these");
-    h.get_by_label_contains("Please also say whether");
-    assert!(made(&h).is_none());
-    press(&mut h, "Solid");
-    press(&mut h, "Held like this");
-    let want = std::fs::read_to_string(scans().join("collar_shaft.ngc.expected")).ok();
-    assert!(want.is_some());
-    assert_eq!(made(&h), want);
+    for key in ["inside", "cuts"] {
+        let mut json: serde_json::Value =
+            serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
+        assert!(json.as_object_mut().and_then(|o| o.remove(key)).is_some());
+        std::fs::write(&file, json.to_string()).unwrap_or_else(|e| panic!("{e}"));
+        let h = open(&dir, 720.0);
+        h.get_by_label_contains("The saved changes cannot be read and are not used.");
+        assert!(h.query_by_label("Go on with these").is_none(), "{key}");
+    }
 }
 
 // Reference: closed form: a hexagon 26 mm across flats is 26 / cos 30° = 30.02 mm across its

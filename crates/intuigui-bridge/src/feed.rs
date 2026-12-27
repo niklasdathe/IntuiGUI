@@ -79,7 +79,6 @@ pub struct Machine3d {
     /// The turret station at the work, where the tool table gives it.
     pub station: Option<u32>,
     /// There are finer shapes too. The server says it when it has them.
-    #[serde(default)]
     pub fine: bool,
 }
 
