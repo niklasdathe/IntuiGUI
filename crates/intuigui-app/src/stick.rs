@@ -631,7 +631,7 @@ mod tests {
     }
 
     fn job(programs: &[&str]) -> String {
-        use intuicam_job::{ProgramFile, Setup};
+        use intuicam_job::{Clamping, ProgramFile, Setup};
         let mut m = Manifest::new("IntuiCAM", "shaft", "lathe", "C45");
         for (i, p) in programs.iter().enumerate() {
             m.setups.push(Setup {
@@ -640,6 +640,17 @@ mod tests {
                 work_offset: None,
                 program: ProgramFile::new(*p, b"M30\n", "linuxcnc"),
                 blank: String::new(),
+                clamping: Clamping {
+                    diameter_mm: 20.0,
+                    bore_mm: 0.0,
+                    length_mm: 50.0,
+                    stick_out_mm: 30.0,
+                    front_z_mm: 1.0,
+                    jaw_face_z_mm: -29.0,
+                    stop: None,
+                    tailstock: None,
+                },
+                work_mm: Vec::new(),
                 tools: Vec::new(),
                 cycle_time_s: 1.0,
                 released_unverified: false,

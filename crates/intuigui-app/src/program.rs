@@ -28,6 +28,7 @@ use intuigui_words::tr;
 use crate::design::{self, Role, space, text};
 use crate::edit::{Did, Editor};
 use crate::files::Files;
+use crate::growing::Growing;
 use crate::layout::{self, Main};
 use crate::pad::{self, Clear};
 use crate::part::{self, OpenPart};
@@ -132,6 +133,8 @@ pub struct ProgramPage {
     hand_over: Option<HandOver>,
     /// The picked program's toolpath and the live trace (roadmap 2.3).
     backplot: Option<crate::backplot::Backplot>,
+    /// The work it cuts, when its job file has the shapes (issue #226).
+    growing: Option<Growing>,
     /// Its steps by name and its planned time.
     steps: Option<crate::steps::Steps>,
     /// The blank and the zero of the program picked.
@@ -300,6 +303,7 @@ impl ProgramPage {
             memory,
             hand_over,
             backplot: None,
+            growing: None,
             steps: None,
             tool_table: None,
             machine: None,
@@ -441,11 +445,11 @@ impl ProgramPage {
         match self.read(path) {
             Ok(bytes) => {
                 let text = String::from_utf8_lossy(&bytes);
-                self.draw(&text);
                 self.selected =
                     Some((path.to_path_buf(), text.lines().map(String::from).collect()));
                 let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
                 self.check = job::check_program(name, &bytes, &self.job_files(path));
+                self.draw(&text);
                 self.plain = Some(Plain::new(&text));
                 self.read_back();
                 self.error = None;
@@ -644,18 +648,21 @@ impl ProgramPage {
         self.selected = None;
         self.check = JobCheck::NotChecked;
         self.backplot = None;
+        self.growing = None;
         self.steps = None;
     }
 
-    /// Reads the toolpath, the steps and the planned time of `text`.
+    /// Reads the toolpath, the steps, the planned time and the work of `text`, whose check is
+    /// known.
     fn draw(&mut self, text: &str) {
         self.backplot = Some(crate::backplot::Backplot::read(text));
         let machine = self.machine.as_deref();
         self.steps = Some(crate::steps::Steps::read(text, machine));
+        self.growing = Growing::new(&self.check, text, machine);
         // the same file read again is for the same blank
         let path = self.picked.clone();
         let held = self.hold.is_held() && path == self.hold_for;
-        let hold = crate::hold::Hold::of(text, self.reach());
+        let hold = crate::hold::Hold::of(&self.check, self.reach());
         let before = std::mem::replace(&mut self.hold, hold);
         if path == self.hold_for {
             self.hold.keep_bar(before);
@@ -943,6 +950,12 @@ impl ProgramPage {
         self.backplot.as_ref()
     }
 
+    /// How much of the work's half section the program has left so far, mm², where its job
+    /// file has the work.
+    pub fn left_mm2(&mut self) -> Option<f64> {
+        self.growing.as_mut().map(Growing::left_mm2)
+    }
+
     /// The lines of the program the controller has open, if it is the one shown here.
     pub fn running(&self, status: &MachineStatus) -> Option<&[String]> {
         let (path, lines) = self.selected.as_ref()?;
@@ -959,6 +972,9 @@ impl ProgramPage {
             && let Some(b) = &mut self.backplot
         {
             b.observe(status);
+            if let Some(g) = &mut self.growing {
+                g.observe(status);
+            }
         }
         self.observe_cut(status);
         self.observe_end(status);
@@ -1134,9 +1150,9 @@ impl ProgramPage {
                 let Some(text) = self.editor.as_ref().map(Editor::text) else {
                     return;
                 };
-                self.draw(&text);
                 // no job file is for it any more
                 self.check = JobCheck::NotChecked;
+                self.draw(&text);
                 self.plain = Some(Plain::new(&text));
                 self.read_back();
             }
@@ -1199,6 +1215,9 @@ impl ProgramPage {
 
     /// Another bar is in the chuck: back to the first program of the part.
     fn begin_again(&mut self) {
+        if let Some(g) = &mut self.growing {
+            g.begin_again();
+        }
         self.hold.set_held(false);
         self.ran = Ran::No;
         self.cycle = None;
@@ -1688,6 +1707,7 @@ impl ProgramPage {
         let tools = self.check.tools();
         let project = &mut self.project;
         let backplot = &mut self.backplot;
+        let growing = &mut self.growing;
         let steps = &self.steps;
         let (hold, raw) = (&mut self.hold, &self.check);
         let editor = &mut self.editor;
@@ -1740,6 +1760,7 @@ impl ProgramPage {
                 let rect = egui::Rect::from_min_size(ui.cursor().min, size);
                 ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                     if let Some(b) = backplot {
+                        b.set_work(None);
                         b.set_cuts_only(false);
                         b.ui(ui, u32::try_from(e.line()).unwrap_or(0));
                     }
@@ -1798,6 +1819,7 @@ impl ProgramPage {
                     }
                     None => {
                         if let Some(b) = backplot {
+                            b.set_work(growing.as_mut().map(Growing::work));
                             b.set_cuts_only(!expert);
                             b.ui(ui, if running_this { line as u32 } else { 0 });
                         }

@@ -1,6 +1,6 @@
 {
   "format": "intuicam-job",
-  "version": 1,
+  "version": 2,
   "generator": "IntuiCAM 0.1.0",
   "part": "slender_shaft",
   "machine": "Intui lathe (1.5 kW servo spindle)",
@@ -9,6 +9,7 @@
   "setups": [
     {
       "number": 1,
+      "step": "whole",
       "work_offset": null,
       "program": {
         "file": "slender_shaft.ngc",
@@ -17,24 +18,300 @@
         "dialect": "linuxcnc"
       },
       "blank": "Ø22.0 mm bar, part 120.0 mm long",
+      "clamping": {
+        "diameter_mm": 22.0,
+        "bore_mm": 0.0,
+        "length_mm": 141.0,
+        "stick_out_mm": 129.0,
+        "front_z_mm": 1.0,
+        "jaw_face_z_mm": -127.99999999999999,
+        "stop": null,
+        "tailstock": {
+          "reading_mm": 244.0,
+          "quill_out_mm": 23.302370205355754,
+          "supports": true
+        }
+      },
+      "work_mm": [
+        [
+          [
+            -140.0,
+            0.0
+          ],
+          [
+            1.0,
+            0.0
+          ],
+          [
+            1.0,
+            11.0
+          ],
+          [
+            -140.0,
+            11.0
+          ]
+        ]
+      ],
       "tools": [
         {
           "number": 1,
           "name": "SDJCR1212F07 all outside turning",
           "nose_radius_mm": 0.4,
-          "orientation": 2
+          "orientation": 2,
+          "outline_mm": [
+            [
+              0.0001,
+              0.407
+            ],
+            [
+              -0.0003,
+              0.3878
+            ],
+            [
+              0.0027,
+              0.3495
+            ],
+            [
+              0.0094,
+              0.3116
+            ],
+            [
+              0.0197,
+              0.2746
+            ],
+            [
+              0.0335,
+              0.2387
+            ],
+            [
+              0.0506,
+              0.2043
+            ],
+            [
+              0.071,
+              0.1717
+            ],
+            [
+              0.0944,
+              0.1413
+            ],
+            [
+              0.1206,
+              0.1131
+            ],
+            [
+              0.1493,
+              0.0877
+            ],
+            [
+              0.1804,
+              0.0651
+            ],
+            [
+              0.2135,
+              0.0456
+            ],
+            [
+              0.2484,
+              0.0294
+            ],
+            [
+              0.2846,
+              0.0165
+            ],
+            [
+              0.3219,
+              0.0072
+            ],
+            [
+              0.3599,
+              0.0016
+            ],
+            [
+              0.3983,
+              -0.0005
+            ],
+            [
+              0.4366,
+              0.0012
+            ],
+            [
+              0.4747,
+              0.0066
+            ],
+            [
+              0.5121,
+              0.0155
+            ],
+            [
+              0.5484,
+              0.028
+            ],
+            [
+              0.5834,
+              0.044
+            ],
+            [
+              0.6,
+              0.0536
+            ],
+            [
+              7.3134,
+              3.9295
+            ],
+            [
+              0.1354,
+              8.1577
+            ]
+          ]
         },
         {
           "number": 5,
           "name": "Centre drill DIN 333 A3.15 x 8",
           "nose_radius_mm": 0.0,
-          "orientation": 0
+          "orientation": 0,
+          "outline_mm": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.9464,
+              -1.575
+            ],
+            [
+              2.8256,
+              -1.575
+            ],
+            [
+              5.9,
+              -3.35
+            ],
+            [
+              7.0258,
+              -4.0
+            ],
+            [
+              20.0,
+              -4.0
+            ],
+            [
+              20.0,
+              4.0
+            ],
+            [
+              7.0258,
+              4.0
+            ],
+            [
+              5.9,
+              3.35
+            ],
+            [
+              2.8256,
+              1.575
+            ],
+            [
+              0.9464,
+              1.575
+            ]
+          ]
         },
         {
           "number": 3,
           "name": "MGEHR1212-2 grooving and parting",
           "nose_radius_mm": 0.1,
-          "orientation": 2
+          "orientation": 2,
+          "outline_mm": [
+            [
+              0.0,
+              0.1
+            ],
+            [
+              0.0,
+              0.0902
+            ],
+            [
+              0.0038,
+              0.0708
+            ],
+            [
+              0.0114,
+              0.0526
+            ],
+            [
+              0.0223,
+              0.0363
+            ],
+            [
+              0.0363,
+              0.0223
+            ],
+            [
+              0.0526,
+              0.0114
+            ],
+            [
+              0.0708,
+              0.0038
+            ],
+            [
+              0.0902,
+              0.0
+            ],
+            [
+              0.1,
+              0.0
+            ],
+            [
+              1.9,
+              0.0
+            ],
+            [
+              1.9098,
+              0.0
+            ],
+            [
+              1.9292,
+              0.0038
+            ],
+            [
+              1.9474,
+              0.0114
+            ],
+            [
+              1.9637,
+              0.0223
+            ],
+            [
+              1.9777,
+              0.0363
+            ],
+            [
+              1.9886,
+              0.0526
+            ],
+            [
+              1.9962,
+              0.0708
+            ],
+            [
+              2.0,
+              0.0902
+            ],
+            [
+              2.0,
+              0.1
+            ],
+            [
+              2.0,
+              19.1
+            ],
+            [
+              0.0,
+              19.1
+            ]
+          ]
         }
       ],
       "cycle_time_s": 100.48247775208313,
@@ -43,27 +320,41 @@
         {
           "source": "plan",
           "severity": "quality",
-          "message": "workholding: VDI 3106 asks for 55764 N of clamping force with its safety factors, the chuck gives 14000 N (336 N cut on Ø22.0, 128.9 mm in front of the jaws)"
+          "message": "workholding: VDI 3106 asks for 55764 N of clamping force with its safety factors, the chuck gives 14000 N (336 N cut on Ø22.0, 128.9 mm in front of the jaws)",
+          "action": {
+            "when": "before",
+            "text": "Clamp the bar firmly and stand clear at the first cuts"
+          }
         },
         {
           "source": "plan",
           "severity": "info",
-          "message": "slender part: held in the chuck and a tailstock centre (ISO 6411-A3.15/6.7); under the 115 N finishing force it bends 0.001 mm at most, 76 mm out of the chuck, instead of 0.047 mm"
+          "message": "slender part: held in the chuck and a tailstock centre (ISO 6411-A3.15/6.7); under the 115 N finishing force it bends 0.001 mm at most, 76 mm out of the chuck, instead of 0.047 mm",
+          "action": null
         },
         {
           "source": "plan",
           "severity": "quality",
-          "message": "the centre hole ISO 6411-A3.15/6.7 for the tailstock centre stays in the front face; the model does not have it, so check that the drawing allows it"
+          "message": "the centre hole ISO 6411-A3.15/6.7 for the tailstock centre stays in the front face; the model does not have it, so check that the drawing allows it",
+          "action": null
         },
         {
           "source": "plan",
           "severity": "info",
-          "message": "the tailstock is worked by hand: it starts parked at 440 on its scale, and the program stops to bring it to 244 (quill 23.3 mm out) and to push it back; tools, turret and slide are checked against it at both places"
+          "message": "the tailstock is worked by hand: it starts parked at 440 on its scale, and the program stops to bring it to 244 (quill 23.3 mm out) and to push it back; tools, turret and slide are checked against it at both places",
+          "action": {
+            "when": "during",
+            "text": "Bring the tailstock in and back at the stops of the program"
+          }
         },
         {
           "source": "plan",
           "severity": "quality",
-          "message": "1 sharp edge(s) of the back face are left as parted off: break them in a second setup or by hand (ISO 13715 −0.1 / −0.3)"
+          "message": "1 sharp edge(s) of the back face are left as parted off: break them in a second setup or by hand (ISO 13715 −0.1 / −0.3)",
+          "action": {
+            "when": "after",
+            "text": "Break the sharp edges of the back face by hand"
+          }
         }
       ]
     }

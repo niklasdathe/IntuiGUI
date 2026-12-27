@@ -11,6 +11,7 @@ pub mod demo;
 pub mod edit;
 mod files;
 pub mod glance;
+pub mod growing;
 pub mod hold;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod lathe_model;

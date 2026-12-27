@@ -956,7 +956,7 @@ impl OpenPart {
                         "T{} is \"{name}\" in the machine's tool table, IntuiCAM planned with \
                          {}.",
                         t.number,
-                        t.name
+                        say(&t.name)
                     )
                 })
             })

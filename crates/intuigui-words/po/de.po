@@ -3344,11 +3344,14 @@ msgstr "{word} hier setzen"
 msgid "{word} is at machine Z {z}."
 msgstr "{word} liegt bei Maschine Z {z}."
 
-msgid "Put the bar in the chuck: Ø{diameter} mm, long enough for a part of {long} mm."
-msgstr "Die Stange ins Futter spannen: Ø{diameter} mm, lang genug für ein Teil von {long} mm."
+msgid "Put the bar in the chuck: Ø{across} mm, {out} mm out of the jaws."
+msgstr "Die Stange ins Futter spannen: Ø{across} mm, {out} mm aus den Backen."
 
-msgid "Put the part in the chuck. {}"
-msgstr "Das Teil ins Futter spannen. {}"
+msgid "Put the bar in the chuck: Ø{across} mm, at most {most} mm out of the jaws."
+msgstr "Die Stange ins Futter spannen: Ø{across} mm, höchstens {most} mm aus den Backen."
+
+msgid "Put the part in the chuck, {out} mm out of the jaws. {what}"
+msgstr "Das Teil ins Futter spannen, {out} mm aus den Backen. {what}"
 
 msgid "Line"
 msgstr "Zeile"

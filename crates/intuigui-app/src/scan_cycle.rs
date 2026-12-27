@@ -356,6 +356,8 @@ pub fn simulate(contour: &[Zr], path: &ScanPath) -> MeasuredProfile {
         source: Some("sim".into()),
         u95_excludes: Some(left_out.map(String::from).to_vec()),
         surface: None,
+        faces: Vec::new(),
+        axial: None,
     }
 }
 

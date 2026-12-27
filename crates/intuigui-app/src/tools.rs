@@ -12,6 +12,7 @@
 //! axes; IntuiCAM's programs start from it).
 
 use egui::{Button, Frame, RichText, ScrollArea, Sense, Ui, Vec2};
+use intuigui_core::intuicam::say;
 use intuigui_protocol::{
     Axis, Command, HIGHEST_TOOL, MachineStatus, ToolEntry, ToolValues, WORK_OFFSETS,
 };
@@ -550,9 +551,9 @@ impl ToolsPage {
         let in_place = s.tool == Some(n);
         card(ui, &tr!("Tool {n}"), |ui| {
             ui.label(if t.comment.is_empty() {
-                tr!("No name")
+                tr!("No name").into()
             } else {
-                t.comment.as_str()
+                say(&t.comment)
             });
             if !in_place {
                 if button(ui, &tr!("T{n} is in the toolpost"), true, can).clicked() {
@@ -1040,7 +1041,7 @@ fn tool_row(ui: &mut Ui, t: &ToolEntry, picked: bool, in_place: bool) -> egui::R
             egui::Role::Button,
             true,
             picked,
-            format!("T{} {}", t.number, t.comment),
+            format!("T{} {}", t.number, say(&t.comment)),
         )
     });
     let p = design::palette(ui.ctx());
@@ -1077,7 +1078,7 @@ fn tool_row(ui: &mut Ui, t: &ToolEntry, picked: bool, in_place: bool) -> egui::R
     );
     let x = left + 44.0;
     let width = icon.left() - space::S - x;
-    let name = line(t.comment.clone(), text::small(), s.text, width);
+    let name = line(say(&t.comment).into_owned(), text::small(), s.text, width);
     let values = format!(
         "{}r {}  X {}  Z {}",
         if in_place { tr!("In place  ") } else { "" },

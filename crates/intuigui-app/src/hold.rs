@@ -35,13 +35,14 @@ pub struct Hold {
 
 impl Hold {
     /// For a program that was just picked: nothing is in the chuck yet.
-    pub fn of(text: &str, reach: Option<f64>) -> Hold {
-        let to_stop = text.lines().any(|l| l.starts_with("(BAR STOP"));
+    pub fn of(check: &JobCheck, reach: Option<f64>) -> Hold {
+        let clamping = check.clamping();
+        let to_stop = clamping.is_some_and(|c| c.stop.is_some());
         Hold {
             held: false,
             front: match to_stop {
                 true => String::new(),
-                false => mm(allowance(text).unwrap_or(0.0)),
+                false => mm(clamping.map_or(0.0, |c| c.front_z_mm)),
             },
             to_stop,
             reach,
@@ -87,7 +88,7 @@ impl Hold {
         check: &JobCheck,
     ) -> Option<Vec<Command>> {
         let mut out = None;
-        ui.label(blank(check.blank()));
+        ui.label(blank(check));
         let offset = check
             .work_offset()
             .and_then(|w| WORK_OFFSETS.iter().position(|o| *o == w))
@@ -97,7 +98,7 @@ impl Hold {
         let word = WORK_OFFSETS[usize::from(offset) - 1];
         let reach = self
             .reach
-            .filter(|z| *z < 0.0)
+            .filter(|z| *z < 0.0 && check.clamping().is_none())
             .map(|z| tr!("The tool goes to Z {}: keep the jaws behind that.", mm(z)));
         let now = (status.work_offset_number() == Some(offset)).then(|| {
             let z = tools::show(tools::value(&status.work_offset, Axis::Z));
@@ -172,49 +173,55 @@ impl Hold {
     }
 }
 
-/// What goes into the chuck, from the job file's words.
-fn blank(words: Option<&str>) -> String {
-    let Some(words) = words.filter(|w| !w.is_empty()) else {
+/// What goes into the chuck and how far it stands out, from the job file.
+fn blank(check: &JobCheck) -> String {
+    let Some(c) = check.clamping() else {
         return tr!("Put the bar in the chuck.").into();
     };
-    let bar = words
-        .strip_prefix('Ø')
-        .and_then(|w| w.strip_suffix(" mm long"))
-        .and_then(|w| w.split_once(" mm bar, part "));
-    match bar {
-        Some((diameter, long)) => {
-            tr!("Put the bar in the chuck: Ø{diameter} mm, long enough for a part of {long} mm.")
-        }
-        None => tr!("Put the part in the chuck. {}", say(words)),
+    let (out, across) = (mm(c.stick_out_mm), mm(c.diameter_mm));
+    if matches!(check, JobCheck::Clear { setup: 2.., .. }) {
+        let what = say(check.blank().unwrap_or_default());
+        return tr!("Put the part in the chuck, {out} mm out of the jaws. {what}");
     }
-}
-
-/// How far the raw front end stands before the finished one, from the comment of the facing
-/// step, `(OP1 Facing - facing_rough - 1.00 mm face allowance in passes …)`.
-fn allowance(text: &str) -> Option<f64> {
-    let line = text
-        .lines()
-        .find(|l| l.starts_with("(OP") && l.contains(" mm face allowance"))?;
-    let (before, _) = line.split_once(" mm face allowance")?;
-    before.rsplit(' ').next()?.parse().ok()
+    if let Some(stop) = c.stop {
+        let most = mm(stop.loose_stick_out_mm);
+        return tr!("Put the bar in the chuck: Ø{across} mm, at most {most} mm out of the jaws.");
+    }
+    tr!("Put the bar in the chuck: Ø{across} mm, {out} mm out of the jaws.")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    // Reference: the project the program was posted from
-    // (`tests/programs/jobs/SOURCE.md`): IntuiCAM's plan has the raw front end 1 mm before
-    // the finished one, and its manifest writes the bar in these words
-    // (`intuicam_project::handoff::bar_blank`).
+    fn collar(change: impl FnOnce(&mut intuicam_job::Setup)) -> JobCheck {
+        let program = include_bytes!("../tests/programs/jobs/collar.ngc");
+        let job = include_str!("../tests/programs/jobs/collar.intuijob");
+        let mut m = intuicam_job::Manifest::from_json(job).unwrap_or_else(|e| panic!("{e}"));
+        change(&mut m.setups[0]);
+        let jobs = [("collar.intuijob".to_string(), m.to_json())];
+        intuigui_core::job::check_program("collar.ngc", program, &jobs)
+    }
+
+    // Reference: closed form, the collar shaft on its Ø32 bar (`tests/programs/jobs/SOURCE.md`):
+    // 1 mm to face off, 60 mm of part, 3.5 mm for the blade as measured (IntuiCAM
+    // `assets/tools/solidcraft/measurements`) and its room before the jaws, which begin at
+    // Z-68: 69 mm.
     #[test]
     fn the_bar_and_its_front_end_are_those_of_the_job() {
-        let text = include_str!("../tests/programs/jobs/collar.ngc");
-        assert_eq!(allowance(text), Some(1.0));
-        assert_eq!(number(&Hold::of(text, None).front), Some(1.0));
+        let job = collar(|_| {});
+        assert_eq!(number(&Hold::of(&job, None).front), Some(1.0));
         assert_eq!(
-            blank(Some("Ø32.0 mm bar, part 60.0 mm long")),
-            "Put the bar in the chuck: Ø32.0 mm, long enough for a part of 60.0 mm."
+            blank(&job),
+            "Put the bar in the chuck: Ø32 mm, 69 mm out of the jaws."
+        );
+        let turned = collar(|s| {
+            s.number = 2;
+            s.blank = "Turned round.".into();
+        });
+        assert_eq!(
+            blank(&turned),
+            "Put the part in the chuck, 69 mm out of the jaws. Turned round."
         );
     }
 
@@ -222,11 +229,19 @@ mod tests {
     // to be on the front end. Where the program pulls the bar to a stop, nothing is offered.
     #[test]
     fn a_program_by_hand_starts_at_its_front_end() {
-        assert_eq!(number(&Hold::of("G0 X10 Z2\n", None).front), Some(0.0));
+        let by_hand = JobCheck::NotChecked;
+        assert_eq!(number(&Hold::of(&by_hand, None).front), Some(0.0));
+        assert_eq!(blank(&by_hand), "Put the bar in the chuck.");
+        let to_stop = collar(|s| {
+            s.clamping.stop = Some(intuicam_job::Stop {
+                tool: 9,
+                loose_stick_out_mm: 40.0,
+            });
+        });
+        assert_eq!(number(&Hold::of(&to_stop, None).front), None);
         assert_eq!(
-            number(&Hold::of("(BAR STOP - T9 stop)\n", None).front),
-            None
+            blank(&to_stop),
+            "Put the bar in the chuck: Ø32 mm, at most 40 mm out of the jaws."
         );
-        assert_eq!(blank(None), "Put the bar in the chuck.");
     }
 }

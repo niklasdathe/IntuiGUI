@@ -13,7 +13,8 @@
 //! own tools, as an operator who loaded IntuiCAM's tool table would.
 //!
 //! With `INTUIGUI_SCREENSHOTS=1` it also writes `docs/images/program-page-checked.png`,
-//! `program-page-blocked.png` and `program-page-tools.png`.
+//! `program-page-blocked.png`, `program-page-tools.png`, `program-part-grows.png` and
+//! `program-part-done.png`.
 
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
@@ -376,7 +377,7 @@ fn the_bar_and_the_zero_are_asked_before_the_first_run() {
     sleep(Duration::from_millis(300));
     h.step();
     press(&mut h, "collar.ngc");
-    h.get_by_label("Put the bar in the chuck: Ø32.0 mm, long enough for a part of 60.0 mm.");
+    h.get_by_label("Put the bar in the chuck: Ø32 mm, 69 mm out of the jaws.");
     h.get_by_label("Put the bar in the chuck.");
     assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
     shot(&mut h, "program-hold.png");
@@ -425,4 +426,59 @@ fn the_list_shows_what_each_program_makes() {
     press(&mut h, "collar.ngc");
     h.get_by_label(CAN_RUN);
     shot(&mut h, "program-list.png");
+}
+
+// Reference: closed form, the collar shaft (`tests/programs/jobs/SOURCE.md`): half the section
+// of its bar, Ø32 × 81 mm, is 1296 mm² before the first cut. What is cut stays cut, and after
+// the last move the finished part stands there until the next bar is in (issue #226).
+#[test]
+fn the_part_grows_out_of_the_bar_while_the_program_runs() {
+    let mut h = page(jobs());
+    h.state_mut().machine.set_expert(false);
+    press(&mut h, "collar.ngc");
+    let left = |h: &mut H| {
+        let page = h.state_mut().machine.program_page_mut();
+        page.left_mm2().unwrap_or_else(|| panic!("no work"))
+    };
+    assert!((left(&mut h) - 1296.0).abs() < 1e-3);
+    press(&mut h, HELD);
+    let c = h.state_mut().machine.controller_mut();
+    c.command(&Command::SetFeedOverride(1000.0))
+        .unwrap_or_else(|e| panic!("{e}"));
+    press(&mut h, "Run program");
+    let text = std::fs::read_to_string(jobs().join("collar.ngc")).unwrap_or_default();
+    let step = |name: &str| text.lines().position(|l| l.starts_with(name)).unwrap_or(0);
+    let roughing = step("(OP2")..step("(OP3");
+    let (mut last, mut pictured) = (1296.0, false);
+    for _ in 0..3000 {
+        sleep(Duration::from_millis(10));
+        h.step();
+        let s = state(&mut h);
+        if h.query_by_label("Continue").is_some() {
+            // the tool of the next step is in
+            press(&mut h, "Continue");
+        }
+        let now = left(&mut h);
+        assert!(now <= last + 1e-6, "{now} after {last}");
+        last = now;
+        if !pictured && now < 1210.0 && roughing.contains(&(s.program_line as usize)) {
+            shot(&mut h, "program-part-grows.png");
+            pictured = true;
+        }
+        if s.program_state == ProgramState::Idle && pictured {
+            break;
+        }
+    }
+    assert!(pictured && last < 1100.0, "{last}");
+    // until the page has read that the program ended
+    for _ in 0..100 {
+        if h.query_by_label("A new bar is in").is_some() {
+            break;
+        }
+        sleep(Duration::from_millis(20));
+        h.step();
+    }
+    shot(&mut h, "program-part-done.png");
+    press(&mut h, "A new bar is in");
+    assert!((left(&mut h) - 1296.0).abs() < 1e-3);
 }
