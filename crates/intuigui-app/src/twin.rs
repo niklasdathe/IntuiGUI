@@ -298,6 +298,7 @@ impl Model {
             bar_diameter: self.diameter,
             simplified: own.is_none(),
             station,
+            fine: file.fine.is_some(),
         };
         Some((now, file))
     }
@@ -636,6 +637,79 @@ mod tests {
         h.render().unwrap_or_else(|e| panic!("render: {e}"))
     }
 
+    // Reference: the exact solids of the Intui lathe (STEP), drawn by the lathe's own screen,
+    // which makes them as fine as the view needs (differential, issue #185): close up, the
+    // finer file is nearer to that picture than the first one.
+    #[test]
+    fn a_phone_that_looks_closely_gets_a_rounder_machine() {
+        use intuigui_controller::Controller;
+        use std::time::{Duration, Instant};
+        let Some(folder) = std::env::var_os("INTUIGUI_MODELS_DIR") else {
+            eprintln!("skipped: set INTUIGUI_MODELS_DIR");
+            return;
+        };
+        let config = intuigui_backend_mock::MockConfig::intui_lathe();
+        let mut lathe = model(&config.name);
+        lathe.own = Loading::start(folder.into(), "intui-lathe".into(), 15.0);
+        lathe.orbit = Orbit {
+            zoom: 8.0,
+            ..Orbit::MACHINE
+        };
+        let mut status = intuigui_backend_mock::MockLathe::new(config)
+            .status()
+            .unwrap_or_else(|e| panic!("{e}"));
+        status.machine_position = vec![(Axis::X, 40.0), (Axis::Z, -60.0)];
+        let begin = Instant::now();
+        let (now, files) = loop {
+            if let Some((now, files)) = lathe.for_phones(&status)
+                && now.fine
+            {
+                break (now, files);
+            }
+            assert!(begin.elapsed().as_secs() < 600, "{}", lathe.source());
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        let fine = files.fine.unwrap_or_else(|| panic!("no finer file"));
+        println!(
+            "{} kB, finer {} kB",
+            files.first.len() / 1000,
+            fine.len() / 1000
+        );
+        let phone = |file: &[u8]| {
+            let shapes = intuigui_viewer::machine3d::Shapes::read(file);
+            let mut shapes = shapes.unwrap_or_else(|e| panic!("{e}"));
+            shapes.look_from(lathe.orbit);
+            picture(|ui| shapes.ui(ui, &now))
+        };
+        let (first, fine) = (phone(&files.first), phone(&fine));
+        // the screen makes its parts finer beside the drawing: until nothing changes for 5 s
+        let mut screen = picture(|ui| lathe.draw(ui, &status));
+        let mut since = Instant::now();
+        while since.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(500));
+            let next = picture(|ui| lathe.draw(ui, &status));
+            if next != screen {
+                (screen, since) = (next, Instant::now());
+            }
+            assert!(begin.elapsed().as_secs() < 900, "the screen never settles");
+        }
+        if let Some(dir) = std::env::var_os("INTUIGUI_TWIN_DIR") {
+            for (who, img) in [("first", &first), ("fine", &fine), ("screen", &screen)] {
+                let to = std::path::Path::new(&dir).join(format!("close-{who}.png"));
+                img.save(to).unwrap_or_else(|e| panic!("{e}"));
+            }
+        }
+        let off = |img: &image::RgbaImage| {
+            let apart = |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| {
+                a.0.iter().zip(b.0).any(|(a, b)| a.abs_diff(b) > 16)
+            };
+            img.pixels().zip(screen.pixels()).filter(apart).count()
+        };
+        let (first, fine) = (off(&first), off(&fine));
+        println!("pixels unlike the screen's: {first}, finer {fine}");
+        assert!(2 * fine < first, "{fine} of {first}");
+    }
+
     // Reference: the 3D view on the lathe's screen, fed with the same status (differential,
     // issue #146): what a phone draws from the file and the feed is that picture. For both
     // machines in their simplified shapes, and for the Intui lathe's own where its model is
@@ -672,12 +746,12 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(20));
             };
             assert_eq!((now.simplified, now.station), (!own, own.then_some(3)));
-            println!("{name}: {} kB, own shapes: {own}", file.len() / 1000);
+            println!("{name}: {} kB, own shapes: {own}", file.first.len() / 1000);
             // through the feed's own text, as a phone gets it
             let text = serde_json::to_string(&now).unwrap_or_else(|e| panic!("{e}"));
             let now = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
-            let mut shapes =
-                intuigui_viewer::machine3d::Shapes::read(&file).unwrap_or_else(|e| panic!("{e}"));
+            let mut shapes = intuigui_viewer::machine3d::Shapes::read(&file.first)
+                .unwrap_or_else(|e| panic!("{e}"));
             let phone = picture(|ui| shapes.ui(ui, &now));
             let screen = picture(|ui| lathe.draw(ui, &status));
             if let Some(dir) = std::env::var_os("INTUIGUI_TWIN_DIR") {

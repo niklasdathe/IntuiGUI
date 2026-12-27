@@ -128,7 +128,7 @@ fn the_machine_s_shapes_come_with_the_feed() {
     };
     assert!(machine.simplified);
     let (port, key) = door(&h);
-    let path = intuigui_bridge::feed::model_path(machine.revision);
+    let path = intuigui_bridge::feed::model_path(machine.revision, false);
     let request = format!("GET /{key}/{path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
     let mut all = Vec::new();
     send(port, &request)

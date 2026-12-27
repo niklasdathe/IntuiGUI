@@ -125,6 +125,49 @@ impl Page {
     }
 }
 
+/// The shapes of the 3D machine as files (glTF 2.0, binary).
+#[derive(Debug, Clone)]
+pub struct Shapes {
+    /// Small enough to be fetched at once.
+    pub first: Arc<[u8]>,
+    /// The same shapes for a view that comes close, once they are made.
+    pub fine: Option<Arc<[u8]>>,
+}
+
+/// The shapes of a revision, ready to be sent.
+#[derive(Debug, Clone)]
+struct Model {
+    revision: u64,
+    first: Arc<File>,
+    fine: Option<Arc<File>>,
+}
+
+impl Model {
+    fn new(revision: u64, shapes: &Shapes, had: Option<Model>) -> Model {
+        let had = had.filter(|h| h.revision == revision);
+        // the same file again is compressed already
+        let file = |new: &Arc<[u8]>, had: Option<Arc<File>>| {
+            had.filter(|f| Arc::ptr_eq(&f.plain, new))
+                .unwrap_or_else(|| Arc::new(File::new(MODEL_KIND, new.clone())))
+        };
+        let (first, fine) = had.map_or((None, None), |h| (Some(h.first), h.fine));
+        Model {
+            revision,
+            first: file(&shapes.first, first),
+            fine: shapes.fine.as_ref().map(|f| file(f, fine)),
+        }
+    }
+
+    /// The file at `path`.
+    fn at(self, path: &str) -> Option<Arc<File>> {
+        if path == model_path(self.revision, false) {
+            return Some(self.first);
+        }
+        self.fine
+            .filter(|_| path == model_path(self.revision, true))
+    }
+}
+
 /// What the operator's screen last published. Written by it, read by the connections.
 #[derive(Debug)]
 struct Latest {
@@ -136,7 +179,7 @@ struct Latest {
     program: Arc<str>,
     revision: u64,
     /// The shapes of the 3D machine and their revision.
-    model: Option<(u64, Arc<File>)>,
+    model: Option<Model>,
     connections: usize,
     /// Those of them that follow the feed.
     viewers: usize,
@@ -225,19 +268,12 @@ impl Server {
 
     /// Publishes what the lathe's screen shows now, the text of the loaded program, and the
     /// shapes that belong to the snapshot's 3D machine. Never waits for a viewer.
-    pub fn publish(
-        &self,
-        mut snapshot: Snapshot,
-        program: Option<&str>,
-        model: Option<&Arc<[u8]>>,
-    ) {
+    pub fn publish(&self, mut snapshot: Snapshot, program: Option<&str>, shapes: Option<&Shapes>) {
         let mut latest = self.shared.lock();
-        let shapes = snapshot.machine_3d.as_ref().zip(model);
         let had = latest.model.take();
-        latest.model = shapes.map(|(m, file)| {
-            // the same file again is compressed already
-            had.filter(|(revision, f)| *revision == m.revision && Arc::ptr_eq(&f.plain, file))
-                .unwrap_or_else(|| (m.revision, Arc::new(File::new(MODEL_KIND, file.clone()))))
+        latest.model = snapshot.machine_3d.as_mut().zip(shapes).map(|(m, shapes)| {
+            m.fine = shapes.fine.is_some();
+            Model::new(m.revision, shapes, had)
         });
         latest.reported = Instant::now();
         if let Some(text) = program {
@@ -503,8 +539,8 @@ fn serve(mut stream: TcpStream, connection: &Connection, page: &Page) -> std::io
         }
         path if path.ends_with(".glb") => {
             let model = shared.lock().model.clone();
-            match model.filter(|(revision, _)| model_path(*revision) == path) {
-                Some((_, file)) => send_file(&mut stream, &file, KEEP, takes_gzip, with_body),
+            match model.and_then(|m| m.at(path)) {
+                Some(file) => send_file(&mut stream, &file, KEEP, takes_gzip, with_body),
                 None => answer(&mut stream, "404 Not Found", "Not here.\n", with_body),
             }
         }

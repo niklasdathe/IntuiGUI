@@ -11,6 +11,11 @@ use intuigui_words::tr;
 use crate::design::{self, text};
 use crate::glb;
 
+/// Zoom from which the first shapes, 0.1 mm off the exact ones at most, look angular: on a
+/// phone 1200 pixels wide a machine of 430 mm has 2.8 pixels to the millimetre at zoom 1, so
+/// they are more than half a pixel off from zoom 2.
+const CLOSE: f64 = 2.0;
+
 /// The shapes of a machine, ready to draw, and how it is looked at.
 pub struct Shapes {
     groups: Vec<Vec<PartMesh>>,
@@ -54,6 +59,16 @@ impl Shapes {
             groups,
             orbit: Orbit::MACHINE,
         })
+    }
+
+    /// Whether the view is so close that finer shapes are worth fetching.
+    pub fn is_close(&self) -> bool {
+        self.orbit.zoom >= CLOSE
+    }
+
+    /// Looks at the machine from `orbit`.
+    pub fn look_from(&mut self, orbit: Orbit) {
+        self.orbit = orbit;
     }
 
     /// Looks at the machine as `other` did.

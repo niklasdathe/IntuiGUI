@@ -1,20 +1,20 @@
 //! The shapes of the 3D twin on their way to phones (issue #146): the file they fetch once,
 //! made in the background when somebody can watch.
 
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use egui::Color32;
 use intuicam_geom::{DVec3, SurfaceMesh, TriMesh};
 use intuicam_view::view3d::Upright;
 use intuigui_bridge::feed::Machine3d;
+use intuigui_bridge::server::Shapes as Files;
 use intuigui_viewer::glb::{self, Group, Part};
 
-use crate::lathe_model::{self, LatheModel, MakeShapes};
+use crate::lathe_model::{self, CHORD, FINE_CHORD, LatheModel, MakeShapes};
 use crate::twin;
 
-/// The machine as it stands, and the file with its shapes.
-pub type ToPhones = (Machine3d, Arc<[u8]>);
+/// The machine as it stands, and the files with its shapes.
+pub type ToPhones = (Machine3d, Files);
 
 /// What the shapes were made for: diameter of the bar, and whether they are the machine's own.
 type Of = (u32, bool);
@@ -24,8 +24,9 @@ enum File {
     /// Not asked for, or it could not be made.
     #[default]
     None,
-    Making(Receiver<Option<Vec<u8>>>),
-    Made(Arc<[u8]>),
+    Making(Receiver<Vec<u8>>),
+    /// The finer ones may still be made.
+    Made(Files, Receiver<Vec<u8>>),
 }
 
 /// The file with the shapes, made again when they change.
@@ -42,7 +43,7 @@ impl Shapes {
         &mut self,
         of: Of,
         make: impl FnOnce() -> MakeShapes,
-    ) -> Option<(u64, Arc<[u8]>)> {
+    ) -> Option<(u64, Files)> {
         if self.of != Some(of) {
             self.of = Some(of);
             self.revision += 1;
@@ -50,8 +51,15 @@ impl Shapes {
             let make = make();
             let (up, ..) = view(of.1);
             let work = move || {
-                // the page may be gone by then
-                let _ = out.send(make().ok().map(|groups| glb::write(&groups, up)));
+                // only the machine's own shapes are known exactly
+                let chords = [CHORD, FINE_CHORD];
+                for chord in &chords[..if of.1 { 2 } else { 1 }] {
+                    let Ok(groups) = make(*chord) else { return };
+                    // the page may be gone by then
+                    if out.send(glb::write(&groups, up)).is_err() {
+                        return;
+                    }
+                }
             };
             let thread = std::thread::Builder::new().name("shapes for phones".into());
             self.file = match thread.spawn(work) {
@@ -59,15 +67,25 @@ impl Shapes {
                 Err(_) => File::None,
             };
         }
-        if let File::Making(result) = &self.file {
-            match result.try_recv() {
-                Err(TryRecvError::Empty) => {}
-                Ok(Some(file)) => self.file = File::Made(file.into()),
-                Ok(None) | Err(TryRecvError::Disconnected) => self.file = File::None,
+        self.file = match std::mem::take(&mut self.file) {
+            File::Making(result) => match result.try_recv() {
+                Err(TryRecvError::Empty) => File::Making(result),
+                Ok(file) => {
+                    let first = file.into();
+                    File::Made(Files { first, fine: None }, result)
+                }
+                Err(TryRecvError::Disconnected) => File::None,
+            },
+            File::Made(mut files, result) => {
+                if let Ok(file) = result.try_recv() {
+                    files.fine = Some(file.into());
+                }
+                File::Made(files, result)
             }
-        }
+            File::None => File::None,
+        };
         match &self.file {
-            File::Made(file) => Some((self.revision, file.clone())),
+            File::Made(file, _) => Some((self.revision, file.clone())),
             _ => None,
         }
     }
@@ -99,8 +117,8 @@ fn plain(name: &str, mesh: &TriMesh, color: Color32) -> Part {
 /// The machine's own shapes with the bar in its spindle.
 pub(crate) fn own(own: &LatheModel, bar: (TriMesh, Color32)) -> MakeShapes {
     let make = own.shapes();
-    Box::new(move || {
-        let mut groups = make()?;
+    Box::new(move |chord| {
+        let mut groups = make(chord)?;
         let spindle = groups.iter_mut().find(|g| g.name == "spindle");
         let spindle = spindle.ok_or("the model has no spindle")?;
         spindle.parts.push(plain("bar", &bar.0, bar.1));
@@ -123,5 +141,5 @@ pub(crate) fn simplified(
             .map(|(_, mesh, color)| plain("solid", mesh, *color))
             .collect(),
     });
-    Box::new(move || Ok(groups.into()))
+    Box::new(move |_| Ok(groups.clone().into()))
 }

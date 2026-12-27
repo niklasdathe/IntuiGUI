@@ -195,6 +195,7 @@ fn with_machine(revision: u64) -> (String, Vec<u8>) {
         bar_diameter: 20,
         simplified: false,
         station: Some(3),
+        fine: false,
     });
     let solid = intuicam_geom::mesh::box_mesh([-9.0; 3].into(), [9.0; 3].into());
     let part = glb::Part {
@@ -225,8 +226,8 @@ fn the_machine_is_shown_once_its_shapes_are_there() {
         h.state_mut().page.receive(&event, 0.0);
         steps(&mut h);
         h.get_by_label("Loading the 3D machine …");
-        assert_eq!(h.state().page.wants_shapes(), Some(4));
-        h.state_mut().page.set_shapes(4, &file);
+        assert_eq!(h.state().page.wants_shapes(), Some((4, false)));
+        h.state_mut().page.set_shapes(4, false, &file);
         assert_eq!(h.state().page.wants_shapes(), None);
         steps(&mut h);
         h.get_by_label_contains("Uncut bar Ø20");
@@ -235,11 +236,52 @@ fn the_machine_is_shown_once_its_shapes_are_there() {
             assert_eq!(h.query_all_by_role(role).count(), 0, "{role:?}");
         }
         h.state_mut().page.receive(&with_machine(5).0, 0.0);
-        assert_eq!(h.state().page.wants_shapes(), Some(5));
-        h.state_mut().page.set_shapes(5, b"not a machine");
+        assert_eq!(h.state().page.wants_shapes(), Some((5, false)));
+        h.state_mut().page.set_shapes(5, false, b"not a machine");
         assert_eq!(h.state().page.wants_shapes(), None);
         steps(&mut h);
         h.get_by_label_contains("cannot be read");
+    }
+}
+
+// No outside reference: the finer shapes are asked for only by somebody who looks closely, once,
+// and what cannot be read of them does not take the first ones away (issue #185).
+#[test]
+fn finer_shapes_are_fetched_for_a_close_look() {
+    for good in [true, false] {
+        let mut h = cutting(egui::vec2(1100.0, 700.0), 19);
+        let (event, file) = with_machine(4);
+        let event = event.replace("\"fine\":false", "\"fine\":true");
+        h.state_mut().page.receive(&event, 0.0);
+        h.state_mut().page.set_shapes(4, false, &file);
+        steps(&mut h);
+        assert_eq!(h.state().page.wants_shapes(), None);
+        // the wheel on the picture, under its caption: a test has no fingers
+        let at = h
+            .get_by_label_contains("Uncut bar Ø20")
+            .rect()
+            .center_bottom();
+        h.hover_at(at + egui::vec2(0.0, 60.0));
+        for _ in 0..4 {
+            h.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: egui::vec2(0.0, 6.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.step();
+        }
+        steps(&mut h);
+        assert_eq!(h.state().page.wants_shapes(), Some((4, true)));
+        let fine: &[u8] = if good { &file } else { b"not a machine" };
+        h.state_mut().page.set_shapes(4, true, fine);
+        assert_eq!(h.state().page.wants_shapes(), None);
+        steps(&mut h);
+        h.get_by_label_contains("Uncut bar Ø20");
+        // another machine starts with its first shapes again
+        h.state_mut().page.receive(&with_machine(5).0, 0.0);
+        assert_eq!(h.state().page.wants_shapes(), Some((5, false)));
     }
 }
 

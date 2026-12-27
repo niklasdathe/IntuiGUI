@@ -6,7 +6,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 
 use intuigui_bridge::feed::{HEARTBEAT_S, Machine3d, Snapshot, Update, model_path};
-use intuigui_bridge::server::{MOST_CONNECTIONS, Page, Server};
+use intuigui_bridge::server::{MOST_CONNECTIONS, Page, Server, Shapes};
 
 fn server() -> Server {
     let mut page = Page::default();
@@ -262,7 +262,35 @@ fn shown(revision: u64) -> Machine3d {
         bar_diameter: 30,
         simplified: true,
         station: None,
+        fine: false,
     }
+}
+
+fn first(file: &[u8]) -> Shapes {
+    Shapes {
+        first: file.into(),
+        fine: None,
+    }
+}
+
+// No outside reference: finer shapes are named in the feed once they are there, under the
+// revision of the first ones, which stay as they are.
+#[test]
+fn finer_shapes_follow_the_first() {
+    let s = server();
+    let publish = |shapes: &Shapes| {
+        let mut now = snapshot("one");
+        now.machine_3d = Some(shown(1));
+        s.publish(now, None, Some(shapes));
+    };
+    let get = |fine| get(&s, &format!("/{}", model_path(1, fine)));
+    let mut shapes = first(b"first");
+    publish(&shapes);
+    assert!(get(true).0.starts_with("HTTP/1.1 404 "));
+    shapes.fine = Some(b"fine"[..].into());
+    publish(&shapes);
+    assert_eq!(get(false).1, b"first");
+    assert_eq!(get(true).1, b"fine");
 }
 
 // Reference: IANA media type `model/gltf-binary`. Shapes go out only under the revision that
@@ -273,9 +301,9 @@ fn the_shapes_go_with_their_revision() {
     let publish = |revision, file: &[u8]| {
         let mut now = snapshot("one");
         now.machine_3d = Some(shown(revision));
-        s.publish(now, None, Some(&file.into()));
+        s.publish(now, None, Some(&first(file)));
     };
-    let get = |revision| get(&s, &format!("/{}", model_path(revision)));
+    let get = |revision| get(&s, &format!("/{}", model_path(revision, false)));
     publish(1, b"first");
     let (head, body) = get(1);
     assert!(head.contains("Content-Type: model/gltf-binary"), "{head}");
@@ -302,7 +330,7 @@ fn big_files_go_out_small() {
         .collect();
     let mut now = snapshot("one");
     now.machine_3d = Some(shown(1));
-    s.publish(now, None, Some(&shapes.clone().into()));
+    s.publish(now, None, Some(&first(&shapes)));
     let ask = |method: &str, path: &str, accept: &str| {
         let key = s.key();
         let head = format!("{method} /{key}/{path} HTTP/1.1\r\nHost: 127.0.0.1\r\n");
@@ -311,7 +339,7 @@ fn big_files_go_out_small() {
     let kept = "Cache-Control: private, max-age=86400, immutable";
     for (path, whole, keep) in [
         ("", &text, "Cache-Control: no-store"),
-        (&model_path(1), &shapes, kept),
+        (&model_path(1, false), &shapes, kept),
     ] {
         let (head, body) = ask("GET", path, "");
         assert_eq!(&body, whole);

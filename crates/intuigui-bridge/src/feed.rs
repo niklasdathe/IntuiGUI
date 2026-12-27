@@ -13,9 +13,11 @@ pub const FEED_PATH: &str = "feed";
 pub const PROGRAM_PATH: &str = "program";
 
 /// Where the machine's shapes are, see [`Machine3d`]: a file of its own for each revision, so
-/// that shapes and placements always belong together.
-pub fn model_path(revision: u64) -> String {
-    format!("machine-{revision}.glb")
+/// that shapes and placements always belong together. `fine`: the same shapes made of more and
+/// smaller triangles, for a view that comes close ([`Machine3d::fine`]).
+pub fn model_path(revision: u64, fine: bool) -> String {
+    let fine = if fine { "-fine" } else { "" };
+    format!("machine-{revision}{fine}.glb")
 }
 
 /// How often the server sends at least, seconds, also when nothing changes.
@@ -76,6 +78,9 @@ pub struct Machine3d {
     pub simplified: bool,
     /// The turret station at the work, where the tool table gives it.
     pub station: Option<u32>,
+    /// There are finer shapes too. The server says it when it has them.
+    #[serde(default)]
+    pub fine: bool,
 }
 
 /// What the lathe's screen shows, for viewers.
