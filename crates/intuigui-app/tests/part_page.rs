@@ -487,7 +487,7 @@ fn a_tool_the_lathe_does_not_have_is_named_and_holds_the_program_back() {
 }
 
 // Reference: IntuiCAM's release gate: its command line refuses this part with the tailstock
-// at 236 (`--tailstock=236`), because a tool holder would run into the part, and releases it where the
+// at 236 (`--tailstock=236`), because the turret would run into it, and releases it where the
 // tailstock fits (tests/programs/steps/SOURCE.md).
 #[test]
 fn a_plan_that_is_not_released_gives_no_program_until_it_is_changed() {
@@ -500,7 +500,7 @@ fn a_plan_that_is_not_released_gives_no_program_until_it_is_changed() {
     enter(&mut h, "On its scale", "236");
     press(&mut h, "Back to the set-up");
     press(&mut h, "Plan the part");
-    wait_for(&mut h, "a tool holder runs through");
+    wait_for(&mut h, "which stands at 236 on its scale");
     let program = |h: &H| {
         h.state()
             .machine
