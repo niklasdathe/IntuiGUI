@@ -10,7 +10,7 @@ IntuiCAM's own STEP writer (`intuicam_io::revolved_section_step`).
 `stepped_ring.step` is a ring Ø30 × 8 whose bore is Ø17 over the first 1.5 mm and Ø22 behind,
 written the same way. The command line turns it end for end.
 
-Everything else was written by IntuiCAM's command line at the pinned commit `c9261e6`. The
+Everything else was written by IntuiCAM's command line at the pinned commit `81d8a7d`. The
 page must write the same files for the same choices.
 
 ```sh
@@ -44,8 +44,8 @@ intuicam plan stepped_ring.step --material c45 --tools intui-standard \
   saved (`--project`) with rough turning set to 150 m/min in its `settings.overrides`.
 - `collar_shaft_fit.ngc.expected`: the call with `--fit`.
 - `collar_shaft_bar_stop.ngc.expected`: the call with `--bar-stop`.
-- With `--tailstock=236` the command line refuses the slender shaft: a tool holder would run
-  into the part.
+- With `--tailstock=236` the command line refuses the slender shaft: the turret would run
+  into the tailstock.
 - `collar_shaft_modulathe.ngc.expected`: for the lathe that `linuxcnc-lathe-sim` simulates,
   with the tools of its table.
 - `collar_shaft_turned.ngc.expected`, `collar_shaft_part_off.ngc.expected` and
