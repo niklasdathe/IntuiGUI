@@ -334,7 +334,23 @@ impl ProgramPage {
             .map(|(p, _)| p.clone())
             .filter(|p| !is_job_file(p))
             .collect();
-        ProgramPage::with_files(Files::in_memory(dir, files), programs, Some(hand_over))
+        let files = Files::in_memory(dir, files);
+        let mut page = ProgramPage::with_files(files, programs, Some(hand_over));
+        page.glance_at_memory();
+        page
+    }
+
+    /// Reads the programs held in memory for their pictures in the list.
+    fn glance_at_memory(&mut self) {
+        let jobs = self.memory.iter().filter(|(p, _)| is_job_file(p));
+        let materials: Vec<_> = jobs
+            .flat_map(|(_, t)| crate::glance::materials(t))
+            .collect();
+        for (p, text) in &self.memory {
+            let named = |(file, _): &&(String, String)| p.ends_with(file);
+            let material = materials.iter().find(named).map(|(_, m)| m.as_str());
+            self.files.glances().take(p, text, material);
+        }
     }
 
     /// Offers the programs on these USB sticks.
@@ -359,6 +375,7 @@ impl ProgramPage {
         if self.hand_over.is_some() {
             self.memory.retain(|(p, _)| p != path);
             self.memory.push((path.to_path_buf(), text.to_string()));
+            self.files.glances().take(path, text, None);
             return Ok(());
         }
         Self::replace(path, text.as_bytes())
@@ -751,6 +768,8 @@ impl ProgramPage {
     pub fn set_capabilities(&mut self, c: &Capabilities) {
         if self.machine != c.machine {
             self.machine.clone_from(&c.machine);
+            self.files.glances().set_machine(c.machine.as_deref());
+            self.glance_at_memory();
         }
         self.set_up(|s| {
             s.limits.clone_from(&c.limits);
@@ -2127,7 +2146,7 @@ fn two_views(ui: &mut Ui, first: &mut bool, label: &str, beside: impl FnOnce(&mu
     });
 }
 
-fn is_job_file(p: &Path) -> bool {
+pub(crate) fn is_job_file(p: &Path) -> bool {
     p.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case(job::EXTENSION))

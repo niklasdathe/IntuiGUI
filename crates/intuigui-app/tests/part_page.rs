@@ -246,7 +246,7 @@ fn a_file_without_a_grade_asks_for_the_material() {
     let mut h = page_with_material("cylinder_material_solidcraft.step");
     h.get_by_label("The file says \"Steel\", not which grade: choose the material.");
     assert!(!enabled(&h, "Plan the part"));
-    choose(&mut h, "Material", "C45");
+    choose(&mut h, "Material", "C45 (");
     assert!(h.query_by_label_contains("The file").is_none());
     choose(&mut h, "Material", "EN AW-6082");
     h.get_by_label_contains("The file gives a density: its 7.85 g/cm³ does not fit");

@@ -405,3 +405,24 @@ fn the_bar_and_the_zero_are_asked_before_the_first_run() {
     press(&mut h, "collar.ngc");
     assert!(!enabled(&h, "Run program"));
 }
+
+// Reference: the material in the job file IntuiCAM wrote; the time is the one the page gives
+// when the program is picked (`steps.rs`).
+#[test]
+fn the_list_shows_what_each_program_makes() {
+    let mut h = page(jobs());
+    let said = "about 2 min  ·  C45";
+    let t0 = std::time::Instant::now();
+    while h.query_all_by_label(said).count() < 2 {
+        assert!(
+            t0.elapsed() < Duration::from_secs(20),
+            "the list says nothing"
+        );
+        sleep(Duration::from_millis(50));
+        h.step();
+    }
+    // the words over the row do not take the press
+    press(&mut h, "collar.ngc");
+    h.get_by_label(CAN_RUN);
+    shot(&mut h, "program-list.png");
+}

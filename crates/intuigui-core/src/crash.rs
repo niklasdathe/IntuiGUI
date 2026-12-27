@@ -72,7 +72,7 @@ const JAW_TOUCH: f64 = 0.01;
 /// Material this near to a plunge may have been cut by the width of the insert, mm.
 pub const INSERT_MM: f64 = 5.0;
 /// A tip nearer to the axis than this drills, or has faced the end off, mm.
-const CENTRE: f64 = 0.5;
+pub const CENTRE: f64 = 0.5;
 
 /// What is left of the bar: the radius of each slice from the front end backwards.
 struct Left {
@@ -158,7 +158,8 @@ impl Left {
 }
 
 /// The points a move goes through, at most [`STEP`] apart, without its start.
-fn points(m: &Motion) -> Vec<Zr> {
+#[must_use]
+pub fn points(m: &Motion) -> Vec<Zr> {
     let (dz, dr) = (m.to.z - m.from.z, m.to.r - m.from.r);
     let split = |length: f64| (length / STEP).ceil().clamp(1.0, 1e5);
     if let MotionKind::Arc {
