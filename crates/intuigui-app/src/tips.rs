@@ -1,16 +1,16 @@
 //! Tips on the lathe screen's settings (roadmap backlog 7, issue #201): a `?` beside a
 //! setting opens a card with a sentence or two and a drawing of what the setting does,
-//! drawn by IntuiCAM's shared card (`intuicam-view::tips`, plan IntuiCAM
+//! painted by IntuiCAM's shared painter (`intuicam-view::tips`, plan IntuiCAM
 //! `docs/plans/setting-tips.md`). The screen has no hover, so the card opens on a press
-//! and closes with its own button or a second press; it stands at the bottom right, away
-//! from the control it explains and from the machine-state banner.
+//! and closes with its own button or a second press. It is a part of the page, not a window
+//! over it, so it covers neither the control it explains nor the machine's state.
 
-use egui::{RichText, Ui};
+use egui::{Align, Frame, Layout, RichText, Ui};
 use intuicam_geom::lathe::Zr;
 use intuicam_tips::{Illustration, Item, Panel, Role, Tip};
 use intuigui_words::tr;
 
-use crate::design::TOUCH_MIN;
+use crate::design::{self, TOUCH_MIN, space, text};
 
 /// The settings of the screen that have a tip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,38 +137,71 @@ pub fn button(ui: &mut Ui, open: &mut Option<ScreenTip>, t: ScreenTip) {
     }
 }
 
-/// The open tip, if any, at the bottom right of the screen.
-pub fn show(
-    ctx: &egui::Context,
-    open: &mut Option<ScreenTip>,
-    ill: impl Fn(ScreenTip) -> Illustration,
-) {
+/// Widest one drawing gets (points), so that a pair stays together on the upright screen.
+const DRAWING_WIDTH: f32 = 280.0;
+
+/// The open tip, if any, as a card in the page: it takes the width it is given and moves
+/// what follows down, so it covers nothing.
+pub fn show(ui: &mut Ui, open: &mut Option<ScreenTip>, ill: impl Fn(ScreenTip) -> Illustration) {
     let Some(t) = *open else {
         return;
     };
-    let tip = tip(t);
-    let ill = ill(t);
+    let (tip, ill) = (tip(t), ill(t));
+    let muted = design::palette(ui.ctx()).ink_muted;
+    let small = |s: &str| RichText::new(s).font(text::small());
     let mut keep = true;
-    egui::Window::new(tip.title)
-        .id(egui::Id::unique("screen tip"))
-        .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-12.0, -12.0))
-        .resizable(false)
-        .collapsible(false)
-        .title_bar(false)
-        .show(ctx, |ui| {
-            intuicam_view::tips::card(ui, &tip, Some(&ill), true);
-            ui.add_space(4.0);
-            if ui
-                .add(
-                    egui::Button::new(tr!("Close"))
-                        .min_size(egui::vec2(TOUCH_MIN * 2.0, TOUCH_MIN)),
-                )
-                .clicked()
-            {
-                keep = false;
-            }
+    Frame::new()
+        .fill(design::palette(ui.ctx()).surface)
+        .stroke(egui::Stroke::new(1.0, design::palette(ui.ctx()).line))
+        .inner_margin(space::M)
+        .corner_radius(6.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tip.title).font(text::title()));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let close = egui::Button::new(tr!("Close"))
+                        .min_size(egui::vec2(TOUCH_MIN * 1.5, TOUCH_MIN));
+                    keep = !ui.add(close).clicked();
+                    ui.label(small(tip.standard).color(muted));
+                });
+            });
+            ui.label(tip.summary);
+            ui.add_space(space::S);
+            #[allow(clippy::cast_precision_loss)]
+            let n = ill.panels.len().max(1) as f32;
+            let width = ((ui.available_width() - (n - 1.0) * space::S) / n).min(DRAWING_WIDTH);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = space::S;
+                for p in &ill.panels {
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(width, 0.0),
+                        Layout::top_down(Align::Center),
+                        |ui| {
+                            let size = egui::vec2(width, width * 0.6);
+                            intuicam_view::tips::paint_panel(ui, p, size);
+                            ui.label(small(&p.caption));
+                        },
+                    );
+                }
+            });
+            let view = intuicam_theme::current(ui.ctx()).view;
+            // nothing to press here, so no touch-sized row
+            ui.spacing_mut().interact_size.y = 0.0;
+            ui.horizontal_wrapped(|ui| {
+                for (role, name) in &ill.legend {
+                    let (r, _) =
+                        ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                    let colour = intuicam_view::tips::colour(*role, &view);
+                    ui.painter().rect_filled(r, 2.0, colour);
+                    ui.label(small(name));
+                }
+            });
+            ui.label(small(&ill.note).color(muted));
+            ui.add_space(space::S);
+            ui.label(small(tip.more));
         });
-    if !keep || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    if !keep || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         *open = None;
     }
 }

@@ -190,7 +190,7 @@ pub struct MachinePage {
     jog_step: Option<f64>,
     jog_speed: f64,
     jog_held: Option<(Axis, f64)>,
-    /// The tip open at the bottom right, if any.
+    /// The tip open under the overrides, if any.
     tip: Option<crate::tips::ScreenTip>,
     rpm: String,
     command: String,
@@ -642,12 +642,7 @@ impl MachinePage {
                 });
         }
         // a tip belongs to the machine view's settings; another page closes it
-        if self.view == View::Machine {
-            let (step, speed) = (self.jog_step, self.jog_speed);
-            crate::tips::show(ui.ctx(), &mut self.tip, |t| match t {
-                crate::tips::ScreenTip::JogStep => crate::tips::jog_step(step, speed),
-            });
-        } else {
+        if self.view != View::Machine {
             self.tip = None;
         }
         for (label, cmds) in out {
@@ -760,6 +755,13 @@ impl MachinePage {
             }
             overrides(&mut cols[2], status, out);
             cols[2].add_space(space::M);
+            if self.tip.is_some() {
+                let (step, speed) = (self.jog_step, self.jog_speed);
+                crate::tips::show(&mut cols[2], &mut self.tip, |t| match t {
+                    crate::tips::ScreenTip::JogStep => crate::tips::jog_step(step, speed),
+                });
+                cols[2].add_space(space::M);
+            }
             for w in self.controller.warnings() {
                 let ui = &mut cols[2];
                 design::marked(ui, Role::Abnormal, space::S, |ui, ink| {
