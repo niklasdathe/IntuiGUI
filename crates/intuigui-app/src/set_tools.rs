@@ -20,6 +20,7 @@ use intuicam_project::tool_setting::{
     ToolSetting,
 };
 use intuicam_tooling::ToolLibrary;
+use intuigui_core::holder::same_name;
 use intuigui_protocol::{
     Axis, Command, MachineStatus, OperatingMode, ProgramState, ToolEntry, ToolValues,
 };
@@ -689,8 +690,6 @@ fn steps(ui: &mut Ui, now: &Step) {
         }
     });
 }
-
-pub(crate) use intuigui_core::holder::same_name;
 
 fn words(kind: SettingKind) -> &'static str {
     match kind {

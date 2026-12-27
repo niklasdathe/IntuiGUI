@@ -164,41 +164,13 @@ fn to_centre(entry: &ToolEntry) -> Option<Zr> {
     Some(Zr::new(z * n, r * n))
 }
 
-/// Whether the bar's known body fits into the smallest bore the tool set gives for it. Where
-/// it does not, one of the two is wrong (the square 16 mm shank of IntuiCAM's generic set for
-/// a bore of 16 mm, IntuiCAM issue #714), and the body is not used. [`BORE_ROOM_MM`] is the
-/// uncertainty of the bodies measured on photos.
-fn fits_its_smallest_bore(tool: &Tool) -> bool {
-    let (ToolKind::Turning {
-        min_bore_diameter, ..
-    }
-    | ToolKind::Grooving {
-        min_bore_diameter, ..
-    }
-    | ToolKind::Threading {
-        min_bore_diameter, ..
-    }) = tool.kind
-    else {
-        return false;
-    };
-    let bore = min_bore_diameter * 0.5;
-    let tip = bore - tool.nose_radius();
-    // the clamping behind the bar stays outside, so one part that fits is enough
-    let body = tool.boring_bar_parts(tip);
-    let far = |part: &Vec<Zr>| part.iter().map(|p| p.r + tip).fold(0.0, f64::max);
-    body.iter().any(|part| far(part) <= bore + BORE_ROOM_MM)
-}
-
-/// How much thicker than its smallest bore a bar may be, mm.
-const BORE_ROOM_MM: f64 = 0.5;
-
 impl Shape {
     /// The shape of `tool`, set up as `entry` of the tool table; `None` where its holder is
     /// not known.
     #[must_use]
     pub fn of(tool: &Tool, entry: &ToolEntry) -> Option<Shape> {
         let kind = if tool.is_internal() {
-            if !fits_its_smallest_bore(tool) {
+            if tool.boring_bar_parts(tool.nose_radius() + 1.0).is_empty() {
                 return None;
             }
             ShapeKind::Boring {

@@ -891,10 +891,18 @@ mod tests {
             let shapes = table(text);
             let mut no_shape = tools_of(text);
             no_shape.retain(|t| shapes.iter().all(|s| s.number != *t));
-            // IntuiCAM's generic set has no holders for grooving and threading (T3, T4, T13,
-            // T14) and one that cannot be (T6)
+            // IntuiCAM's generic set has no holders for grooving and threading
             let generic = text.contains("CNMG");
             assert_eq!(no_shape.is_empty(), !generic, "{name}: {no_shape:?}");
+            // two true finds, to be solved in IntuiCAM: the head of the bar in the cone of the
+            // hole (issue #713), and a bar thicker than its smallest bore (#714)
+            let finds: &[(usize, u32)] = match generic {
+                true => &[(137, 6)],
+                false if text.contains("X6.587 Z-11.333\n") && text.contains("T7 A08H") => {
+                    &[(199, 7)]
+                }
+                false => &[],
+            };
             for chuck_radius in [None, Some(62.5)] {
                 let setup = Setup {
                     shapes: shapes.clone(),
@@ -903,25 +911,16 @@ mod tests {
                 };
                 let read = Plain::new(text).read(&setup);
                 let f = follow(&read.unwrap_or_else(|e| panic!("{e}")), &bar, &setup);
-                // IntuiCAM issue #713: the head of the bar runs into the cone of the hole
-                let in_the_cone = f.crashes.first().filter(|c| {
-                    text.contains("(COLLAR_SHAFT)")
-                        && text.contains("X6.587 Z-11.333")
-                        && matches!(
-                            c,
-                            Crash::HolderBar {
-                                line: 199,
-                                tool: 7,
-                                ..
-                            }
-                        )
-                });
-                let known = Followed {
-                    crashes: in_the_cone.copied().into_iter().collect(),
-                    tip_only: no_shape.clone(),
-                    until: None,
-                };
-                assert_eq!(f, known, "{name} {chuck_radius:?}");
+                let hits: Vec<(usize, u32)> = f
+                    .crashes
+                    .iter()
+                    .map(|c| match c {
+                        Crash::HolderBar { line, tool, .. } => (*line, *tool),
+                        other => panic!("{name}: {other:?}"),
+                    })
+                    .collect();
+                assert_eq!(hits, finds, "{name} {chuck_radius:?}");
+                assert_eq!((&f.tip_only, f.until), (&no_shape, None), "{name}");
             }
             // the same bar held too short is found
             let short = Bar {
