@@ -8,6 +8,7 @@ pub mod closing;
 mod correction;
 pub mod cycles;
 pub mod demo;
+pub mod edit;
 mod files;
 pub mod hold;
 #[cfg(not(target_arch = "wasm32"))]

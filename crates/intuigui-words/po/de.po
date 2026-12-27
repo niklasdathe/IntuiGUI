@@ -3328,3 +3328,45 @@ msgstr "Die Stange ins Futter spannen: Ø{diameter} mm, lang genug für ein Teil
 
 msgid "Put the part in the chuck. {}"
 msgstr "Das Teil ins Futter spannen. {}"
+
+msgid "Line"
+msgstr "Zeile"
+
+msgid "New line"
+msgstr "Neue Zeile"
+
+msgid "Delete line"
+msgstr "Zeile löschen"
+
+msgid "Save as"
+msgstr "Speichern"
+
+msgid "Discard"
+msgstr "Verwerfen"
+
+msgid "Change"
+msgstr "Ändern"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "Type a name."
+msgstr "Einen Namen eingeben."
+
+msgid "A name has no / \\ : * ? \" < > |"
+msgstr "Ein Name hat kein / \\ : * ? \" < > |"
+
+msgid "IntuiCAM's check does not hold for a changed program."
+msgstr "Die Prüfung von IntuiCAM gilt nicht für ein geändertes Programm."
+
+msgid "The program is saved as a new file. The one it came from stays as it is."
+msgstr "Das Programm wird als neue Datei gespeichert. Die ursprüngliche bleibt, wie sie ist."
+
+msgid "There is already a {name}. Take another name."
+msgstr "{name} gibt es schon. Einen anderen Namen nehmen."
+
+msgid "{name} is not saved: {e}"
+msgstr "{name} ist nicht gespeichert: {e}"
+
+msgid "Save the program or close it first."
+msgstr "Erst das Programm speichern oder schließen."

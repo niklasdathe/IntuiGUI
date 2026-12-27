@@ -197,6 +197,13 @@ pub fn tour(
     see(h, "program-stick-copied");
     press(h, "collar.ngc");
     see(h, "program-checked");
+    press(h, t("Change"));
+    press(h, t("Delete line"));
+    see(h, "program-edit");
+    press(h, t("Save as"));
+    see(h, "program-edit-name");
+    press(h, t("Back"));
+    press(h, t("Discard"));
     h.state_mut().machine.set_expert(false);
     steps(h, 2);
     see(h, "program-checked-plain");

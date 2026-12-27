@@ -26,6 +26,7 @@ use intuigui_protocol::{
 use intuigui_words::tr;
 
 use crate::design::{self, Role, space, text};
+use crate::edit::{Did, Editor};
 use crate::files::Files;
 use crate::layout::{self, Main};
 use crate::pad::{self, Clear};
@@ -136,6 +137,8 @@ pub struct ProgramPage {
     /// The blank and the zero of the program picked.
     hold: crate::hold::Hold,
     hold_for: Option<PathBuf>,
+    /// The program is being changed.
+    editor: Option<Editor>,
     /// The controller's tool table as last read (issue #59); `None` before the first
     /// read.
     tool_table: Option<Result<Vec<ToolEntry>, String>>,
@@ -310,6 +313,7 @@ impl ProgramPage {
             turned: false,
             hold: crate::hold::Hold::default(),
             hold_for: None,
+            editor: None,
             stuck: false,
             in_front: false,
             controls_height: 0.0,
@@ -377,6 +381,7 @@ impl ProgramPage {
 
     /// Closes the file picked; changed scans and planned parts are kept as they were left.
     fn put_away(&mut self) {
+        self.editor = None;
         self.picked = None;
         self.cycle = None;
         self.ran = Ran::No;
@@ -1076,6 +1081,77 @@ impl ProgramPage {
             && self.scan.is_none()
     }
 
+    /// Whether the picked program is a file whose lines can be changed here.
+    fn can_edit(&self) -> bool {
+        self.selected.is_some()
+            && self.part.is_none()
+            && self.scan.is_none()
+            && self.project.is_none()
+            && self.cycle.is_none()
+    }
+
+    fn edit(&mut self) {
+        let Some((path, lines)) = &self.selected else {
+            return;
+        };
+        let file = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let released = matches!(
+            self.check,
+            JobCheck::Clear { .. } | JobCheck::Blocked { .. }
+        );
+        self.show_notes = false;
+        self.editor = Some(Editor::new(file, lines.clone(), released));
+    }
+
+    /// Follows what was done in the editor.
+    fn edited(&mut self, did: Did) {
+        match did {
+            Did::Nothing => {}
+            Did::Changed => {
+                let Some(text) = self.editor.as_ref().map(Editor::text) else {
+                    return;
+                };
+                self.draw(&text);
+                // no job file is for it any more
+                self.check = JobCheck::NotChecked;
+                self.plain = Some(Plain::new(&text));
+                self.read_back();
+            }
+            Did::Save(name) => match self.save_as(&name) {
+                Ok(path) => {
+                    self.files.added(&path);
+                    self.select(&path);
+                }
+                Err(why) => {
+                    if let Some(e) = &mut self.editor {
+                        e.failed(why);
+                    }
+                }
+            },
+            Did::Close => {
+                if let Some(path) = self.picked.clone() {
+                    self.select(&path);
+                }
+            }
+        }
+    }
+
+    /// Writes the program in the editor beside the one it came from, never over another file.
+    fn save_as(&mut self, name: &str) -> Result<PathBuf, String> {
+        let from = self.picked.as_ref().ok_or_else(String::new)?;
+        let path = from.with_file_name(name);
+        if path.exists() || self.memory.iter().any(|(p, _)| *p == path) {
+            return Err(tr!("There is already a {name}. Take another name."));
+        }
+        let text = self.editor.as_ref().map(Editor::text).unwrap_or_default();
+        self.write(&path, &text)
+            .map_err(|e| tr!("{name} is not saved: {e}"))?;
+        if let Some(give) = &mut self.hand_over {
+            give(&path.display().to_string(), &text);
+        }
+        Ok(path)
+    }
+
     /// The lowest `Z` the program goes to.
     fn reach(&self) -> Option<f64> {
         let moves = self.backplot.as_ref()?.motions().ok()?;
@@ -1091,6 +1167,7 @@ impl ProgramPage {
             && self.part.is_none()
             && self.scan.is_none()
             && self.cycle.is_none()
+            && self.editor.is_none()
             && self.check.after().is_none()
             && !matches!(self.check, JobCheck::Blocked { .. })
             && status.program_state == ProgramState::Idle
@@ -1488,6 +1565,11 @@ impl ProgramPage {
                 .why_not
                 .or_else(|| Some(tr!("Put the bar in the chuck.").into()));
         }
+        if self.editor.is_some() {
+            (controls.run, controls.step) = (false, false);
+            controls.why_not = Some(tr!("Save the program or close it first.").into());
+        }
+        let can_edit = expert && idle && self.can_edit();
         if self.stuck {
             (controls.resume, controls.step) = (false, false);
         }
@@ -1542,6 +1624,8 @@ impl ProgramPage {
             // the list waits while the scanner moves
             if let Some(f) = pick
                 && !self.cycle.as_ref().is_some_and(ScanCycle::is_running)
+                // nor are changes dropped by a tap; beside Run it says what to do first
+                && !self.editor.as_ref().is_some_and(Editor::is_changed)
             {
                 self.select(&f);
             }
@@ -1583,6 +1667,8 @@ impl ProgramPage {
         let backplot = &mut self.backplot;
         let steps = &self.steps;
         let (hold, raw) = (&mut self.hold, &self.check);
+        let editor = &mut self.editor;
+        let (mut edit, mut did) = (false, Did::Nothing);
         let scan = &mut self.scan;
         let part = &mut self.part;
         let mut orders = Vec::new();
@@ -1626,7 +1712,23 @@ impl ProgramPage {
                 ui.label(tr!("Pick a program on the left."));
                 return;
             };
-            let caption = ui.text_style_height(&egui::TextStyle::Body) + 2.0 * space::M;
+            if let Some(e) = editor {
+                let size = egui::vec2(ui.available_width(), ui.available_height() * 0.3);
+                let rect = egui::Rect::from_min_size(ui.cursor().min, size);
+                ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                    if let Some(b) = backplot {
+                        b.set_cuts_only(false);
+                        b.ui(ui, u32::try_from(e.line()).unwrap_or(0));
+                    }
+                });
+                ui.add_space(space::S);
+                did = e.ui(ui);
+                return;
+            }
+            let caption = match can_edit {
+                true => design::TOUCH_MIN + space::M,
+                false => ui.text_style_height(&egui::TextStyle::Body) + 2.0 * space::M,
+            };
             let step = crate::hold::Hold::height(ui.available_width());
             let share = |ui: &Ui| match expert {
                 _ if asks_bar => ui.available_height() - caption - step,
@@ -1689,11 +1791,21 @@ impl ProgramPage {
                     _ => tr!("line {line} of {}", lines.len()),
                 });
             }
-            ui.label(
-                RichText::new(said.join("  ·  "))
-                    .font(text::small())
-                    .color(design::palette(ui.ctx()).ink_muted),
-            );
+            let said = RichText::new(said.join("  ·  "))
+                .font(text::small())
+                .color(design::palette(ui.ctx()).ink_muted);
+            if can_edit {
+                let size = egui::vec2(ui.available_width(), design::TOUCH_MIN);
+                let right = egui::Layout::right_to_left(egui::Align::Center);
+                ui.allocate_ui_with_layout(size, right, |ui| {
+                    edit = crate::scan::button(ui, tr!("Change"), Role::Neutral, 96.0, true);
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(egui::Label::new(said).truncate());
+                    });
+                });
+            } else {
+                ui.label(said);
+            }
             if asks_bar {
                 orders.extend(hold.ui(ui, status, raw));
                 return;
@@ -1752,6 +1864,11 @@ impl ProgramPage {
                     }
                 });
         });
+
+        if edit {
+            self.edit();
+        }
+        self.edited(did);
 
         if let Some(commands) = self.scan_asks(ask, status.mode, &to_auto) {
             out.push((tr!("Scan").into(), commands));
