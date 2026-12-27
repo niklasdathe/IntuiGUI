@@ -365,8 +365,6 @@ impl ProgramPage {
         std::fs::rename(&part, path)
     }
 
-    /// Reads `path` (a program, or an IntuiCAM project posted here) and IntuiCAM's
-    /// check of it; `false` when it cannot be read.
     /// Closes the file picked; changed scans and planned parts are kept as they were left.
     fn put_away(&mut self) {
         self.picked = None;
@@ -380,6 +378,8 @@ impl ProgramPage {
         self.parked_parts.extend(self.part.take());
     }
 
+    /// Reads `path` (a program, or an IntuiCAM project posted here) and IntuiCAM's
+    /// check of it; `false` when it cannot be read.
     fn select(&mut self, path: &Path) -> bool {
         if self.picked.as_deref() != Some(path) {
             self.show_notes = false;
@@ -1060,6 +1060,20 @@ impl ProgramPage {
             && self.scan.is_none()
     }
 
+    /// Another bar is in the chuck: back to the first program of the part.
+    fn begin_again(&mut self) {
+        self.ran = Ran::No;
+        self.cycle = None;
+        let first = self.selected_program().zip(self.check.after());
+        if let Some(first) = first.map(|(p, file)| p.with_file_name(file)) {
+            if self.project.is_some() {
+                self.load(&first);
+            } else {
+                self.select(&first);
+            }
+        }
+    }
+
     /// What comes next, for the state bar of a machine that is ready.
     pub fn next_words(&self, status: &MachineStatus) -> Option<String> {
         if self.is_done(status) {
@@ -1418,11 +1432,11 @@ impl ProgramPage {
         if self.in_front {
             (controls.run, controls.step) = (false, false);
         }
-        let asks_turned = self.waits_for_turned() && idle;
+        let done = self.is_done(status);
+        let asks_turned = self.waits_for_turned() && idle && !done;
         if asks_turned {
             (controls.run, controls.step) = (false, false);
         }
-        let done = self.is_done(status);
         if done {
             (controls.run, controls.step) = (false, false);
             controls.why_not = None;
@@ -1719,7 +1733,10 @@ impl ProgramPage {
             v
         };
         // for a planned part the part's own page says it
-        if let Some(first) = check.after().filter(|_| self.part.is_none() && idle) {
+        if let Some(first) = check
+            .after()
+            .filter(|_| self.part.is_none() && idle && !done)
+        {
             ui.label(tr!(
                 "Run {first} first. This program only cuts the turned part off."
             ));
@@ -1763,8 +1780,7 @@ impl ProgramPage {
             };
             let label = tr!("A new bar is in");
             if big(ui, label, role, !running && !self.in_front).clicked() {
-                self.ran = Ran::No;
-                self.cycle = None;
+                self.begin_again();
             }
         } else if big(ui, tr!("Run program"), Role::Mandatory, controls.run).clicked()
             && self.recheck()

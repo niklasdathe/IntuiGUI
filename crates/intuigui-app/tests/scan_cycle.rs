@@ -685,8 +685,10 @@ fn two_programs_from_a_folder_are_run_in_their_order() {
     press(&mut h, "Run program");
     run_out(&mut h, &lathe, 0.2);
     // the part is off: the next one has to be turned first
-    h.get_by_label("It is turned and still in the chuck");
-    assert!(!enabled(&h, "Run program"));
+    assert!(h.query_by_label("Run program").is_none());
+    press(&mut h, "A new bar is in");
+    assert_eq!(picked(&h), read(&dir.join("collar_shaft.ngc")));
+    assert!(enabled(&h, "Run program"));
 }
 
 // Reference: none outside; a regression test. The turned part can be taken out and another

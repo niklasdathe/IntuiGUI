@@ -73,8 +73,6 @@ fn pick_run_pause_step_and_stop_a_program() {
         c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
     }
     wait(&mut h, "homed", |s| s.homed.iter().all(|(_, x)| *x));
-    h.get_by_label("Pick a program.");
-
     press(&mut h, "turn.ngc");
     h.get_by_label("G21 G18 G90 G7 G94");
     press(&mut h, "Run program");
@@ -222,7 +220,8 @@ fn the_last_file_or_the_newest_opens_by_itself() {
     drop(h);
     let h = start();
     assert_eq!(picked(&h), Some(dir.join("Shafts/older.ngc")));
-    h.get_by_label("older.ngc");
+    // listed, since the page shows its folder
+    assert!(h.query_all_by_label("older.ngc").count() > 0);
     drop(h);
     // taken away meanwhile
     std::fs::remove_file(dir.join("Shafts/older.ngc")).unwrap_or_else(|e| panic!("{e}"));

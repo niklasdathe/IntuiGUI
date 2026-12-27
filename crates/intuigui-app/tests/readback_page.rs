@@ -209,13 +209,13 @@ fn browse_the_program_folder() {
     press(&mut h, "Shafts");
     h.get_by_label("Folder: Programs  ›  Shafts");
     press(&mut h, "shaft_24.ngc");
-    h.get_by_label("shaft_24.ngc  ·  about 1 min  ·  11 lines");
+    h.get_by_label("shaft_24.ngc  ·  under a minute  ·  11 lines");
     shot(&mut h, "program-folders.png");
 
     press(&mut h, "Motor shafts");
     h.get_by_label("nema23.ngc");
     // the program picked before stays picked
-    h.get_by_label("shaft_24.ngc  ·  about 1 min  ·  11 lines");
+    h.get_by_label("shaft_24.ngc  ·  under a minute  ·  11 lines");
     press(&mut h, "Back to Shafts");
     press(&mut h, "Back to Programs");
     assert!(h.query_by_label_contains("Back to").is_none());

@@ -157,8 +157,8 @@ fn a_program_comes_in_with_its_check() {
         picked, copy,
         "the copy is opened, not the file on the stick"
     );
-    // the title of IntuiCAM's check, not that of a plain program
-    assert!(has(&h, "IntuiCAM"));
+    // the words of IntuiCAM's check, not those for a plain program
+    assert!(h.query_by_label_contains("Can run").is_some());
     shot(&mut h, "usb-stick-copied.png");
 }
 

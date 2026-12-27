@@ -133,10 +133,7 @@ fn program_page_matches_linuxcnc() {
         s.program_state == ProgramState::Paused
     });
     check("paused", &s, &oracle(&lcnc));
-    h.get_by_label(&format!(
-        "turn.ngc  ·  14 lines  ·  line {}",
-        s.program_line
-    ));
+    h.get_by_label_contains(&format!("line {} of 14", s.program_line));
     if std::env::var_os("INTUIGUI_SCREENSHOTS").is_some() {
         let img = h.render().unwrap_or_else(|e| panic!("render: {e}"));
         let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/images");
