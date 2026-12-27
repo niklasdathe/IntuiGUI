@@ -395,7 +395,7 @@ impl MachinePage {
         }
     }
 
-    fn send_all(&mut self, label: &str, commands: &[Command]) {
+    pub(crate) fn send_all(&mut self, label: &str, commands: &[Command]) {
         for c in commands {
             if let Some(why) = self.program.refuses(c).or(self.bar_pull.refuses(c)) {
                 let text = format!("{label}: {why}.");
@@ -416,6 +416,16 @@ impl MachinePage {
             }
         }
         self.poll();
+    }
+
+    /// Runs a program of the screen's own.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn run_made(&mut self, label: &str, file: &str, text: &str) -> Result<(), String> {
+        let name = self.program.make(file, text)?;
+        let run = vec![Command::OpenProgram(name), Command::Run { from_line: None }];
+        let commands = self.in_mode(OperatingMode::Automatic, run);
+        self.send_all(label, &commands);
+        Ok(())
     }
 
     /// Commands that put the controller in `mode` first, when it is not there yet (the

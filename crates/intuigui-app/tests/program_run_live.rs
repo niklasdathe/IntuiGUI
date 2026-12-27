@@ -41,7 +41,7 @@ use intuigui_app::scan_cycle::{INTUI_AHEAD, ScanPath, Scanner};
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
 use intuigui_protocol::{
-    Axis, Command, Lid, MachineStatus, OperatingMode, ProgramState, ToolValues,
+    Axis, Command, Lid, MachineState, MachineStatus, OperatingMode, ProgramState, ToolValues,
 };
 
 type H = Harness<'static, IntuiGui>;
@@ -693,6 +693,43 @@ fn the_turret_turns_before_a_long_scan() {
     assert!((x - 65.0).abs() < 1e-3 && (z - 151.5).abs() < 1e-3, "{z}");
     press(&mut h, "The scanner is back");
     no_errors(&h);
+}
+
+// Reference: `linuxcnc.stat` and the station of the simulated turret; the place is IntuiLATHE's
+// (`mechanics/design/README.md`, "Transport lock of the slides": the tool plane 40 mm in front
+// of the jaws at Z -100, X at -32 mm, station 8 at the work).
+#[test]
+fn the_turret_goes_to_the_place_for_the_transport_bar() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((lcnc, sim)) = env_dirs() else {
+        eprintln!("skipped: set LINUXCNC_DIR and LINUXCNC_LATHE_SIM_DIR");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("intuigui-run-park-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    let (_sim, mut h) = intui_switched_on(&lcnc, &sim, &dir);
+    press(&mut h, "Transport");
+    press(&mut h, "Go to the place for the bar");
+    follow(&mut h, false);
+    wait_for(&mut h, "Put the red bar in");
+    press(&mut h, "Move the bar into the chuck");
+    let way = follow(&mut h, false);
+    wait_for(&mut h, "Close the chuck on the bar");
+    let (_, [x, z]) = stat(&lcnc);
+    assert!(
+        (x + 32.0).abs() < 1e-3 && (z + 60.0).abs() < 1e-3,
+        "{x} {z}"
+    );
+    assert_eq!(halcmd(&lcnc, &["getp", "turret-sim.station"]), "8");
+    // the bar goes in along the axis
+    assert!(way.iter().all(|[x, _]| (x + 32.0).abs() < 1e-3));
+    no_errors(&h);
+    press(&mut h, "The bar is in, switch the machine off");
+    let t0 = Instant::now();
+    while status(&mut h).state == MachineState::On {
+        assert!(t0.elapsed() < Duration::from_secs(5), "still on");
+        sleep(Duration::from_millis(50));
+    }
 }
 
 // Reference: LinuxCNC, whose program folder (`PROGRAM_PREFIX`) is the page's: it runs a program

@@ -45,6 +45,8 @@ toml.workspace = true
 # LinuxCNC runs beside the app (linuxcncrsh, halcmd): not in the browser.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 intuigui-backend-linuxcnc.workspace = true
+# The picture of the transport bar.
+image.workspace = true
 # Serves the viewer for phones and browsers.
 intuigui-bridge.workspace = true
 qrcodegen.workspace = true

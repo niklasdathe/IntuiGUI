@@ -470,8 +470,9 @@ built.
 - Threads are chosen from the ISO 261 sizes that fit the surface and the threading tools.
 - The front end can be faced. The page then moves the work zero to the new face when asked,
   and nothing runs before that.
-- Left in 8.3: lengths, and bores that are stepped or open at the back only. Left in 8.4:
-  the work zero is set by hand on the front face, as for any program. 8.6 is not started.
+- A bore is stated in up to three steps, each from the front or from the back. A shoulder is
+  moved by a depth or to a length from the front (#204).
+- Left in 8.4: the work zero is set by hand on the front face, as for any program. 8.6 is not started.
 
 **Status of 8.1 and 8.5 (2026-12-24, issue #75).** The scan runs from the program page, on a
 simulated scanner: no scanner has been built, and none of the sizes below was measured.

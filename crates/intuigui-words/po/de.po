@@ -1679,6 +1679,24 @@ msgstr "Voll"
 msgid "Hollow"
 msgstr "Hohl"
 
+msgid "Bore {}"
+msgstr "Bohrung {}"
+
+msgid "Another bore"
+msgstr "Weitere Bohrung"
+
+msgid "From the back"
+msgstr "Von hinten"
+
+msgid "The depth counts from the back end, {} mm behind the front."
+msgstr "Die Tiefe zählt vom hinteren Ende, {} mm hinter der Stirnfläche."
+
+msgid "The back end is where the length in the jaws ends."
+msgstr "Das hintere Ende ist dort, wo die Länge in den Backen endet."
+
+msgid "or length from the front"
+msgstr "oder Länge ab vorn"
+
 msgid "Bore Ø"
 msgstr "Bohrung Ø"
 
@@ -3100,3 +3118,94 @@ msgstr "Prüfen, dann Weiter drücken."
 
 msgid "The tailstock must stand at {at} on its scale, quill back."
 msgstr "Der Reitstock muss bei {at} auf seiner Skala stehen, Pinole zurück."
+
+#. Transport bar (transport.rs)
+msgid "Transport"
+msgstr "Transport"
+
+msgid "Pack the lathe for transport"
+msgstr "Die Drehmaschine für den Transport vorbereiten"
+
+msgid "The red bar goes through station {STATION} of the turret into the chuck and locks both slides. The turret goes to the place for it by itself."
+msgstr "Die rote Stange geht durch Station {STATION} des Revolvers in das Futter und sperrt beide Schlitten. Der Revolver fährt von selbst an die Stelle dafür."
+
+msgid "Take the work out of the chuck."
+msgstr "Das Werkstück aus dem Futter nehmen."
+
+msgid "Take the tool and its sleeve out of station {STATION}."
+msgstr "Das Werkzeug mit seiner Hülse aus Station {STATION} nehmen."
+
+msgid "Push the tailstock to its end, away from the chuck."
+msgstr "Den Reitstock ganz ans Ende schieben, weg vom Futter."
+
+msgid "Shut the lid."
+msgstr "Die Haube schließen."
+
+msgid "The lid is not shut."
+msgstr "Die Haube ist nicht zu."
+
+msgid "The tool table has no tool in station {STATION}, so the turret cannot be turned to it."
+msgstr "In der Werkzeugtabelle steht kein Werkzeug in Station {STATION}. Deshalb lässt sich der Revolver nicht dorthin drehen."
+
+msgid "Go to the place for the bar"
+msgstr "An die Stelle für die Stange fahren"
+
+msgid "The slides move"
+msgstr "Die Schlitten fahren"
+
+msgid "Watch it. Stop ends the way there."
+msgstr "Dabei zusehen. Stopp beendet die Fahrt."
+
+msgid "The turret has not got there. If the machine said why, it stands on the Messages page."
+msgstr "Der Revolver ist nicht angekommen. Hat die Maschine einen Grund genannt, steht er auf der Seite Meldungen."
+
+msgid "Is the red transport bar out?"
+msgstr "Ist die rote Transportstange draußen?"
+
+msgid "The lathe travels with a red bar between chuck and turret that locks both slides. The motors must not start against it."
+msgstr "Beim Transport sperrt eine rote Stange zwischen Futter und Revolver beide Schlitten. Die Motoren dürfen nicht dagegen anlaufen."
+
+msgid "Open the lid."
+msgstr "Die Haube öffnen."
+
+msgid "Open the chuck with its key."
+msgstr "Das Futter mit seinem Schlüssel öffnen."
+
+msgid "Push the slide slowly to the right by hand, until the bar is out of the chuck."
+msgstr "Den Schlitten von Hand langsam nach rechts schieben, bis die Stange aus dem Futter ist."
+
+msgid "Loosen the two set screws of station {STATION} and pull the bar out to the left."
+msgstr "Die beiden Gewindestifte der Station {STATION} lösen und die Stange nach links herausziehen."
+
+msgid "Take the chuck key out and shut the lid. Keep the bar for the next move."
+msgstr "Den Futterschlüssel abziehen und die Haube schließen. Die Stange für den nächsten Umzug aufheben."
+
+msgid "The machine is switched on. Switch it off before you reach in."
+msgstr "Die Maschine ist eingeschaltet. Vor dem Hineingreifen ausschalten."
+
+msgid "The bar is out"
+msgstr "Die Stange ist draußen"
+
+msgid "Put the red bar in"
+msgstr "Die rote Stange einsetzen"
+
+msgid "Push the bar from the chuck's side into station {STATION}, until it is level with the back of the disc."
+msgstr "Die Stange von der Futterseite in Station {STATION} schieben, bis sie hinten mit der Scheibe abschließt."
+
+msgid "Open the chuck wide enough for the bar. Take the key out."
+msgstr "Das Futter weit genug für die Stange öffnen. Den Schlüssel abziehen."
+
+msgid "Move the bar into the chuck"
+msgstr "Die Stange in das Futter fahren"
+
+msgid "Close the chuck on the bar"
+msgstr "Das Futter auf der Stange schließen"
+
+msgid "Close the chuck on it and take the key out."
+msgstr "Das Futter darauf schließen und den Schlüssel abziehen."
+
+msgid "Tighten the two set screws of the station."
+msgstr "Die beiden Gewindestifte der Station festziehen."
+
+msgid "The bar is in, switch the machine off"
+msgstr "Die Stange ist drin, Maschine ausschalten"

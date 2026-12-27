@@ -794,6 +794,9 @@ fn a_long_part_is_scanned_in_one_go_with_the_drill_in_the_turret() {
     let dir = folder(&[]);
     let (mut h, lathe) = long_part(intui(&[]), &dir, 90.0, "199");
     h.get_by_label_contains("No tool has to come out: with station 4 at the work");
+    // No outside reference: the whole name can be read while it is typed (issue #215)
+    let name = h.get_by_label("Name of the part").rect();
+    assert!(name.width() > 140.0, "{name:?}");
     picture(&mut h, "long-turn");
     let tool = |l: &Lathe| l.get().status().unwrap_or_else(|e| panic!("{e}")).tool;
     assert!(h.query_by_label("Start the scan").is_none());

@@ -43,6 +43,7 @@ rework() {
 cd "$to/scans"
 rework collar_shaft --solid --set 2=19.6 --set "4=Ø19 h6" --groove z-8:z-12:d16
 rework hollow_shaft --bore d10 --set 2=19.6 --chamfer 5=1 --round 2=1.5 --shoulder 5=0.1
+rework stepped_shaft --bore z0:z-20:d12 --bore z-20:z-40:d8 --bore z-60:z-75:d16 --set 2=19.6
 rework thread_shaft --solid --set 4=19 --thread 2=M20x1.5:12 --fillet 4=0.4
 rework faced_shaft --solid --set 2=19.6 --face 0.5
 
