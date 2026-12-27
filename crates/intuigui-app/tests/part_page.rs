@@ -147,7 +147,9 @@ fn choose(h: &mut H, menu: &str, entry: &str) {
 fn wait_for(h: &mut H, label: &str) {
     let t0 = Instant::now();
     while h.query_by_label_contains(label).is_none() {
-        assert!(t0.elapsed() < Duration::from_secs(120), "no \"{label}\"");
+        // only against waiting for ever: planning both sides takes 50 s alone in a debug build,
+        // and more than 120 s beside the other tests on a slow machine
+        assert!(t0.elapsed() < Duration::from_secs(600), "no \"{label}\"");
         std::thread::sleep(Duration::from_millis(20));
         h.step();
     }
