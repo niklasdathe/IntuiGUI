@@ -110,7 +110,7 @@ X49.816
 Z9.6
 (OP3 Threading - threading_finish - M20x1.5-6g on the D19.850 cylinder,)
 (crest turned to D19.850 <major diameter d, ISO 965-1>: 6 passes of)
-(constant chip area to 0.896 mm, 29.5deg flank infeed, 1 spring pass;)
+(constant chip area to 0.896 mm, 27.0deg flank infeed, 1 spring pass;)
 (pitch diameter D18.854 to D18.994, cut to the middle)
 (T8 LW1212R-04 external metric threads, JCL15-120E - r0.05 orientation 2)
 M05
@@ -122,31 +122,31 @@ G97 S1000 M03
 X50.516 Z9.95
 Z4.45
 X21.85
-X22.911 Z4.243
+X22.911 Z4.264
 X19.118
-G33 Z-11.75 K1.5
+G33 Z-11.78 K1.5
 G00 X22.911
-X22.608 Z4.157
+X22.608 Z4.186
 X18.815
-G33 Z-11.836 K1.5
+G33 Z-11.857 K1.5
 G00 X22.608
-X22.375 Z4.091
+X22.375 Z4.127
 X18.583
-G33 Z-11.901 K1.5
+G33 Z-11.916 K1.5
 G00 X22.375
-X22.179 Z4.036
+X22.179 Z4.077
 X18.387
-G33 Z-11.957 K1.5
+G33 Z-11.966 K1.5
 G00 X22.179
-X22.006 Z3.987
+X22.006 Z4.033
 X18.214
-G33 Z-12.006 K1.5
+G33 Z-12.01 K1.5
 G00 X22.006
-X21.85 Z3.943
+X21.85 Z3.993
 X18.058
 G33 Z-12.05 K1.5
 G00 X21.85
-Z3.943
+Z3.993
 X18.058
 G33 Z-12.05 K1.5
 G00 X21.85

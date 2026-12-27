@@ -10,7 +10,7 @@ IntuiCAM's own STEP writer (`intuicam_io::revolved_section_step`).
 `stepped_ring.step` is a ring Ø30 × 8 whose bore is Ø17 over the first 1.5 mm and Ø22 behind,
 written the same way. The command line turns it end for end.
 
-Everything else was written by IntuiCAM's command line at the pinned commit `3be1b96`. The
+Everything else was written by IntuiCAM's command line at the pinned commit `c9261e6`. The
 page must write the same files for the same choices.
 
 ```sh

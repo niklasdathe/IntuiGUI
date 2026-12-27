@@ -12,8 +12,8 @@
       "work_offset": "G54",
       "program": {
         "file": "showcase_shaft.ngc",
-        "sha256": "6977d35f3de4e97a30b54d269cbe6ea0b9cf17b41f2c7be7f2384859fe1114df",
-        "bytes": 8943,
+        "sha256": "eef572e9a53128f13dbcce607457593346bb73369e916cb6c569e0322c8859f3",
+        "bytes": 8933,
         "dialect": "linuxcnc"
       },
       "blank": "Ø36.0 mm bar, part 74.0 mm long",
@@ -43,7 +43,7 @@
         {
           "source": "plan",
           "severity": "quality",
-          "message": "Ø20 k5: IT5 is finer than finish turning holds (about IT6, unverified); plan a fine finishing or grinding step"
+          "message": "Ø20 k5: IT5 is finer than finish turning holds (IT6 at best); plan a fine finishing or grinding step"
         },
         {
           "source": "plan",
@@ -97,8 +97,8 @@
       "work_offset": "G55",
       "program": {
         "file": "showcase_shaft_op2.ngc",
-        "sha256": "c5232ff2c9c95f36dd2305d9dc6b5fe187028ca52058ecbd3f4ece11239b70bc",
-        "bytes": 6921,
+        "sha256": "22a5561299b0c5d598ae4c1e2855e6565f352ac73ba94c5daf34ec0f07681c20",
+        "bytes": 6911,
         "dialect": "linuxcnc"
       },
       "blank": "Blank: setup 1 part flipped, gripped D30.00 x 10.9 in bored soft jaws",
@@ -122,13 +122,13 @@
           "orientation": 2
         }
       ],
-      "cycle_time_s": 218.69061899262672,
+      "cycle_time_s": 218.7021029114064,
       "released_unverified": false,
       "findings": [
         {
           "source": "plan",
           "severity": "quality",
-          "message": "Ø20 k5: IT5 is finer than finish turning holds (about IT6, unverified); plan a fine finishing or grinding step"
+          "message": "Ø20 k5: IT5 is finer than finish turning holds (IT6 at best); plan a fine finishing or grinding step"
         },
         {
           "source": "plan",

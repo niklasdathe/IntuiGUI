@@ -7,6 +7,8 @@
 (Verify in a simulator and dry-run single-block before cutting.)
 (Check tool offsets, work zero, speeds and clearances. Operator assumes)
 (all risk.)
+(QUALITY: D20 h6: finish turning holds IT6 only under the best)
+(conditions; make a test cut, measure it and correct the tool wear)
 (INCOMPLETE: PARTIAL PARTING: tool is-part reaches 15.0 mm, the bar needs)
 (16.0 mm; a web of D2.0 mm remains at z -60.00 <2.0 mm cut width>. Cut it)
 (off by hand <saw> after the program.)

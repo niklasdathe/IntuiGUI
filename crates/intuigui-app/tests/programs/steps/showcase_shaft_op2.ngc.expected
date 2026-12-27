@@ -8,8 +8,8 @@
 (Verify in a simulator and dry-run single-block before cutting.)
 (Check tool offsets, work zero, speeds and clearances. Operator assumes)
 (all risk.)
-(QUALITY: D20 k5: IT5 is finer than finish turning holds <about IT6,)
-(unverified>; plan a fine finishing or grinding step)
+(QUALITY: D20 k5: IT5 is finer than finish turning holds <IT6 at best>;)
+(plan a fine finishing or grinding step)
 (QUALITY: workholding: VDI 3106 asks for 73880 N of clamping force with)
 (its safety factors, the chuck gives 14000 N <558 N cut on D24.0, 64.1 mm)
 (in front of the jaws>)
@@ -380,7 +380,7 @@ Z10.6
 M09
 (OP6 Threading - threading_finish - M24x1.5-6g on the D24.000 cylinder,)
 (crest turned to D23.850 <major diameter d, ISO 965-1>: 6 passes of)
-(constant chip area to 0.899 mm, 29.5deg flank infeed, 1 spring pass;)
+(constant chip area to 0.899 mm, 27.0deg flank infeed, 1 spring pass;)
 (pitch diameter D22.844 to D22.994, cut to the middle)
 (T8 LW1212R-04 external metric threads, JCL15-120E - r0.05 orientation 2)
 G00 G53 X120.
@@ -391,31 +391,31 @@ G00 Z10.95
 X55.9
 Z4.45
 X25.85
-X26.914 Z4.242
+X26.914 Z4.263
 X23.116
-G33 Z-17.499 K1.5
+G33 Z-17.529 K1.5
 G00 X26.914
-X26.61 Z4.156
+X26.61 Z4.186
 X22.812
-G33 Z-17.585 K1.5
+G33 Z-17.606 K1.5
 G00 X26.61
-X26.376 Z4.09
+X26.376 Z4.126
 X22.579
-G33 Z-17.651 K1.5
+G33 Z-17.666 K1.5
 G00 X26.376
-X26.18 Z4.035
+X26.18 Z4.076
 X22.383
-G33 Z-17.707 K1.5
+G33 Z-17.716 K1.5
 G00 X26.18
-X26.007 Z3.986
+X26.007 Z4.032
 X22.209
-G33 Z-17.756 K1.5
+G33 Z-17.76 K1.5
 G00 X26.007
-X25.85 Z3.942
+X25.85 Z3.992
 X22.053
 G33 Z-17.8 K1.5
 G00 X25.85
-Z3.942
+Z3.992
 X22.053
 G33 Z-17.8 K1.5
 G00 X25.85
