@@ -393,7 +393,16 @@ IntuiCAM's closed-loop C4/C5 work is done elsewhere; IntuiGUI only shows its res
 ## Backlog (outside the phases, in rough order)
 
 1. ~~Language switch (English, German), all strings in one table.~~ Done (#167).
-2. User roles and a lock for setup functions.
+2. **User accounts and a lock for setup functions** (owner, 2026-12-27; issue #202). In two
+   steps:
+   - *Lock:* one code for tool data, zero points and settings.
+   - *Accounts:* each person has a name and a code of their own, and a role: *operator* runs
+     released programs, *setter* also changes tools, zero points and settings, *owner* also
+     manages the accounts. Changes to tools and zero points are recorded with name and time.
+
+   Running a released program, stop and the lid stay free for everybody, signed in or not.
+   Accounts live on the lathe and need no network. The lock guards against mistakes, it is not
+   a safety function. No outside reference for the split of the roles is known yet.
 3. Program editor on the screen (touch keyboard), with live readback.
 4. Network share with a file filter. (USB stick: done, #172.)
 5. SolidCraft UI-kit controls and theme tokens, once the egui versions match.
