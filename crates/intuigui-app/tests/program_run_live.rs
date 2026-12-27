@@ -753,8 +753,7 @@ fn a_program_from_a_stick_runs_with_the_file_it_calls() {
         (programs.join("Shafts/old.ngc"), "M2\n"),
         (
             usb.join("rings.ngc"),
-            // the moves take 0.7 s, so without the dwell a slow machine may only see the end
-            "G21 G18 G7 G90 G54\no<ring> call [10]\no<ring> call [20]\nG4 P3\nM2\n",
+            "G21 G18 G7 G90 G54\no<ring> call [10]\no<ring> call [20]\nM2\n",
         ),
         (
             usb.join("RING.NGC"),
@@ -794,8 +793,9 @@ fn a_program_from_a_stick_runs_with_the_file_it_calls() {
     press(&mut h, "USB stick: INTUI");
     wait_for(&mut h, "rings.ngc");
     press(&mut h, "rings.ngc");
-    press(&mut h, HELD);
+    // until the copy is there, the page asks for the bar of the program that was open before
     wait_for(&mut h, "rings.ngc is copied.");
+    press(&mut h, HELD);
     press(&mut h, "Run program");
     let way = follow(&mut h, false);
     let [x, z] = way.last().copied().unwrap_or_default();
