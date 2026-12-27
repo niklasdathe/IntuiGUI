@@ -160,6 +160,9 @@ fn program_page_matches_linuxcnc() {
     // stays 0 until the tool actually moves (issue #43). Check both state and program_line
     // on every press: first directly after `turn.ngc` ended at X34 Z5 (so line 4
     // `G0 X34 Z5` makes no motion), then from X40 Z20 (so line 4 moves).
+    // The page starts nothing after a run to the end until a new bar is in (issue #218).
+    assert!(h.query_by_label("Run program").is_none());
+    press(&mut h, "A new bar is in");
     for (tag, move_away) in [("at target", false), ("away", true)] {
         if move_away {
             for cmd in [

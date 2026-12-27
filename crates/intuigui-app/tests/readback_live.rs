@@ -48,7 +48,9 @@ fn send(h: &mut H, commands: &[Command]) {
 }
 
 fn press(h: &mut H, label: &str) {
-    h.get_by_label(label).click();
+    // a file that is open is named twice: in the list and over its lines
+    h.get_by_role_and_label(egui::accesskit::Role::Button, label)
+        .click();
     h.step();
     h.step();
 }
