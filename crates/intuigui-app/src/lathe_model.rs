@@ -39,7 +39,11 @@ fn hides_the_work(p: &ExportedPart) -> bool {
 }
 
 /// How far the drawn surface may lie from the exact one before the view comes close, mm.
-const CHORD: f64 = 0.1;
+pub(crate) const CHORD: f64 = 0.1;
+
+/// The same for phones that look closely (issue #185). Of the Intui lathe that is half as many
+/// triangles again, 22 MB instead of 15; 0.01 mm would be 42 MB.
+pub(crate) const FINE_CHORD: f64 = 0.03;
 
 /// A part drawn from its exact solids: `surface` gives them to a chord, and the view asks
 /// again for a finer one when it comes close.
@@ -56,8 +60,8 @@ fn part(p: &ExportedPart) -> Result<PartMesh, String> {
     drawn(p.color, move |chord| solid.surface(chord)).map_err(|e| format!("{}: {e}", p.name))
 }
 
-/// Makes the shapes of a machine for phones ([`LatheModel::shapes`]).
-pub(crate) type MakeShapes = Box<dyn FnOnce() -> Result<Vec<Group>, String> + Send>;
+/// Makes the shapes of a machine for phones to a chord in mm ([`LatheModel::shapes`]).
+pub(crate) type MakeShapes = Box<dyn Fn(f64) -> Result<Vec<Group>, String> + Send>;
 
 /// The machine's parts, ready to draw.
 pub(crate) struct LatheModel {
@@ -146,18 +150,18 @@ impl LatheModel {
             })
             .collect();
         let bellows = self.machine.bellows.clone();
-        Box::new(move || {
+        Box::new(move |chord| {
             let mut out = Vec::new();
-            for (group, parts) in groups {
+            for (group, parts) in &groups {
                 let parts = parts
                     .iter()
-                    .map(|p| Ok(shape(&p.name, p.color, p.surface(CHORD)?)))
+                    .map(|p| Ok(shape(&p.name, p.color, p.surface(chord)?)))
                     .collect::<Result<_, String>>()?;
                 let name = group.name().into();
                 out.push(Group { name, parts });
             }
-            for b in bellows {
-                let parts = vec![shape("bellows", b.color, b.surface(CHORD)?)];
+            for b in &bellows {
+                let parts = vec![shape("bellows", b.color, b.surface(chord)?)];
                 let name = "bellows".into();
                 out.push(Group { name, parts });
             }

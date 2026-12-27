@@ -58,6 +58,8 @@ pub struct ViewerPage {
     program: Option<Program>,
     /// The shapes of the 3D machine and their revision, or why they cannot be read.
     shapes: Option<(u64, Result<Shapes, String>)>,
+    /// The finer shapes of this revision came, whether or not they can be read.
+    fine: Option<u64>,
 }
 
 impl ViewerPage {
@@ -101,14 +103,30 @@ impl ViewerPage {
         });
     }
 
-    /// The revision of the 3D machine's shapes that the page needs, if it does not have them.
-    pub fn wants_shapes(&self) -> Option<u64> {
-        let wanted = self.snapshot()?.machine_3d.as_ref()?.revision;
-        (self.shapes.as_ref().map(|(r, _)| *r) != Some(wanted)).then_some(wanted)
+    /// The revision of the 3D machine's shapes that the page needs, if it does not have them,
+    /// and whether it needs the finer ones: only once somebody looks closely (issue #185).
+    pub fn wants_shapes(&self) -> Option<(u64, bool)> {
+        let now = self.snapshot()?.machine_3d.as_ref()?;
+        let wanted = now.revision;
+        match &self.shapes {
+            Some((r, shapes)) if *r == wanted => {
+                let close = shapes.as_ref().is_ok_and(Shapes::is_close);
+                (close && now.fine && self.fine != Some(wanted)).then_some((wanted, true))
+            }
+            _ => Some((wanted, false)),
+        }
     }
 
     /// The 3D machine's shapes, for the revision asked for.
-    pub fn set_shapes(&mut self, revision: u64, file: &[u8]) {
+    pub fn set_shapes(&mut self, revision: u64, fine: bool, file: &[u8]) {
+        if fine {
+            self.fine = Some(revision);
+            let there = matches!(&self.shapes, Some((r, Ok(_))) if *r == revision);
+            // shapes that are out of date, or no shapes at all: the first ones stay
+            if !there || Shapes::read(file).is_err() {
+                return;
+            }
+        }
         let mut shapes = Shapes::read(file);
         if let (Ok(new), Some((_, Ok(old)))) = (&mut shapes, &self.shapes) {
             new.look_like(old);

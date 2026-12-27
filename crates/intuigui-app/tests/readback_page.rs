@@ -16,6 +16,9 @@ use intuigui_app::{IntuiGui, design};
 use intuigui_backend_mock::{MockConfig, MockLathe};
 use intuigui_protocol::{Command, MachineStatus, ProgramState};
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 type H = Harness<'static, IntuiGui>;
 
 fn plain() -> PathBuf {
@@ -107,11 +110,13 @@ fn a_program_the_machine_would_stop_does_not_start() {
 
     press(&mut h, "warnings.ngc");
     h.get_by_label("3 warnings: read them before you start");
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program") && enabled(&h, "One line"));
     shot(&mut h, "program-warnings.png");
 
     press(&mut h, "fine.ngc");
     h.get_by_label("No problem found. Collisions are not checked.");
+    press(&mut h, HELD);
     press(&mut h, "Run program");
     assert_eq!(state(&mut h).program_state, ProgramState::Running);
 }
@@ -137,6 +142,7 @@ fn subroutines_loops_inches_and_programs_without_modes_are_followed() {
 
     press(&mut h, "block_delete.ngc");
     h.get_by_label_contains("This program could not be checked. Line 4: ");
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program"));
 }
 
@@ -147,6 +153,7 @@ fn a_moved_zero_point_is_seen_at_once() {
     use intuigui_protocol::{Axis, OperatingMode};
     let mut h = page(plain(), egui::Theme::Light);
     press(&mut h, "fine.ngc");
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program"));
     let zero = [
         Command::SetMode(OperatingMode::ManualDataInput),
@@ -176,6 +183,7 @@ fn a_program_edited_after_it_was_picked_is_read_again() {
     write(&text);
     let mut h = page(dir.clone(), egui::Theme::Light);
     press(&mut h, "fine.ngc");
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program"));
     write(&text.replacen("Z-6", "Z-600", 1));
     press(&mut h, "Run program");
@@ -232,4 +240,42 @@ fn browse_the_program_folder() {
 
     press(&mut h, "Bushings");
     h.get_by_label("No programs in this folder.");
+}
+
+fn type_into(h: &mut H, label: &str, value: &str) {
+    h.get_by_label(label).focus();
+    h.step();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.step();
+    h.get_by_label(label).type_text(value);
+    h.step();
+    h.key_press(egui::Key::Escape);
+    for _ in 0..3 {
+        h.step();
+    }
+}
+
+// Reference: closed form on the program's own numbers: a bar of 30 mm that stands 25 mm out
+// has its jaws at Z -25, 5 mm short of the first cut's Z -30. Line 12 goes to Z -30 at X 24 at
+// rapid (the G0 of line 9 is still in force: LinuxCNC G-code reference, "Modal Groups"), where
+// the first cut left 27 mm. What is not given is not checked, and the page says so.
+#[test]
+fn a_rapid_into_the_bar_or_the_jaws_is_named() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/crash");
+    let mut h = page(dir, egui::Theme::Light);
+    press(&mut h, "pin.ngc");
+    h.get_by_label("No problem found. Collisions are not checked.");
+    type_into(&mut h, "Bar Ø", "30");
+    h.get_by_label("No problem found. Collisions are not checked.");
+    type_into(&mut h, "Stands out of the jaws", "25");
+    h.get_by_label("Blocked: Line 8 takes the tool 5 mm behind the front of the jaws.");
+    type_into(&mut h, "Stands out of the jaws", "40");
+    h.get_by_label("Blocked: Line 12 goes into the bar at rapid, near X 24 Z 0.");
+    shot(&mut h, "program-crash.png");
+    press(&mut h, HELD);
+    assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
+    // the sizes stay in view, for one of them may be what is wrong
+    type_into(&mut h, "Bar Ø", "24");
+    h.get_by_label("No problem found. The holder is not checked.");
+    assert!(enabled(&h, "Run program"));
 }

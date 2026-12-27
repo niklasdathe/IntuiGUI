@@ -44,6 +44,9 @@ use intuigui_protocol::{
     Axis, Command, Lid, MachineState, MachineStatus, OperatingMode, ProgramState, ToolValues,
 };
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 type H = Harness<'static, IntuiGui>;
 
 /// Tolerance on the covered range, mm.
@@ -512,7 +515,9 @@ fn follow(h: &mut H, stops: bool) -> Vec<[f64; 2]> {
         if (started || late) && s.program_state == ProgramState::Idle {
             assert!(
                 started,
-                "nothing ran: {:?}",
+                "nothing ran, from {:?} to {:?}: {:?}",
+                way.first(),
+                way.last(),
                 h.state().machine.log().entries()
             );
             break;
@@ -788,7 +793,9 @@ fn a_program_from_a_stick_runs_with_the_file_it_calls() {
     press(&mut h, "USB stick: INTUI");
     wait_for(&mut h, "rings.ngc");
     press(&mut h, "rings.ngc");
+    // until the copy is there, the page asks for the bar of the program that was open before
     wait_for(&mut h, "rings.ngc is copied.");
+    press(&mut h, HELD);
     press(&mut h, "Run program");
     let way = follow(&mut h, false);
     let [x, z] = way.last().copied().unwrap_or_default();
@@ -822,6 +829,7 @@ fn the_bar_is_pulled_out_against_the_stop() {
     set_zero(&mut h, -100.0 + 68.0);
     press(&mut h, "Program");
     press(&mut h, "bar.ngc");
+    press(&mut h, HELD);
     press(&mut h, "Run program");
     follow(&mut h, true);
     // the first stop, before anything moves
@@ -938,6 +946,10 @@ fn differential_from(
     }
     press(&mut h, "Program");
     pick(&mut h);
+    // a planned or scanned part has asked for the bar already
+    if h.query_by_label(HELD).is_some() {
+        press(&mut h, HELD);
+    }
     // said at once, not after the time for the run
     let may_run = !h.get_by_label(start).accesskit_node().is_disabled();
     let problems = h.state().machine.program_page().tool_problems();

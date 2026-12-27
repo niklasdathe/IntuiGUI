@@ -16,6 +16,9 @@ use intuigui_protocol::{
     SpindleDirection,
 };
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 /// A folder with a stand-in for the built page.
 fn page_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("intuigui-phone-{}-{name}", std::process::id()));
@@ -125,7 +128,7 @@ fn the_machine_s_shapes_come_with_the_feed() {
     };
     assert!(machine.simplified);
     let (port, key) = door(&h);
-    let path = intuigui_bridge::feed::model_path(machine.revision);
+    let path = intuigui_bridge::feed::model_path(machine.revision, false);
     let request = format!("GET /{key}/{path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
     let mut all = Vec::new();
     send(port, &request)
@@ -247,6 +250,7 @@ fn the_panel_leaves_the_stop_buttons_free() {
     h.step();
     press(&mut h, "Program");
     press(&mut h, "shaft.ngc");
+    press(&mut h, HELD);
     press(&mut h, "Settings of this screen");
     press(&mut h, phone::label());
     press(&mut h, "Show on phones");

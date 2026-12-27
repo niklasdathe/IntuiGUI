@@ -24,6 +24,9 @@ use intuigui_app::{IntuiGui, design};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
 use intuigui_protocol::{Command, MachineStatus, OperatingMode, ProgramState};
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 type H = Harness<'static, IntuiGui>;
 
 fn oracle(lcnc: &Path) -> serde_json::Value {
@@ -118,6 +121,7 @@ fn program_page_matches_linuxcnc() {
 
     press(&mut h, "Program");
     press(&mut h, "turn.ngc");
+    press(&mut h, HELD);
     press(&mut h, "Run program");
     let t0 = Instant::now();
     while status(&mut h).program_line < 6 {
@@ -163,6 +167,7 @@ fn program_page_matches_linuxcnc() {
     // The page starts nothing after a run to the end until a new bar is in (issue #218).
     assert!(h.query_by_label("Run program").is_none());
     press(&mut h, "A new bar is in");
+    press(&mut h, HELD);
     for (tag, move_away) in [("at target", false), ("away", true)] {
         if move_away {
             for cmd in [

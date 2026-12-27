@@ -272,7 +272,7 @@ pub(crate) struct Listing {
 const SYSTEM: [&str; 3] = ["System Volume Information", "$RECYCLE.BIN", "lost+found"];
 
 /// Runs `work` beside the screen; its result comes through the channel.
-fn beside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
+pub(crate) fn beside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
     let (to, from) = channel();
     let run = move || {
         let _ = to.send(work());

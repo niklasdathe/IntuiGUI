@@ -16,6 +16,9 @@ use intuigui_app::{IntuiGui, design};
 use intuigui_backend_mock::{MockConfig, MockLathe};
 use intuigui_protocol::{Command, ProgramState};
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 type H = Harness<'static, IntuiGui>;
 
 fn tests(p: &str) -> PathBuf {
@@ -229,11 +232,13 @@ fn a_different_file_of_the_same_name_is_asked_about() {
     // not while it runs
     press(&mut h, "pin.ngc");
     let t0 = Instant::now();
-    while h.get_by_label("Run program").accesskit_node().is_disabled() {
+    // the lathe is ready when it asks for the bar
+    while h.query_by_label(HELD).is_none() {
         assert!(t0.elapsed() < Duration::from_secs(20), "not ready to run");
         std::thread::sleep(Duration::from_millis(20));
         h.step();
     }
+    press(&mut h, HELD);
     press(&mut h, "Run program");
     assert_eq!(program_state(&mut h), ProgramState::Running);
     ask(&mut h);

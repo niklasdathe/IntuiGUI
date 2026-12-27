@@ -18,6 +18,9 @@ use intuigui_app::{IntuiGui, design};
 use intuigui_backend_mock::{MockConfig, MockLathe};
 use intuigui_protocol::{Command, MachineStatus, ProgramState};
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 const PANEL: egui::Vec2 = egui::vec2(1280.0, 800.0);
 
 /// The cycles page on a stand-in lathe that is on and homed.
@@ -129,6 +132,7 @@ fn a_threaded_pin_is_made_from_the_form_and_runs() {
     );
     assert!(program.with_file_name("cycles.intuijob").exists());
     h.get_by_label_contains("cycles.ngc");
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program"));
     picture(&mut h, "program");
     press(&mut h, "Run program");

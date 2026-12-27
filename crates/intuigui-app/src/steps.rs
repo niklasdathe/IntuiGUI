@@ -61,7 +61,7 @@ impl Steps {
 }
 
 /// The step named in a comment line of IntuiCAM's.
-fn name(line: &str) -> Option<&str> {
+pub(crate) fn name(line: &str) -> Option<&str> {
     let rest = line.trim().strip_prefix("(OP")?;
     let digits = rest.find(|c: char| !c.is_ascii_digit())?;
     let rest = rest[digits..].strip_prefix(' ')?;

@@ -147,7 +147,9 @@ fn choose(h: &mut H, menu: &str, entry: &str) {
 fn wait_for(h: &mut H, label: &str) {
     let t0 = Instant::now();
     while h.query_by_label_contains(label).is_none() {
-        assert!(t0.elapsed() < Duration::from_secs(120), "no \"{label}\"");
+        // only against waiting for ever: planning both sides takes 50 s alone in a debug build,
+        // and more than 120 s beside the other tests on a slow machine
+        assert!(t0.elapsed() < Duration::from_secs(600), "no \"{label}\"");
         std::thread::sleep(Duration::from_millis(20));
         h.step();
     }
@@ -246,7 +248,7 @@ fn a_file_without_a_grade_asks_for_the_material() {
     let mut h = page_with_material("cylinder_material_solidcraft.step");
     h.get_by_label("The file says \"Steel\", not which grade: choose the material.");
     assert!(!enabled(&h, "Plan the part"));
-    choose(&mut h, "Material", "C45");
+    choose(&mut h, "Material", "C45 (");
     assert!(h.query_by_label_contains("The file").is_none());
     choose(&mut h, "Material", "EN AW-6082");
     h.get_by_label_contains("The file gives a density: its 7.85 g/cm³ does not fit");

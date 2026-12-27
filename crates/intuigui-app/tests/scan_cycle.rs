@@ -31,6 +31,9 @@ use intuigui_protocol::{
     ProgramState, ToolEntry,
 };
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 type H = Harness<'static, IntuiGui>;
 
 /// The mock lathe, shared with the test so that it can turn the clock.
@@ -677,6 +680,7 @@ fn two_programs_from_a_folder_are_run_in_their_order() {
     press(&mut h, "collar_shaft.ngc");
     assert!(h.query_by_label_contains("Run collar_shaft").is_none());
     assert!(h.query_by_label("Part it off").is_none());
+    press(&mut h, HELD);
     press(&mut h, "Run program");
     run_out(&mut h, &lathe, 0.2);
     press(&mut h, "Part it off");
@@ -688,6 +692,8 @@ fn two_programs_from_a_folder_are_run_in_their_order() {
     assert!(h.query_by_label("Run program").is_none());
     press(&mut h, "A new bar is in");
     assert_eq!(picked(&h), read(&dir.join("collar_shaft.ngc")));
+    assert!(!enabled(&h, "Run program"));
+    press(&mut h, HELD);
     assert!(enabled(&h, "Run program"));
 }
 
@@ -730,6 +736,7 @@ fn a_project_that_asks_for_it_is_scanned_on_its_bar() {
     let (mut h, lathe) = page(MockConfig::modulathe_v2(), &dir, Scanner::simulated(), 60.0);
     press(&mut h, "collar_shaft.intuicam");
     assert_eq!(picked(&h), files[0].1);
+    press(&mut h, HELD);
     press(&mut h, "Run program");
     run_out(&mut h, &lathe, 0.2);
     h.get_by_label("Scan the finished part");

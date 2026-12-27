@@ -16,7 +16,8 @@ use egui::{Button, Color32, Rect, RichText, ScrollArea, Ui, pos2, vec2};
 use intuigui_words::tr;
 
 use crate::design::{self, space, text};
-use crate::program::list_programs;
+use crate::glance::{Glance, Glances, PICTURE};
+use crate::program::{is_program, list_programs};
 use crate::stick::{self, Brought, Listing, Stick, Sticks};
 use crate::tools::{button, note};
 
@@ -55,6 +56,7 @@ pub struct Files {
     visit: Option<Visit>,
     /// What became of the last file from a stick.
     news: Option<String>,
+    glances: Glances,
 }
 
 /// A stick being looked through.
@@ -250,7 +252,13 @@ impl Files {
         self.latest.clone_from(&self.files);
         self.latest
             .sort_by_cached_key(|p| std::cmp::Reverse(changed(p)));
+        self.glances.list(&self.files);
         self.looked = Some(web_time::Instant::now());
+    }
+
+    /// The pictures beside the names. Their times are for the machine set here.
+    pub fn glances(&mut self) -> &mut Glances {
+        &mut self.glances
     }
 
     /// Reads the folder again when it changed.
@@ -416,6 +424,10 @@ impl Files {
         idle: bool,
     ) -> Option<PathBuf> {
         self.look();
+        if self.glances.follow() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+        }
         let sticks = stick::now(&self.sticks);
         let copied = self.follow(&sticks, idle);
         if self.visit.is_some() {
@@ -495,7 +507,12 @@ impl Files {
                     &self.files
                 };
                 for f in files {
-                    if row(ui, name(f), picked == Some(f), None) {
+                    let on = picked == Some(f);
+                    let pressed = match is_program(f) {
+                        true => program_row(ui, name(f), on, self.glances.of(f)),
+                        false => row(ui, name(f), on, None),
+                    };
+                    if pressed {
                         pick = Some(f.clone());
                     }
                 }
@@ -555,6 +572,49 @@ fn row(ui: &mut Ui, label: &str, on: bool, sign: Option<Sign>) -> bool {
         draw(ui.painter(), r, sign, look.text);
     }
     shown.response.clicked()
+}
+
+/// The row of a program: its name, its time and material under it, and its picture. The row
+/// is as high before these are read, so that nothing moves under the finger.
+fn program_row(ui: &mut Ui, label: &str, on: bool, glance: Option<&Glance>) -> bool {
+    let look = if on {
+        design::selected(ui.ctx())
+    } else {
+        design::unselected(ui.ctx())
+    };
+    let size = vec2(ui.available_width(), design::TOUCH_MIN + space::S);
+    let r = ui.add(Button::new("").fill(look.fill).min_size(size));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
+    let inner = r.rect.shrink2(vec2(space::M, 4.0));
+    let picture = Rect::from_center_size(
+        pos2(inner.right() - 0.5 * PICTURE.x, inner.center().y),
+        PICTURE,
+    );
+    let words = Rect::from_min_max(inner.min, pos2(picture.left() - space::S, inner.bottom()));
+    let said = glance.map(|g| g.said.as_str()).filter(|s| !s.is_empty());
+    let line = |ui: &mut Ui, rect: Rect, t: RichText| {
+        let l = egui::Label::new(t.color(look.text))
+            .truncate()
+            .selectable(false);
+        let left = egui::Layout::left_to_right(egui::Align::Center);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(left), |ui| {
+            ui.add(l)
+        });
+    };
+    let (top, bottom) = words.split_top_bottom_at_fraction(if said.is_some() { 0.55 } else { 1.0 });
+    // the button already has the name for a screen reader, so here it is only painted
+    let name = egui::WidgetText::from(RichText::new(label).font(text::body()));
+    let cut = Some(egui::TextWrapMode::Truncate);
+    let name = name.into_galley(ui, cut, top.width(), egui::TextStyle::Body);
+    let at = pos2(top.left(), top.center().y - 0.5 * name.size().y);
+    ui.painter().galley(at, name, look.text);
+    if let Some(s) = said {
+        line(ui, bottom, RichText::new(s).font(text::small()));
+    }
+    if let Some(g) = glance {
+        g.draw(ui.painter(), picture, look.text.gamma_multiply(0.55));
+    }
+    r.clicked()
 }
 
 /// A folder with its tab, an arrow to the left, or a stick with its plug.

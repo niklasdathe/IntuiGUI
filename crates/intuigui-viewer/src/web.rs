@@ -22,7 +22,7 @@ struct Inbox {
     events: VecDeque<String>,
     program: Option<(u64, String)>,
     asking: bool,
-    shapes: Option<(u64, Vec<u8>)>,
+    shapes: Option<(u64, bool, Vec<u8>)>,
     asking_shapes: bool,
     /// The server does not take this page's key.
     refused: bool,
@@ -105,18 +105,18 @@ struct App {
 }
 
 impl App {
-    fn fetch_shapes(&self, ctx: &egui::Context, revision: u64) {
+    fn fetch_shapes(&self, ctx: &egui::Context, revision: u64, fine: bool) {
         if std::mem::replace(&mut self.inbox.borrow_mut().asking_shapes, true) {
             return;
         }
         let (inbox, ctx) = (self.inbox.clone(), ctx.clone());
         wasm_bindgen_futures::spawn_local(async move {
-            let file = shapes(revision).await;
+            let file = shapes(revision, fine).await;
             let mut inbox = inbox.borrow_mut();
             inbox.asking_shapes = false;
             // Without them the next event of the feed asks again.
             if let Some(file) = file {
-                inbox.shapes = Some((revision, file));
+                inbox.shapes = Some((revision, fine, file));
                 ctx.request_repaint();
             }
         });
@@ -144,8 +144,8 @@ async fn fetch(url: &str) -> Option<web_sys::Response> {
     response.ok().then_some(response)
 }
 
-async fn shapes(revision: u64) -> Option<Vec<u8>> {
-    let response = fetch(&model_path(revision)).await?;
+async fn shapes(revision: u64, fine: bool) -> Option<Vec<u8>> {
+    let response = fetch(&model_path(revision, fine)).await?;
     let bytes = wasm_bindgen_futures::JsFuture::from(response.array_buffer().ok()?);
     Some(js_sys::Uint8Array::new(&bytes.await.ok()?).to_vec())
 }
@@ -179,11 +179,11 @@ impl eframe::App for App {
         if let Some((revision, text)) = program {
             self.page.set_program(revision, text);
         }
-        if let Some((revision, file)) = shapes {
-            self.page.set_shapes(revision, &file);
+        if let Some((revision, fine, file)) = shapes {
+            self.page.set_shapes(revision, fine, &file);
         }
-        if let Some(revision) = self.page.wants_shapes() {
-            self.fetch_shapes(ui.ctx(), revision);
+        if let Some((revision, fine)) = self.page.wants_shapes() {
+            self.fetch_shapes(ui.ctx(), revision, fine);
         }
         if let Some(revision) = self.page.wants_program() {
             self.fetch_program(ui.ctx(), revision);

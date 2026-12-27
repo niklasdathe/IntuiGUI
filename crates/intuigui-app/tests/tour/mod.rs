@@ -197,6 +197,13 @@ pub fn tour(
     see(h, "program-stick-copied");
     press(h, "collar.ngc");
     see(h, "program-checked");
+    press(h, t("Change"));
+    press(h, t("Delete line"));
+    see(h, "program-edit");
+    press(h, t("Save as"));
+    see(h, "program-edit-name");
+    press(h, t("Back"));
+    press(h, t("Discard"));
     h.state_mut().machine.set_expert(false);
     steps(h, 2);
     see(h, "program-checked-plain");
@@ -213,7 +220,7 @@ pub fn tour(
     enter(h, t("Front face to jaws"), "60");
     enter(h, t("In the jaws"), "25");
     press(h, t("Solid"));
-    choose(h, t("Material"), "C45");
+    choose(h, t("Material"), "C45 (");
     press(h, t("Held like this"));
     see(h, "scan-held");
     h.get_by_label_contains("Ø19.99").click();
@@ -227,7 +234,7 @@ pub fn tour(
     steps(h, 3);
     see(h, "part-fits");
     press(h, t("Back to the set-up"));
-    choose(h, t("Material"), "C45");
+    choose(h, t("Material"), "C45 (");
     press(h, t("Plan the part"));
     wait_for(h, t("Set-up"));
     see(h, "part-hold");
@@ -239,7 +246,7 @@ pub fn tour(
 
     press(h, t("Cycles"));
     see(h, "cycles-bar");
-    choose(h, t("Material"), "C45");
+    choose(h, t("Material"), "C45 (");
     enter(h, t("Bar Ø"), "20");
     enter(h, t("Out of the jaws"), "60");
     press(h, t("Add a step"));

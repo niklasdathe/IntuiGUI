@@ -40,6 +40,8 @@ pub enum JobCheck {
         setup: u8,
         /// Work offset the setup uses (`G54` …), if it names one.
         work_offset: Option<String>,
+        /// What the setup starts from, in IntuiCAM's words.
+        blank: String,
         /// The worst finding, if any.
         worst: Option<Severity>,
         /// The findings for this program and for the whole job.
@@ -96,6 +98,24 @@ impl JobCheck {
         match self {
             JobCheck::Clear { tools, .. } => tools,
             _ => &[],
+        }
+    }
+
+    /// What the setup starts from, in IntuiCAM's words.
+    #[must_use]
+    pub fn blank(&self) -> Option<&str> {
+        match self {
+            JobCheck::Clear { blank, .. } => Some(blank),
+            _ => None,
+        }
+    }
+
+    /// The work offset the setup names (`G54` …).
+    #[must_use]
+    pub fn work_offset(&self) -> Option<&str> {
+        match self {
+            JobCheck::Clear { work_offset, .. } => work_offset.as_deref(),
+            _ => None,
         }
     }
 
@@ -168,6 +188,7 @@ pub fn check_program(file: &str, program: &[u8], jobs: &[(String, String)]) -> J
                 part: manifest.part.clone(),
                 setup: setup.number,
                 work_offset: setup.work_offset.clone(),
+                blank: setup.blank.clone(),
                 worst,
                 findings,
                 tools: setup.tools.clone(),

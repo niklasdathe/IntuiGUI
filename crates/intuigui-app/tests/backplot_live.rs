@@ -29,6 +29,9 @@ use intuigui_app::{IntuiGui, design};
 use intuigui_backend_linuxcnc::{LinuxCnc, LinuxCncConfig};
 use intuigui_protocol::{Command, ProgramState};
 
+/// The answer to the bar and the zero, asked before a program runs (issue #221).
+const HELD: &str = "It is held like this and the zero is set";
+
 type H = Harness<'static, IntuiGui>;
 
 /// Path tolerance the program sets (G64 P, mm) and the allowance on top (sim C0 gate).
@@ -117,6 +120,7 @@ fn page_trace_stays_on_the_rs274_path() {
 
     press(&mut h, "Program");
     press(&mut h, "turn_g64.ngc");
+    press(&mut h, HELD);
     press(&mut h, "Run program");
     let t0 = Instant::now();
     let mut started = false;
