@@ -44,8 +44,8 @@ use crate::pad::{self, Keys};
 use crate::scan::{
     MENU, action, button, choice, choice_of, error_note, field, mm, muted, number, sentence,
 };
-use crate::set_tools::same_name;
 use crate::tools;
+use intuigui_core::holder::same_name;
 
 /// Files the page opens as parts: STEP (ISO 10303-21) and STL.
 const EXTENSIONS: [&str; 4] = ["step", "stp", "p21", "stl"];

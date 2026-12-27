@@ -40,3 +40,8 @@ allow-git = [
 
 [advisories]
 yanked = "deny"
+# An exception that is no longer needed fails the check, so that it is taken out.
+unused-ignored-advisory = "deny"
+ignore = [
+    { id = "RUSTSEC-2026-0724", reason = "zbus comes in only for screen readers (accesskit_unix), which needs zbus 5; fixed in 6.9.0 (issue #231)" },
+]

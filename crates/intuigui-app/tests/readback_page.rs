@@ -276,6 +276,25 @@ fn a_rapid_into_the_bar_or_the_jaws_is_named() {
     assert!(!enabled(&h, "Run program") && !enabled(&h, "One line"));
     // the sizes stay in view, for one of them may be what is wrong
     type_into(&mut h, "Bar Ø", "24");
-    h.get_by_label("No problem found. The holder is not checked.");
+    h.get_by_label("No problem found with the bar and the jaws.");
+    assert!(enabled(&h, "Run program"));
+}
+
+// Reference: closed form: with the jaws at Z -40 the tip stops 4 mm in front of them, and half
+// the 11.9 mm shank of the neutral tool (ISO 5608 style N, the mock's T3 is IntuiCAM's
+// SDNCN1212) stands 1.95 mm behind their front, seen from the nose centre 1.55 mm.
+#[test]
+fn a_holder_that_reaches_the_jaws_is_named() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/crash");
+    let mut h = page(dir, egui::Theme::Light);
+    press(&mut h, "holder.ngc");
+    type_into(&mut h, "Bar Ø", "30");
+    type_into(&mut h, "Stands out of the jaws", "40");
+    h.get_by_label_contains("Blocked: Line 8: the holder of T3 reaches 1.");
+    shot(&mut h, "program-holder.png");
+    press(&mut h, HELD);
+    assert!(!enabled(&h, "Run program"));
+    type_into(&mut h, "Stands out of the jaws", "45");
+    h.get_by_label("No problem found with the bar and the jaws.");
     assert!(enabled(&h, "Run program"));
 }

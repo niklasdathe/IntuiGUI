@@ -1963,6 +1963,7 @@ dependencies = [
  "intuicam-geom",
  "intuicam-job",
  "intuicam-nc",
+ "intuicam-tooling",
  "intuicam-words",
  "intuigui-protocol",
  "intuigui-words",

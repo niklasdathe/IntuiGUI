@@ -25,7 +25,7 @@ use crate::design::{self, Role, space, text};
 use crate::layout::{self, Main};
 use crate::pad::{self, Keys, Side};
 use crate::scan::{MENU, action, button, choice_of, error_note, mm, muted, number};
-use crate::set_tools::same_name;
+use intuigui_core::holder::same_name;
 use make::{Fix, Made, Numbers, Setup, Shape, Step, Used};
 
 /// Width of the labels in front of the fields, px.

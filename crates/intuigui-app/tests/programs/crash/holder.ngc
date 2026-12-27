@@ -1,0 +1,12 @@
+; A pin turned to 28 mm with the neutral tool, written by hand. The tip stops at Z-36; half
+; the holder's width stands in front of it.
+G21 G18 G90 G7 G94
+T3 M6 G43
+S900 M3
+G0 X34 Z2
+X28
+G1 Z-36 F600
+X34
+G0 Z5
+M5
+M30
