@@ -634,7 +634,10 @@ impl ScanCycle {
             tr!("Correct the wear for the next part")
         };
         let wide = ui.available_width();
-        if !tools.is_empty() && button(ui, label, Role::Mandatory, wide, idle) {
+        if !tools.is_empty()
+            && !crate::lock::gate(ui, wide)
+            && button(ui, label, Role::Mandatory, wide, idle)
+        {
             return Ask::Correct { tools, again };
         }
         Ask::None

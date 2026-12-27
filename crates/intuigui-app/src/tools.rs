@@ -445,6 +445,10 @@ impl ToolsPage {
             .show(&mut rest, |ui| {
                 let bar = ui.spacing().scroll.allocated_width().max(space::S);
                 ui.set_width(ui.available_width() - bar);
+                let wide = ui.available_width();
+                if crate::lock::gate(ui, wide) {
+                    ui.add_space(space::S);
+                }
                 if let Some(why) = why_not {
                     design::marked(ui, Role::Abnormal, space::S, |ui, ink| {
                         ui.set_width(ui.available_width());

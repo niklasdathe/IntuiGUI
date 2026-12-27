@@ -1650,13 +1650,15 @@ impl OpenPart {
         );
         let held = self.held[self.at()];
         let w = ui.available_width() - space::S;
-        if button(
-            ui,
-            tr!("The tool touches it: set zero"),
-            Role::Neutral,
-            w,
-            can,
-        ) {
+        if !crate::lock::gate(ui, w)
+            && button(
+                ui,
+                tr!("The tool touches it: set zero"),
+                Role::Neutral,
+                w,
+                can,
+            )
+        {
             let mut commands = Vec::new();
             if status.work_offset_number() != Some(offset) {
                 commands.push(Command::SelectWorkOffset(offset));

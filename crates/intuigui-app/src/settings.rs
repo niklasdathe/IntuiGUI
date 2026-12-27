@@ -1,7 +1,8 @@
 //! What the operator set on the screen and wants to find again after a restart: the
-//! language and the commands typed last. IntuiGUI's own file; colours are in the theme file,
+//! language, the commands typed last and the code of the lock. IntuiGUI's own file; colours are in the theme file,
 //! which IntuiCAM shares.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use intuigui_words::Language;
@@ -28,6 +29,9 @@ pub struct Settings {
     pub file: Option<PathBuf>,
     /// Typed commands and the lines of a program show.
     pub expert: bool,
+    /// The code that unlocks tools, zero points and settings ([`crate::lock`]), if one is set.
+    /// Whoever forgot it takes this line out.
+    pub code: Option<String>,
 }
 
 impl Settings {
@@ -53,7 +57,13 @@ impl Settings {
                 std::fs::create_dir_all(folder)?;
             }
             let part = path.with_extension("json.part");
-            std::fs::write(&part, serde_json::to_string_pretty(self)?)?;
+            let mut new = std::fs::OpenOptions::new();
+            new.write(true).create(true).truncate(true);
+            // the code is for nobody else on this computer
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut new, 0o600);
+            new.open(&part)?
+                .write_all(serde_json::to_string_pretty(self)?.as_bytes())?;
             std::fs::rename(&part, path)
         };
         write().map_err(|e| format!("{}: {e}", path.display()))
@@ -87,6 +97,7 @@ mod tests {
             transport_bar_out: true,
             file: Some("/home/intui/parts/pin.step".into()),
             expert: true,
+            code: Some("2468".into()),
         };
         assert_eq!(s.save(&path), Ok(()));
         assert_eq!(Settings::load(&path), s);

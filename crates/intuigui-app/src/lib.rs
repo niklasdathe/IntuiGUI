@@ -15,6 +15,7 @@ pub mod hold;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod lathe_model;
 mod layout;
+pub mod lock;
 pub mod log;
 pub mod machine;
 pub mod pad;
@@ -157,6 +158,7 @@ impl IntuiGui {
         self.machine.set_history(settings.commands.clone());
         self.machine.set_expert(settings.expert);
         self.machine.set_last_file(settings.file.clone());
+        self.machine.lock.set_code(settings.code.clone());
         self.kept = Some((path, settings));
     }
 
@@ -199,6 +201,7 @@ impl IntuiGui {
             file: (self.machine.program_page().picked().map(Into::into))
                 .or_else(|| now.file.clone()),
             expert: self.machine.expert(),
+            code: self.machine.lock.code().map(Into::into),
         };
         if new != *now {
             // Tried once: a full disk must not be written to in every frame.
@@ -306,7 +309,14 @@ impl IntuiGui {
             self.theme_error(ui);
         });
         ui.add_space(design::space::M);
+        card(ui, tr!("Lock"), |ui| self.machine.lock.settings(ui));
+        // which language and how bright stay free: whoever cannot read the screen needs them
+        let open = !self.machine.lock.is_locked();
+        ui.add_space(design::space::M);
         card(ui, tr!("G-code"), |ui| {
+            if !open {
+                ui.disable();
+            }
             let now = self.machine.expert();
             ui.horizontal(|ui| {
                 for (label, on) in [(tr!("Hidden"), false), (tr!("Shown"), true)] {
@@ -323,6 +333,9 @@ impl IntuiGui {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let ui = &mut layout::part(ui, ("settings", 1), sides[1]);
+            if !open {
+                ui.disable();
+            }
             card(ui, tr!("Phone"), |ui| {
                 said(ui, tr!("Phones in the same network can watch this lathe."));
                 self.phone.button(ui);

@@ -87,6 +87,24 @@ where something to press leaves the page or lies over another one.
 
 ![Machine, program and tools page upright](images/portrait-pages.png)
 
+## Lock
+
+One code, set on the settings page, locks what sets up the lathe: tools, zero points, typed
+commands and the settings (`crates/intuigui-app/src/lock.rs`, issue #202). Running a program,
+stopping, the lid, language and brightness stay free. It locks at every start and after 5
+minutes without a touch.
+
+- A locked control is greyed, or **Unlock with the code** stands in its place (`lock::gate`), so
+  that nobody fills in a field and is refused afterwards.
+- The code guards against mistakes. It is not a safety function and no protection against
+  somebody with access to the lathe's files.
+- Code forgotten: close IntuiGUI, take the line `"code"` out of `~/.config/intui/intuigui.json`
+  and start it again.
+
+![The tools page while it is locked](images/lock-tools.png)
+
+![Typing the code](images/lock-code.png)
+
 ## Languages
 
 English and German, switched on the settings page behind the gear wheel (on the first start at

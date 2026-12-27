@@ -124,7 +124,8 @@ impl Hold {
             );
             let front = number(&self.front);
             let can = has_tool && front.is_some();
-            if button(ui, &tr!("Set {word} here"), Role::Neutral, TOUCH, can)
+            if !crate::lock::gate(ui, TOUCH)
+                && button(ui, &tr!("Set {word} here"), Role::Neutral, TOUCH, can)
                 && let Some(position) = front
             {
                 let mut commands = Vec::new();

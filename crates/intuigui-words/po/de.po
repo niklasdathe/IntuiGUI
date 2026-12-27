@@ -3403,3 +3403,54 @@ msgstr "{name} ist nicht gespeichert: {e}"
 
 msgid "Save the program or close it first."
 msgstr "Erst das Programm speichern oder schließen."
+
+msgid "Unlock with the code"
+msgstr "Mit dem Code entsperren"
+
+msgid "it is locked with a code"
+msgstr "das ist mit einem Code gesperrt"
+
+msgid "Tools and zero points are locked."
+msgstr "Werkzeuge und Nullpunkte sind gesperrt."
+
+msgid "Lock"
+msgstr "Sperre"
+
+msgid "With a code, tools, zero points and settings are locked. Programs run without it."
+msgstr "Mit einem Code sind Werkzeuge, Nullpunkte und Einstellungen gesperrt. Programme laufen ohne ihn."
+
+msgid "Tools, zero points and settings are locked. Programs run without the code."
+msgstr "Werkzeuge, Nullpunkte und Einstellungen sind gesperrt. Programme laufen ohne den Code."
+
+msgid "Unlocked. It locks itself after 5 minutes without a touch."
+msgstr "Entsperrt. Nach 5 Minuten ohne Berührung sperrt es sich selbst."
+
+msgid "Set a code"
+msgstr "Code festlegen"
+
+msgid "Lock now"
+msgstr "Jetzt sperren"
+
+msgid "Change the code"
+msgstr "Code ändern"
+
+msgid "Remove the code"
+msgstr "Code entfernen"
+
+msgid "That is not the code."
+msgstr "Das ist nicht der Code."
+
+msgid "The two codes differ. Type the new code again."
+msgstr "Die beiden Codes sind verschieden. Den neuen Code noch einmal eingeben."
+
+msgid "Type the code"
+msgstr "Code eingeben"
+
+msgid "Type a new code"
+msgstr "Neuen Code eingeben"
+
+msgid "Type the new code once more"
+msgstr "Neuen Code wiederholen"
+
+msgid "{} to {} digits"
+msgstr "{} bis {} Ziffern"

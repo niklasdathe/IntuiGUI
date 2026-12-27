@@ -1270,7 +1270,9 @@ impl OpenScan {
         );
         self.error_or(ui, &hint);
         let label = tr!("Move the zero {} mm", mm(off.abs()));
-        let (go, there) = two(ui, &label, to.is_some(), tr!("It is there already"));
+        let wide = ui.available_width() - space::S;
+        let can = !crate::lock::gate(ui, wide) && to.is_some();
+        let (go, there) = two(ui, &label, can, tr!("It is there already"));
         let at = if go { to } else { self.zero_now };
         if (go || there)
             && let Some(at) = at

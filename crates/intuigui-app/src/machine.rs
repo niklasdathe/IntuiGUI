@@ -209,6 +209,8 @@ pub struct MachinePage {
     stop: crate::stop::StopWatch,
     by_hand: crate::by_hand::ByHand,
     bar_pull: crate::stop::BarPull,
+    /// The code for tools, zero points and settings.
+    pub lock: crate::lock::Lock,
     /// A note at the end of the page tabs on every page, such as the browser demo's
     /// "not a machine" line.
     pub notice: Option<fn() -> &'static str>,
@@ -260,6 +262,7 @@ impl MachinePage {
             stop: crate::stop::StopWatch::default(),
             by_hand: crate::by_hand::ByHand::default(),
             bar_pull: crate::stop::BarPull::default(),
+            lock: crate::lock::Lock::default(),
             controller,
         }
     }
@@ -438,7 +441,10 @@ impl MachinePage {
 
     pub(crate) fn send_all(&mut self, label: &str, commands: &[Command]) {
         for c in commands {
-            if let Some(why) = self.program.refuses(c).or(self.bar_pull.refuses(c)) {
+            let refused = (self.program.refuses(c))
+                .or(self.bar_pull.refuses(c))
+                .or(self.lock.refuses(c));
+            if let Some(why) = refused {
                 let text = format!("{label}: {why}.");
                 self.log.push(self.started.elapsed(), Kind::Refused, text);
                 break;
@@ -484,7 +490,8 @@ impl MachinePage {
     /// Send a typed command (and keep it in the history).
     pub fn run_command(&mut self, block: &str) {
         let block = block.trim().to_string();
-        if block.is_empty() {
+        // a typed block can write any offset
+        if block.is_empty() || self.lock.is_locked() {
             return;
         }
         let cmds = self.in_mode(
@@ -500,6 +507,7 @@ impl MachinePage {
     /// Draw the page (polls first).
     pub fn ui(&mut self, ui: &mut Ui) {
         self.poll();
+        self.lock.begin(ui.ctx());
         let status = match &self.status {
             Ok(s) => s.clone(),
             Err(e) => {
@@ -627,7 +635,8 @@ impl MachinePage {
             }
         } else if self.view == View::Tools {
             let mode = self.in_mode(OperatingMode::ManualDataInput, Vec::new());
-            let why_not = allow.commands.err();
+            let locked = tr!("Tools and zero points are locked.");
+            let why_not = (self.lock.is_locked().then_some(locked)).or(allow.commands.err());
             self.tools.ui(ui, &status, why_not, mode, &mut out);
         } else if self.view != View::Settings {
             // In a window too short for the three columns (a 1280 × 720 panel), the page
@@ -653,6 +662,7 @@ impl MachinePage {
         for (label, cmds) in out {
             self.send_all(&label, &cmds);
         }
+        self.lock.ui(ui.ctx());
     }
 
     /// The machine view's three columns: position and jog; next step, spindle and
@@ -1042,6 +1052,10 @@ impl MachinePage {
             Err(why) => tr!("Type a command: {why}"),
         };
         card(ui, &title, |ui| {
+            let wide = ui.available_width();
+            if crate::lock::gate(ui, wide) {
+                return;
+            }
             let enabled = allow.commands.is_ok();
             let title_id = ui.label(tr!("Command")).id;
             let r = ui
