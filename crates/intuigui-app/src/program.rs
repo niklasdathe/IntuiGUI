@@ -774,6 +774,7 @@ impl ProgramPage {
         self.set_up(|s| {
             s.limits.clone_from(&c.limits);
             s.top_speed = c.top_speed;
+            s.chuck_radius = chuck_radius(c.machine.as_deref());
         });
     }
 
@@ -2160,6 +2161,19 @@ fn check_title(check: &JobCheck) -> &'static str {
     }
 }
 
+/// The radius of the chuck of the lathe with this name, mm, if IntuiCAM knows the lathe.
+fn chuck_radius(machine: Option<&str>) -> Option<f64> {
+    use intuicam_tooling::MachineProfile;
+    static LATHES: std::sync::OnceLock<Vec<MachineProfile>> = std::sync::OnceLock::new();
+    let lathes = LATHES.get_or_init(MachineProfile::builtin);
+    let chuck = &lathes
+        .iter()
+        .find(|m| Some(m.name.as_str()) == machine)?
+        .chuck;
+    let r = chuck.body.iter().map(|p| p.r).fold(0.0, f64::max);
+    (r > 0.0).then_some(r)
+}
+
 /// What a plain program says when it is read back. Grey when nothing was found: that is less
 /// than IntuiCAM's check, which knows the bar and the tools.
 fn read_back_verdict(c: &readback::Checked) -> (Role, String) {
@@ -2174,9 +2188,13 @@ fn read_back_verdict(c: &readback::Checked) -> (Role, String) {
         );
     }
     match c.count(Severity::Quality) {
-        0 if c.tip_followed => (
+        0 if c.followed == readback::Followed::Holders => (
             Role::Neutral,
-            tr!("No problem found. The holder is not checked.").into(),
+            tr!("No problem found with the bar and the jaws.").into(),
+        ),
+        0 if c.followed == readback::Followed::Tips => (
+            Role::Neutral,
+            tr!("No problem found. Not every holder is checked.").into(),
         ),
         0 => (
             Role::Neutral,

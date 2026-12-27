@@ -690,14 +690,7 @@ fn steps(ui: &mut Ui, now: &Step) {
     });
 }
 
-/// Whether a tool table's comment names the library tool `name`. LinuxCNC keeps about 40
-/// characters of a comment (observed), so a shortened one counts too.
-pub(crate) fn same_name(comment: &str, name: &str) -> bool {
-    let c = comment.trim();
-    // a comment in a program or table has no Ø and no brackets of its own (ISO 6983)
-    let name = name.replace('Ø', "D").replace('(', "<").replace(')', ">");
-    c.len() >= 8 && name.starts_with(c)
-}
+pub(crate) use intuigui_core::holder::same_name;
 
 fn words(kind: SettingKind) -> &'static str {
     match kind {
