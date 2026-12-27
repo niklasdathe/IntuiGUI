@@ -123,7 +123,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      LATHE_SIM_COMMIT: 284356f1cf0873e73fb8186e641d36c0762da1db
+      LATHE_SIM_COMMIT: 72d7692a4cb358815a7583e0ded53197b7f98302
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
