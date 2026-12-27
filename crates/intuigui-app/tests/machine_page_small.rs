@@ -24,7 +24,7 @@ fn harness(w: f32, h: f32) -> Harness<'static, IntuiGui> {
         .with_render_cursor(false)
         .build_ui_state(
             |ui, app: &mut IntuiGui| app.ui(ui),
-            IntuiGui::new(Box::new(mock)),
+            IntuiGui::new(Box::new(mock)).for_experts(),
         )
 }
 
@@ -100,6 +100,51 @@ fn every_jog_button_is_reachable_at_720p() {
         .machine_position[0]
         .1;
     assert!((x0 - x1 - 1.0).abs() < 1e-9, "X- moved {}", x1 - x0);
+}
+
+// Reference: ISO 9241-110:2020 "controllability" (clause number unverified), and the size named
+// in issue #219: from 1280 × 800 up the four direction buttons and the overrides are on the
+// screen without scrolling.
+#[test]
+fn directions_and_overrides_are_always_on_the_screen() {
+    for (w, height) in [(1280.0, 800.0), (1440.0, 810.0), (800.0, 1280.0)] {
+        for config in [MockConfig::intui_lathe(), MockConfig::modulathe_v2()] {
+            let mut h = Harness::builder()
+                .with_size(egui::vec2(w, height))
+                .with_context_setup(design::install)
+                .build_ui_state(
+                    |ui, app: &mut IntuiGui| app.ui(ui),
+                    IntuiGui::new(Box::new(MockLathe::new(config))),
+                );
+            h.step();
+            for b in ["Reset emergency stop", "Switch on"] {
+                press(&mut h, b);
+            }
+            let seen = |h: &Harness<'static, IntuiGui>| {
+                // "Spindle" is the second override too
+                for label in ["X+", "Z-", "Z+", "X-", "Overrides", "Feed", "Spindle"] {
+                    let all = h.query_all_by_label(label);
+                    let rects: Vec<_> = all.map(|n| n.rect()).collect();
+                    let foot = height - 24.0;
+                    let on = |r: &egui::Rect| r.top() >= 0.0 && r.bottom() <= foot;
+                    assert!(
+                        !rects.is_empty() && rects.iter().all(on),
+                        "{label} {rects:?}"
+                    );
+                }
+            };
+            seen(&h);
+            press(&mut h, "Home all axes");
+            sleep(Duration::from_millis(700));
+            h.step();
+            h.step();
+            seen(&h);
+            // as the axes lie (ISO 841): Z- left, Z+ right, X+ over X-
+            let at = |l: &str| h.get_by_label(l).rect().center();
+            assert!(at("Z-").x < at("X+").x && at("X+").x < at("Z+").x);
+            assert!(at("X+").y < at("X-").y);
+        }
+    }
 }
 
 // Reference: ISO 6983-1 word address format for the block the machine receives, and the

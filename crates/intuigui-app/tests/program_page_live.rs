@@ -96,6 +96,7 @@ fn program_page_matches_linuxcnc() {
     let dir: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../intuigui-controller/tests/reference/conformance");
     let mut gui = IntuiGui::new(Box::new(c));
+    gui.machine.set_expert(true);
     gui.machine.set_program_dir(dir);
     let mut h = Harness::builder()
         .with_size(egui::vec2(1280.0, 800.0))

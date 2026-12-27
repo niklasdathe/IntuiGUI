@@ -37,6 +37,7 @@ pub struct Backplot {
     centre: (f64, f64),
     scale: f64,
     fitted: bool,
+    cuts_only: bool,
 }
 
 /// `text` without its `;` comments. In LinuxCNC a `;` outside parentheses starts a
@@ -95,12 +96,25 @@ impl Backplot {
             centre: (0.0, 0.0),
             scale: 1.0,
             fitted: false,
+            cuts_only: false,
         }
     }
 
     /// Shows `program` in place of what was read, and keeps the trace and the view.
     pub fn show(&mut self, program: Result<NcProgram, String>) {
         self.program = program;
+    }
+
+    /// Leaves out the rapid moves and the trace, which cross the part's outline: the drawing is
+    /// what the tools cut, and where the tool is.
+    pub fn set_cuts_only(&mut self, cuts_only: bool) {
+        let cuts_only = cuts_only && self.cutting_lines().is_some();
+        self.fitted &= cuts_only == self.cuts_only;
+        self.cuts_only = cuts_only;
+    }
+
+    fn is_drawn(&self, m: &Motion) -> bool {
+        !self.cuts_only || m.kind != MotionKind::Rapid
     }
 
     /// The motions read, or why the program could not be read.
@@ -202,7 +216,7 @@ impl Backplot {
         let mut lo = (f64::MAX, f64::MAX);
         let mut hi = (f64::MIN, f64::MIN);
         if let Ok(p) = &self.program {
-            for m in &p.motions {
+            for m in p.motions.iter().filter(|m| self.is_drawn(m)) {
                 for (z, r) in Self::points(m) {
                     lo = (lo.0.min(z), lo.1.min(r));
                     hi = (hi.0.max(z), hi.1.max(r));
@@ -276,7 +290,7 @@ impl Backplot {
             }
         };
         let current = Role::Mandatory.swatch(ui.ctx()).fill;
-        for m in &program.motions {
+        for m in program.motions.iter().filter(|m| self.is_drawn(m)) {
             let pts: Vec<Pos2> = Self::points(m).into_iter().map(|(z, r)| at(z, r)).collect();
             let rapid = matches!(m.kind, MotionKind::Rapid);
             let base = if rapid { th.rapid.c() } else { th.feed.c() };
@@ -299,7 +313,7 @@ impl Backplot {
                 painter.add(Shape::line(pts, Stroke::new(width, color)));
             }
         }
-        if self.trace.len() > 1 {
+        if self.trace.len() > 1 && !self.cuts_only {
             let pts: Vec<Pos2> = self.trace.iter().map(|p| at(p.work.0, p.work.1)).collect();
             painter.add(Shape::line(
                 pts,

@@ -16,11 +16,12 @@ the page. Two demo programs are on the program page.
 ![IntuiGUI machine page, dark](docs/images/machine-page-ready-dark.png)
 
 *The machine page in the light and the dark variant of the Intui theme it shares with
-IntuiCAM (pick one at the foot of the page; [design system](docs/design-system.md)),
+IntuiCAM (pick one behind the gear wheel; [design system](docs/design-system.md)),
 rendered by the page test on the mock controller after it pressed the buttons and checked
 each result. On top, the machine state in its IEC 60073 colour; left, the tool position (X as a
 diameter) and jogging laid out as the axes lie on the lathe; middle, the next step,
-spindle, coolant and overrides; right, typed G-code with its history.*
+spindle and coolant; right, the overrides and, once G-code is switched on behind the gear
+wheel, typed commands with their history.*
 
 ![IntuiGUI program page](docs/images/program-page.png)
 
@@ -83,8 +84,8 @@ the log, newest first. Errors also show as a "new error" badge on the other page
 
 ![The viewer in a phone-sized browser: live, without contact, live again](docs/images/viewer-in-browser.png)
 
-*The lathe on a phone, only to look at: press "Watch on a phone" at the foot of IntuiGUI's
-screen and [point the phone's camera at the code](docs/images/viewer-switch.png). Left, a
+*The lathe on a phone, only to look at: press "Watch on a phone" behind the gear wheel
+of IntuiGUI and [point the phone's camera at the code](docs/images/viewer-switch.png). Left, a
 program running on the mock lathe; middle, IntuiGUI was frozen for six seconds, so the page
 says that its values are old; right, live again. Taken in Chromium at the size and
 sharpness of a phone; not tried on a real phone yet. Nothing on the page controls the
@@ -164,7 +165,7 @@ package, and a Raspberry Pi, have not been tried here.
 
 ![The code on the lathe's screen, the phone's page, and the page after watching was switched off and on](docs/images/viewer-key.png)
 
-Press **Watch on a phone** at the foot of the screen, then **Show on phones**, and scan the
+Press the gear wheel, **Watch on a phone**, then **Show on phones**, and scan the
 code. It shows the machine's state, how far the program is, the tool position, spindle,
 toolpath, the machine in 3D and the last messages. It is off after every start; `intuigui --viewer` switches it
 on by itself.

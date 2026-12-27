@@ -138,6 +138,7 @@ fn two_tools_are_set_on_linuxcnc() {
     })
     .unwrap_or_else(|e| panic!("connect: {e}"));
     let mut gui = IntuiGui::new(Box::new(c));
+    gui.machine.set_expert(true);
     gui.machine.set_program_dir(programs.clone());
     let mut h: H = Harness::builder()
         .with_size(egui::vec2(1280.0, 800.0))

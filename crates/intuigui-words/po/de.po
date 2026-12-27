@@ -1084,11 +1084,23 @@ msgstr "{name}  ·  {} Schritte"
 msgid "Plan"
 msgstr "Plan"
 
-msgid "{}  ·  {} lines{}"
-msgstr "{}  ·  {} Zeilen{}"
+msgid "{} lines"
+msgstr "{} Zeilen"
 
-msgid "  ·  line {line}"
-msgstr "  ·  Zeile {line}"
+msgid "line {line} of {}"
+msgstr "Zeile {line} von {}"
+
+msgid "1 step"
+msgstr "1 Schritt"
+
+msgid "{count} steps"
+msgstr "{count} Schritte"
+
+msgid "{name}, step {number} of {count}"
+msgstr "{name}, Schritt {number} von {count}"
+
+msgid "{left} left"
+msgstr "noch {left}"
 
 msgid "Run program"
 msgstr "Programm starten"
@@ -1126,8 +1138,14 @@ msgstr "Nicht von IntuiCAM geprüft"
 msgid "Blocked: {}"
 msgstr "Gesperrt: {}"
 
-msgid "Checked by IntuiCAM (setup {setup}{at}): read the notes"
-msgstr "Von IntuiCAM geprüft (Aufspannung {setup}{at}): Hinweise lesen"
+msgid "Checked: fine to run"
+msgstr "Geprüft: kann laufen"
+
+msgid "Can run. Mind this: {what}"
+msgstr "Kann laufen. Beachten: {what}"
+
+msgid "Can run, but the part is not finished by it: {what}"
+msgstr "Kann laufen, macht das Teil aber nicht fertig: {what}"
 
 msgid "Checked by IntuiCAM (setup {setup}{at})"
 msgstr "Von IntuiCAM geprüft (Aufspannung {setup}{at})"
@@ -3233,3 +3251,53 @@ msgstr "Die beiden Gewindestifte der Station festziehen."
 
 msgid "The bar is in, switch the machine off"
 msgstr "Die Stange ist drin, Maschine ausschalten"
+
+#. Settings page (lib.rs)
+msgid "Settings of this screen"
+msgstr "Einstellungen dieses Bildschirms"
+
+msgid "Language"
+msgstr "Sprache"
+
+msgid "G-code"
+msgstr "G-Code"
+
+msgid "Hidden"
+msgstr "Ausgeblendet"
+
+msgid "Shown"
+msgstr "Sichtbar"
+
+msgid "Shows the lines of a program, One line, and a field for typed commands."
+msgstr "Zeigt die Zeilen eines Programms, „Eine Zeile“ und ein Feld für getippte Befehle."
+
+msgid "Phone"
+msgstr "Telefon"
+
+msgid "Phones in the same network can watch this lathe."
+msgstr "Telefone im selben Netz können dieser Drehmaschine zusehen."
+
+msgid "Moving the lathe to another place"
+msgstr "Die Drehmaschine umstellen"
+
+msgid "Put the transport bar in"
+msgstr "Transportstange einsetzen"
+
+#. What comes next (machine.rs, program.rs)
+msgid "Finished in {time} min. Take the part out."
+msgstr "Fertig nach {time} min. Teil herausnehmen."
+
+msgid "Turned in {time} min. Next: part it off."
+msgstr "Gedreht in {time} min. Als Nächstes: abstechen."
+
+msgid "Next: choose a part."
+msgstr "Als Nächstes: Teil auswählen."
+
+msgid "Choose a part"
+msgstr "Teil auswählen"
+
+msgid "Go to the program"
+msgstr "Zum Programm"
+
+msgid "A new bar is in"
+msgstr "Neue Stange ist drin"

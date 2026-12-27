@@ -27,6 +27,9 @@ const LOOK_EVERY: web_time::Duration = web_time::Duration::from_secs(1);
 /// seconds on FAT, Microsoft's "File Times"), so it is read again.
 const SETTLED: std::time::Duration = std::time::Duration::from_secs(3);
 
+/// Files written within this time belong to one job.
+const TOGETHER: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// The files of the program page.
 #[derive(Default)]
 pub struct Files {
@@ -181,9 +184,32 @@ impl Files {
         }
     }
 
+    /// The newest file of the folder shown, to open by itself (issue #220). The programs of one
+    /// job are written together, so of those the first by name: the first set-up, and not the
+    /// one that parts off.
+    pub fn newest(&self) -> Option<PathBuf> {
+        let changed = |p: &PathBuf| Some((std::fs::metadata(p).ok()?.modified().ok()?, p.clone()));
+        let all: Vec<_> = self.files.iter().filter_map(changed).collect();
+        let last = all.iter().map(|(t, _)| *t).max()?;
+        all.into_iter()
+            .filter(|(t, _)| last.duration_since(*t).is_ok_and(|d| d <= TOGETHER))
+            .map(|(_, p)| p)
+            .min()
+    }
+
     /// The program folder.
     pub fn root(&self) -> Option<&Path> {
         self.root.as_deref()
+    }
+
+    /// Shows the folder `file` lies in, if it is there and in the program folder.
+    pub fn show(&mut self, file: &Path) -> bool {
+        let inside = self.root.as_ref().is_some_and(|r| file.starts_with(r));
+        let there = !self.fixed && inside && file.is_file();
+        if let Some(folder) = file.parent().filter(|f| there && *f != self.here) {
+            self.go(folder.into());
+        }
+        there
     }
 
     /// A file was just written to the program folder: it is listed at once.

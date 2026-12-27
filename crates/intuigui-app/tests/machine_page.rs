@@ -31,7 +31,7 @@ fn harness_with(config: MockConfig) -> Harness<'static, IntuiGui> {
         .with_render_cursor(false)
         .build_ui_state(
             |ui, app: &mut IntuiGui| app.ui(ui),
-            IntuiGui::new(Box::new(mock)),
+            IntuiGui::new(Box::new(mock)).for_experts(),
         )
 }
 
@@ -163,8 +163,9 @@ fn start_up_home_and_run_from_the_page() {
     h.step();
     shot(&mut h, "machine-page-ready");
 
-    // The screen choice at the foot of the page switches the shared Intui theme
+    // The choice on the settings page switches the shared Intui theme
     // (IntuiCAM docs/theme.md) to its dark variant and back.
+    press(&mut h, "Settings of this screen");
     press(&mut h, "Dark");
     assert_eq!(h.ctx.theme(), egui::Theme::Dark);
     assert_eq!(
@@ -172,8 +173,11 @@ fn start_up_home_and_run_from_the_page() {
         egui::Color32::from_gray(27),
         "egui 0.38 Visuals::dark() panel fill"
     );
+    press(&mut h, "Machine");
     shot(&mut h, "machine-page-ready-dark");
+    press(&mut h, "Settings of this screen");
     press(&mut h, "Light");
+    press(&mut h, "Machine");
     assert_eq!(h.ctx.theme(), egui::Theme::Light);
     {
         let c = h.state_mut().machine.controller_mut();
@@ -317,7 +321,7 @@ fn on_a_card(config: MockConfig) -> Harness<'static, IntuiGui> {
         .renderer(WgpuTestRenderer::from_render_state(card))
         .build_ui_state(
             |ui, app: &mut IntuiGui| app.ui(ui),
-            IntuiGui::new(Box::new(MockLathe::new(config))),
+            IntuiGui::new(Box::new(MockLathe::new(config))).for_experts(),
         )
 }
 

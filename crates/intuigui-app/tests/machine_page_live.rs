@@ -86,7 +86,7 @@ fn page_actions_match_linuxcnc() {
         .with_render_cursor(false)
         .build_ui_state(
             |ui, app: &mut IntuiGui| app.ui(ui),
-            IntuiGui::new(Box::new(c)),
+            IntuiGui::new(Box::new(c)).for_experts(),
         );
     h.step();
 

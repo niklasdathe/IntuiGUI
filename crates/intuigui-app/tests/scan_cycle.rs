@@ -125,6 +125,7 @@ fn page(c: MockConfig, dir: &Path, scanner: Scanner, zero: f64) -> (H, Lathe) {
         lathe.wait(0.1);
     }
     let mut gui = IntuiGui::new(Box::new(lathe.clone()));
+    gui.machine.set_expert(true);
     gui.machine.set_program_dir(dir.to_path_buf());
     gui.machine.set_scanner(scanner);
     let mut h = Harness::builder()
@@ -1003,6 +1004,7 @@ fn a_page_without_a_scanner_offers_no_scan() {
     let dir = folder(&[]);
     let lathe = Lathe::new(MockConfig::modulathe_v2());
     let mut gui = IntuiGui::new(Box::new(lathe));
+    gui.machine.set_expert(true);
     gui.machine.set_program_dir(dir);
     let mut h = Harness::builder()
         .with_context_setup(design::install)

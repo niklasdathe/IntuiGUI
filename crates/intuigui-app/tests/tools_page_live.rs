@@ -104,7 +104,7 @@ fn touching_off_on_the_page_sets_what_linuxcnc_uses() {
         .with_render_cursor(false)
         .build_ui_state(
             |ui, app: &mut IntuiGui| app.ui(ui),
-            IntuiGui::new(Box::new(c)),
+            IntuiGui::new(Box::new(c)).for_experts(),
         );
     h.step();
     press(&mut h, "Reset emergency stop");

@@ -89,8 +89,8 @@ where something to press leaves the page or lies over another one.
 
 ## Languages
 
-English and German, switched at the foot of every page; the button names the other language in
-that language. The first start follows the system (`LC_ALL`, `LC_MESSAGES`, `LANG`; the phone
+English and German, switched on the settings page behind the gear wheel (on the first start at
+the foot of the page); each button names its language in that language. The first start follows the system (`LC_ALL`, `LC_MESSAGES`, `LANG`; the phone
 page follows the phone), `--language en|de` sets it for one start, and a choice on the screen is
 kept in `intuigui.json` beside the theme file, with the commands typed last.
 

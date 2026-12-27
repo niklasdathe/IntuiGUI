@@ -74,7 +74,13 @@ fn the_demo_says_it_is_a_demo_and_lists_its_programs() {
     h.get_by_label("shaft.ngc").click();
     h.step();
     h.step();
-    h.get_by_label("; IntuiGUI browser demo: a stepped shaft from 30 mm bar.");
+    // its lines only for who asks for G-code (issue #222)
+    let first = "; IntuiGUI browser demo: a stepped shaft from 30 mm bar.";
+    assert!(h.query_by_label(first).is_none());
+    h.state_mut().machine.set_expert(true);
+    h.step();
+    h.get_by_label(first);
+    h.state_mut().machine.set_expert(false);
     // The mock opens the program from memory: the browser has no files.
     let c = h.state_mut().machine.controller_mut();
     for cmd in [

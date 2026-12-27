@@ -5,6 +5,7 @@
 mod tour;
 
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use intuigui_app::{IntuiGui, design};
 use intuigui_backend_mock::{MockConfig, MockLathe};
 use intuigui_words::{Language, language};
@@ -35,10 +36,15 @@ fn language_and_commands_outlive_a_restart() {
         tour::press(&mut h, step);
     }
     tour::wait_for(&mut h, "Ready");
+    assert!(h.query_by_label("Command").is_none());
+    tour::press(&mut h, "Settings of this screen");
+    tour::press(&mut h, "Shown");
+    tour::press(&mut h, "Machine");
     for command in ["G0 X20", "M8"] {
         tour::enter(&mut h, "Command", command);
         tour::press(&mut h, "Run command");
     }
+    tour::press(&mut h, "Settings of this screen");
     tour::press(&mut h, "Deutsch");
     assert_eq!(language(), Language::German);
     drop(h);
