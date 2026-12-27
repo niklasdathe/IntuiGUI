@@ -239,6 +239,18 @@ msgstr "Die Werkzeugtabelle der Maschine ist nicht lesbar: {e}"
 msgid "Collisions with the bar, the chuck and the tools are not checked. IntuiCAM checks them for the programs it makes."
 msgstr "Zusammenstöße mit Stange, Futter und Werkzeugen sind nicht geprüft. IntuiCAM prüft sie bei seinen eigenen Programmen."
 
+msgid "Line {line} takes the tool {} mm behind the front of the jaws."
+msgstr "Zeile {line} führt das Werkzeug {} mm hinter die Vorderseite der Backen."
+
+msgid "Line {line} goes into the bar at rapid, near X {:.0} Z {:.0}."
+msgstr "Zeile {line} fährt im Eilgang in die Stange, bei etwa X {:.0} Z {:.0}."
+
+msgid "From line {line} the zero is another one, so moves after it were not checked against the bar and the jaws."
+msgstr "Ab Zeile {line} gilt ein anderer Nullpunkt. Die Bewegungen danach sind nicht gegen Stange und Backen geprüft."
+
+msgid "Only the tool tip was checked against the bar and the jaws. The holder, the slide and the tailstock were not."
+msgstr "Nur die Werkzeugspitze ist gegen Stange und Backen geprüft. Halter, Schlitten und Reitstock sind es nicht."
+
 msgid "Line {}: {what}."
 msgstr "Zeile {}: {what}."
 
@@ -1122,6 +1134,15 @@ msgstr "Gesperrt: {why}"
 
 msgid "This program could not be checked. {why}"
 msgstr "Dieses Programm ließ sich nicht prüfen. {why}"
+
+msgid "No problem found. The holder is not checked."
+msgstr "Kein Problem gefunden. Der Halter ist nicht geprüft."
+
+msgid "Stands out of the jaws"
+msgstr "Steht aus den Backen"
+
+msgid "With both sizes the moves are checked against the bar and the jaws."
+msgstr "Mit beiden Maßen werden die Bewegungen gegen Stange und Backen geprüft."
 
 msgid "No problem found. Collisions are not checked."
 msgstr "Kein Problem gefunden. Zusammenstöße sind nicht geprüft."
@@ -3312,7 +3333,7 @@ msgid "Touch the front end with the tool in place, then set the zero."
 msgstr "Mit dem Werkzeug im Halter die Stirnfläche berühren, dann den Nullpunkt setzen."
 
 msgid "To set the zero, put a tool in place and touch the front end with it."
-msgstr "Zum Setzen des Nullpunkts ein Werkzeug einsetzen und damit die Stirnfläche berühren."
+msgstr "Für den Nullpunkt mit einem Werkzeug die Stirnfläche berühren."
 
 msgid "Z of the front end"
 msgstr "Z der Stirnfläche"

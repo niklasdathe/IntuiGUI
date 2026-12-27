@@ -1,0 +1,16 @@
+; A pin turned to 24 mm in two cuts, written by hand. Line 12 lacks its G1, so it runs into
+; the bar at rapid.
+G21 G18 G90 G7 G94
+T1 M6 G43
+S900 M3
+G0 X34 Z2
+X27
+G1 Z-30 F600
+G0 X34
+Z2
+X24
+Z-30
+G1 X34
+G0 Z5
+M5
+M30

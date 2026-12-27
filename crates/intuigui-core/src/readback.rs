@@ -23,8 +23,9 @@
 //!
 //! A program IntuiCAM made is held against the machine's limits only ([`check_travel`]).
 //!
-//! Collisions with the bar, the chuck and the tools are not checked: a plain program says
-//! nothing about them.
+//! A plain program says nothing about the bar. When the operator gives it ([`Setup::bar`]),
+//! the tool tip is followed past the bar and the jaws ([`crate::crash`]), and running into
+//! them is critical too. Holders and slides are not checked.
 
 use intuicam_geom::lathe::Zr;
 use intuicam_job::{Finding, Severity, Source};
@@ -36,6 +37,8 @@ use intuigui_protocol::{
     TopSpeed, WORK_OFFSETS,
 };
 use intuigui_words::tr;
+
+use crate::crash::{self, Bar, Crash};
 
 /// How far past a limit a move must go to count, mm: positions in the status and words in
 /// programs are rounded to about this.
@@ -73,6 +76,8 @@ pub struct Setup {
     pub spindle_turns: bool,
     /// Every tool in the tool table with its offset, mm; `None` before the table was read.
     pub tools: Option<Vec<(u32, Zr)>>,
+    /// The bar in the chuck, if the operator gave it.
+    pub bar: Option<Bar>,
 }
 
 /// Positions are compared to a tenth of a micrometre, so that rounding in the status does
@@ -149,6 +154,8 @@ pub struct Plain {
 pub struct Checked {
     /// Why the program could not be read, with the line.
     pub unread: Option<String>,
+    /// Whether the tool tip was followed past the bar and the jaws.
+    pub tip_followed: bool,
     /// The findings, the worst first, then in the order of their lines.
     pub findings: Vec<Finding>,
 }
@@ -185,7 +192,7 @@ fn mm(v: f64) -> String {
 }
 
 /// The least and greatest point of a motion.
-fn bounds(m: &Motion) -> (Zr, Zr) {
+pub(crate) fn bounds(m: &Motion) -> (Zr, Zr) {
     match m.kind {
         MotionKind::Arc {
             clockwise, centre, ..
@@ -279,9 +286,13 @@ pub fn check(read: &Result<ByHand, String>, setup: &Setup) -> Checked {
         }
         Err(e) => Some(e.clone()),
     };
-    found.say("collisions", Severity::Info, not_checked().into());
+    match (read, &setup.bar) {
+        (Ok(p), Some(bar)) => crashes(p, bar, setup, &mut found),
+        _ => found.say("collisions", Severity::Info, not_checked().into()),
+    }
     Checked {
         unread,
+        tip_followed: read.is_ok() && setup.bar.is_some(),
         findings: found.worst_first(),
     }
 }
@@ -334,6 +345,43 @@ fn travel(p: &ByHand, setup: &Setup, found: &mut Found) {
     for (line, span) in spans {
         limits(line, span, &setup.limits, found);
     }
+}
+
+/// Whether the tool tip runs into the jaws or the bar.
+fn crashes(p: &ByHand, bar: &Bar, setup: &Setup, found: &mut Found) {
+    let followed = crash::follow(p, bar, setup);
+    for c in &followed.crashes {
+        let (kind, text) = match c {
+            Crash::Jaws { line, behind } => (
+                "jaws",
+                tr!(
+                    "Line {line} takes the tool {} mm behind the front of the jaws.",
+                    mm((behind * 100.0).round() / 100.0)
+                ),
+            ),
+            Crash::Bar { line, at } => (
+                "bar",
+                tr!(
+                    "Line {line} goes into the bar at rapid, near X {:.0} Z {:.0}.",
+                    2.0 * at.r,
+                    at.z.round() + 0.0
+                ),
+            ),
+        };
+        found.say(kind, Severity::Critical, text);
+    }
+    if let Some(line) = followed.until {
+        let text = tr!(
+            "From line {line} the zero is another one, so moves after it were not checked \
+             against the bar and the jaws."
+        );
+        found.say("other zero", Severity::Quality, text);
+    }
+    let text = tr!(
+        "Only the tool tip was checked against the bar and the jaws. The holder, the slide \
+         and the tailstock were not."
+    );
+    found.say("collisions", Severity::Info, text.into());
 }
 
 /// Least and greatest machine position of a move in Z and X, where known.

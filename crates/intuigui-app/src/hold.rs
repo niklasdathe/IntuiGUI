@@ -3,6 +3,7 @@
 //! for every other program, once for each blank.
 
 use egui::Ui;
+use intuigui_core::crash::Bar;
 use intuigui_core::intuicam::say;
 use intuigui_core::job::JobCheck;
 use intuigui_protocol::{Axis, Command, MachineStatus, WORK_OFFSETS};
@@ -26,6 +27,10 @@ pub struct Hold {
     to_stop: bool,
     /// The lowest `Z` the program goes to.
     reach: Option<f64>,
+    /// The bar's diameter and how far it stands out of the jaws, as typed, for a program
+    /// that does not say it (issue #197).
+    diameter: String,
+    out: String,
 }
 
 impl Hold {
@@ -40,6 +45,7 @@ impl Hold {
             },
             to_stop,
             reach,
+            ..Hold::default()
         }
     }
 
@@ -51,6 +57,26 @@ impl Hold {
     /// Takes that it is held as the program wants it, or that it is no longer.
     pub fn set_held(&mut self, held: bool) {
         self.held = held;
+    }
+
+    /// Keeps the bar that was typed for `before`, the same program read earlier.
+    pub fn keep_bar(&mut self, before: Hold) {
+        (self.diameter, self.out) = (before.diameter, before.out);
+    }
+
+    /// The bar in the chuck, once all of it is known.
+    pub fn bar(&self) -> Option<Bar> {
+        let size = |s: &str| number(s).filter(|v| *v > 0.0);
+        Some(Bar {
+            diameter: size(&self.diameter)?,
+            out: size(&self.out)?,
+            front: number(&self.front)?,
+        })
+    }
+
+    /// Whether the step asks for the size of the bar.
+    pub fn asks_size(check: &JobCheck) -> bool {
+        matches!(check, JobCheck::ReadBack(c) if c.unread.is_none())
     }
 
     /// Draws the step. Returns the commands that set the zero, typed ones.
@@ -112,6 +138,21 @@ impl Hold {
                 out = Some(commands);
             }
         });
+        if Hold::asks_size(check) {
+            ui.horizontal_wrapped(|ui| {
+                let size = [
+                    (tr!("Bar Ø"), &mut self.diameter),
+                    (tr!("Stands out of the jaws"), &mut self.out),
+                ];
+                for (label, value) in size {
+                    field(ui, label, value, "mm", Keys::Number);
+                }
+            });
+            muted(
+                ui,
+                tr!("With both sizes the moves are checked against the bar and the jaws."),
+            );
+        }
         ui.add_space(space::S);
         if action(ui, tr!("It is held like this and the zero is set"), true) {
             self.held = true;
@@ -120,10 +161,14 @@ impl Hold {
     }
 
     /// The height [`Hold::ui`] needs, px: two or three lines, the row of the zero, which may
-    /// wrap once, and the button.
-    pub fn height(width: f32) -> f32 {
-        let rows = if width < 560.0 { 3.0 } else { 2.0 };
-        rows * (design::TOUCH_MIN + space::S) + 4.0 * 24.0
+    /// wrap once, the button, and for a program by hand the size of the bar.
+    pub fn height(width: f32, size: bool) -> f32 {
+        let wraps = if width < 560.0 { 1.0 } else { 0.0 };
+        let (rows, text) = match size {
+            true => (3.0 + 2.0 * wraps, 5.0),
+            false => (2.0 + wraps, 4.0),
+        };
+        rows * (design::TOUCH_MIN + space::S) + text * 24.0
     }
 }
 

@@ -638,7 +638,11 @@ impl ProgramPage {
         // the same file read again is for the same blank
         let path = self.picked.clone();
         let held = self.hold.is_held() && path == self.hold_for;
-        self.hold = crate::hold::Hold::of(text, self.reach());
+        let hold = crate::hold::Hold::of(text, self.reach());
+        let before = std::mem::replace(&mut self.hold, hold);
+        if path == self.hold_for {
+            self.hold.keep_bar(before);
+        }
         self.hold.set_held(held);
         self.hold_for = path;
     }
@@ -1162,7 +1166,7 @@ impl ProgramPage {
     /// is right. A planned part, a scanned one and one that is only parted off ask it their own
     /// way, and a program that may not run at all does not ask.
     fn waits_for_bar(&self, status: &MachineStatus) -> bool {
-        !self.hold.is_held()
+        (!self.hold.is_held() || self.hold.bar().is_some() && self.check.why_not().is_some())
             && self.selected.is_some()
             && self.part.is_none()
             && self.scan.is_none()
@@ -1729,7 +1733,8 @@ impl ProgramPage {
                 true => design::TOUCH_MIN + space::M,
                 false => ui.text_style_height(&egui::TextStyle::Body) + 2.0 * space::M,
             };
-            let step = crate::hold::Hold::height(ui.available_width());
+            let step =
+                crate::hold::Hold::height(ui.available_width(), crate::hold::Hold::asks_size(raw));
             let share = |ui: &Ui| match expert {
                 _ if asks_bar => ui.available_height() - caption - step,
                 true => ui.available_height() * 0.55,
@@ -1883,6 +1888,10 @@ impl ProgramPage {
         if let Some(to) = self.scan.as_mut().and_then(|(s, _)| s.take_zero()) {
             out.push((tr!("Zero point").into(), self.set_zero(status, to)));
         }
+
+        // what was typed about the bar counts from the next frame on
+        let bar = self.hold.bar();
+        self.set_up(|s| s.bar = bar);
 
         for mut commands in orders {
             if status.mode != OperatingMode::ManualDataInput {
@@ -2146,6 +2155,10 @@ fn read_back_verdict(c: &readback::Checked) -> (Role, String) {
         );
     }
     match c.count(Severity::Quality) {
+        0 if c.tip_followed => (
+            Role::Neutral,
+            tr!("No problem found. The holder is not checked.").into(),
+        ),
         0 => (
             Role::Neutral,
             tr!("No problem found. Collisions are not checked.").into(),

@@ -5,6 +5,7 @@
 
 pub use intuigui_protocol::PROTOCOL_VERSION;
 
+pub mod crash;
 pub mod intuicam;
 pub mod job;
 pub mod readback;
