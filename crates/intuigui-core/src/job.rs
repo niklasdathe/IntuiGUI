@@ -15,7 +15,7 @@
 //! This is an operator aid, not a safety function: limits, E-stop and feed hold stay
 //! with the controller and the hardware (roadmap, "Never in the safety chain").
 
-use intuicam_job::{Block, Finding, Gate, Manifest, Severity, Tool};
+use intuicam_job::{Block, Clamping, Finding, Gate, Manifest, Outline, Severity, Tool};
 use intuigui_protocol::ToolEntry;
 use intuigui_words::tr;
 
@@ -42,6 +42,10 @@ pub enum JobCheck {
         work_offset: Option<String>,
         /// What the setup starts from, in IntuiCAM's words.
         blank: String,
+        /// The same as outlines `[z, r]` in the program's coordinates.
+        work: Vec<Outline>,
+        /// How it stands in the chuck.
+        clamping: Box<Clamping>,
         /// The worst finding, if any.
         worst: Option<Severity>,
         /// The findings for this program and for the whole job.
@@ -106,6 +110,15 @@ impl JobCheck {
     pub fn blank(&self) -> Option<&str> {
         match self {
             JobCheck::Clear { blank, .. } => Some(blank),
+            _ => None,
+        }
+    }
+
+    /// How the work stands in the chuck.
+    #[must_use]
+    pub fn clamping(&self) -> Option<&Clamping> {
+        match self {
+            JobCheck::Clear { clamping, .. } => Some(clamping),
             _ => None,
         }
     }
@@ -189,6 +202,8 @@ pub fn check_program(file: &str, program: &[u8], jobs: &[(String, String)]) -> J
                 setup: setup.number,
                 work_offset: setup.work_offset.clone(),
                 blank: setup.blank.clone(),
+                work: setup.work_mm.clone(),
+                clamping: Box::new(setup.clamping),
                 worst,
                 findings,
                 tools: setup.tools.clone(),
@@ -339,6 +354,17 @@ mod tests {
             work_offset: Some("G54".into()),
             program: ProgramFile::new("pin.ngc", PROGRAM, "linuxcnc"),
             blank: String::new(),
+            clamping: Clamping {
+                diameter_mm: 20.0,
+                bore_mm: 0.0,
+                length_mm: 50.0,
+                stick_out_mm: 30.0,
+                front_z_mm: 1.0,
+                jaw_face_z_mm: -29.0,
+                stop: None,
+                tailstock: None,
+            },
+            work_mm: Vec::new(),
             tools: Vec::new(),
             cycle_time_s: 1.0,
             released_unverified: false,
@@ -346,6 +372,7 @@ mod tests {
                 source: Source::Readback,
                 severity,
                 message: "x".into(),
+                action: None,
             }],
         });
         ("pin.intuijob".into(), m.to_json())
@@ -425,6 +452,7 @@ mod tests {
             name: name.into(),
             nose_radius_mm: r,
             orientation: 2,
+            outline_mm: Vec::new(),
         };
         let job = [
             tool(1, "SCLCR1212-06", 0.4),

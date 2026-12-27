@@ -269,6 +269,11 @@ impl MachinePage {
         &self.program
     }
 
+    /// The program page, to look into the work it cuts.
+    pub fn program_page_mut(&mut self) -> &mut crate::program::ProgramPage {
+        &mut self.program
+    }
+
     /// Where the program page lists programs from.
     pub fn set_program_dir(&mut self, dir: std::path::PathBuf) {
         // absolute, so that the controller finds the programs written there

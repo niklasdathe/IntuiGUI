@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: niklasdathe/linuxcnc-lathe-sim
-          ref: ee5822b9b474e78e2816a805e72bfe9058713e6f
+          ref: 8e7a82940a40ca6e6651b7d7eaf271788b643295
           path: lathe-models
           sparse-checkout: |
             models/step

@@ -8,7 +8,10 @@
 //!
 //! Drawn in the lathe's Z/X plane per ISO 841: Z to the right, X (a radius) up.
 
+use std::sync::Arc;
+
 use egui::{Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
+use intuicam_geom::lathe::Zr;
 use intuicam_nc::{Dialect, Motion, MotionKind, NcProgram, Start};
 use intuigui_protocol::{Axis, AxisValues, MachineStatus, ProgramState};
 use intuigui_words::tr;
@@ -29,6 +32,24 @@ pub struct TracePoint {
     pub line: u32,
 }
 
+/// The work in the chuck while the program cuts it, in the program's coordinates.
+#[derive(Debug, Clone, Default)]
+pub struct Work {
+    /// The work the program starts from, as triangles of the half above the axis.
+    pub raw: Arc<Vec<[Zr; 3]>>,
+    /// What is left of it now.
+    pub left: Arc<Vec<[Zr; 3]>>,
+    /// The outlines of what the program leaves in the end.
+    pub finished: Arc<Vec<Vec<Zr>>>,
+    /// `Z` of the jaws' face and the radius they hold.
+    pub jaws: (f64, f64),
+    /// What of the tool in use cuts, about the programmed point.
+    pub tool: Vec<Zr>,
+}
+
+/// How long the jaws are drawn, and how far they stand out over the work, mm.
+const JAWS: (f64, f64) = (14.0, 8.0);
+
 /// The read program, the trace, and the view's pan and zoom.
 pub struct Backplot {
     program: Result<NcProgram, String>,
@@ -38,6 +59,7 @@ pub struct Backplot {
     scale: f64,
     fitted: bool,
     cuts_only: bool,
+    work: Option<Work>,
 }
 
 /// `text` without its `;` comments. In LinuxCNC a `;` outside parentheses starts a
@@ -97,6 +119,7 @@ impl Backplot {
             scale: 1.0,
             fitted: false,
             cuts_only: false,
+            work: None,
         }
     }
 
@@ -111,6 +134,12 @@ impl Backplot {
         let cuts_only = cuts_only && self.cutting_lines().is_some();
         self.fitted &= cuts_only == self.cuts_only;
         self.cuts_only = cuts_only;
+    }
+
+    /// Shows the work under the toolpath, or in its place where only the cuts are drawn.
+    pub fn set_work(&mut self, work: Option<Work>) {
+        self.fitted &= work.is_some() == self.work.is_some();
+        self.work = work;
     }
 
     fn is_drawn(&self, m: &Motion) -> bool {
@@ -223,6 +252,16 @@ impl Backplot {
                 }
             }
         }
+        if let Some(w) = &self.work {
+            // the whole of it, on both sides of the axis, and room for the tool
+            if self.cuts_only {
+                (lo, hi) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
+            }
+            for p in w.raw.iter().flatten() {
+                lo = (lo.0.min(p.z), lo.1.min(-p.r - JAWS.1));
+                hi = (hi.0.max(p.z + 5.0), hi.1.max(p.r + JAWS.1));
+            }
+        }
         if lo.0 > hi.0 {
             lo = (-10.0, 0.0);
             hi = (10.0, 10.0);
@@ -233,6 +272,42 @@ impl Backplot {
         self.scale = (f64::from(rect.width()) / w).min(f64::from(rect.height()) / h) * 0.85;
         self.centre = ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0);
         self.fitted = true;
+    }
+
+    fn draw_work(
+        &self,
+        painter: &egui::Painter,
+        th: &intuicam_theme::ViewColors,
+        w: &Work,
+        at: &impl Fn(f64, f64) -> Pos2,
+    ) {
+        for (triangles, colour) in [(&w.raw, th.raw_stock.c()), (&w.left, th.stock.c())] {
+            let mut mesh = egui::Mesh::default();
+            // the half above the axis and the one below it
+            for (t, side) in triangles.iter().flat_map(|t| [(t, 1.0), (t, -1.0)]) {
+                let first = u32::try_from(mesh.vertices.len()).unwrap_or(u32::MAX);
+                for p in t {
+                    mesh.colored_vertex(at(p.z, side * p.r), colour);
+                }
+                mesh.add_triangle(first, first + 1, first + 2);
+            }
+            painter.add(Shape::mesh(mesh));
+        }
+        for side in [1.0, -1.0] {
+            for ring in w.finished.iter() {
+                for edge in ring.windows(2) {
+                    // an edge on the axis is inside the part, not on it
+                    if edge.iter().any(|p| p.r > 1e-6) {
+                        let ends = [edge[0], edge[1]].map(|p| at(p.z, side * p.r));
+                        painter.line_segment(ends, Stroke::new(1.5, th.section.c()));
+                    }
+                }
+            }
+            let (face, r) = w.jaws;
+            let jaw =
+                Rect::from_two_pos(at(face - JAWS.0, side * r), at(face, side * (r + JAWS.1)));
+            painter.rect_filled(jaw, 0.0, th.jaw.c());
+        }
     }
 
     /// Draws the toolpath and the trace in the space left in `ui`. `line` is the
@@ -290,7 +365,13 @@ impl Backplot {
             }
         };
         let current = Role::Mandatory.swatch(ui.ctx()).fill;
-        for m in program.motions.iter().filter(|m| self.is_drawn(m)) {
+        if let Some(w) = &self.work {
+            self.draw_work(&painter, &th, w, &at);
+        }
+        // the part says it all to somebody who does not read toolpaths
+        let paths = self.work.is_none() || !self.cuts_only;
+        let motions = program.motions.iter().filter(|_| paths);
+        for m in motions.filter(|m| self.is_drawn(m)) {
             let pts: Vec<Pos2> = Self::points(m).into_iter().map(|(z, r)| at(z, r)).collect();
             let rapid = matches!(m.kind, MotionKind::Rapid);
             let base = if rapid { th.rapid.c() } else { th.feed.c() };
@@ -322,6 +403,18 @@ impl Backplot {
         }
         if let Some(p) = self.trace.last() {
             let q = at(p.work.0, p.work.1);
+            let tool = self.work.as_ref().map(|w| w.tool.as_slice());
+            if let Some(tool) = tool.filter(|t| !t.is_empty()) {
+                let outline = tool.iter().map(|t| at(p.work.0 + t.z, p.work.1 + t.r));
+                let outline: Vec<Pos2> = outline.collect();
+                let fill = th.insert.c().gamma_multiply(0.45);
+                painter.add(Shape::convex_polygon(outline, fill, Stroke::NONE));
+                let edge = tool.iter().map(|t| at(p.work.0 + t.z, p.work.1 + t.r));
+                painter.add(Shape::closed_line(
+                    edge.collect(),
+                    Stroke::new(1.5, th.insert.c()),
+                ));
+            }
             painter.circle_stroke(q, 7.0, Stroke::new(2.5, current));
             painter.circle_filled(q, 2.5, current);
         }

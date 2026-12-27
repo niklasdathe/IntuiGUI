@@ -1,6 +1,6 @@
 {
   "header": {
-    "number": "20261227T031728Z-showcase",
+    "number": "20261227T181508Z-showcase",
     "issued": "2026-12-27",
     "measured_on": "",
     "owner": "",
@@ -191,7 +191,7 @@
         -6.0
       ],
       "value": null,
-      "method": "not measured: the scan states no uncertainty along the axis",
+      "method": "not measured: the scanner sees the outside only",
       "decision": "Unmeasured",
       "geometry": null,
       "datum": null
@@ -233,7 +233,7 @@
         -16.0
       ],
       "value": null,
-      "method": "not measured: the scan states no uncertainty along the axis",
+      "method": "not measured: the scanner sees the outside only",
       "decision": "Unmeasured",
       "geometry": null,
       "datum": null
@@ -6553,7 +6553,9 @@
       "datum-drift",
       "surface"
     ],
-    "surface": null
+    "surface": null,
+    "faces": [],
+    "axial": null
   },
   "simulated": true,
   "general_tolerance": "ISO 2768-m"
