@@ -515,7 +515,9 @@ fn follow(h: &mut H, stops: bool) -> Vec<[f64; 2]> {
         if (started || late) && s.program_state == ProgramState::Idle {
             assert!(
                 started,
-                "nothing ran: {:?}",
+                "nothing ran, from {:?} to {:?}: {:?}",
+                way.first(),
+                way.last(),
                 h.state().machine.log().entries()
             );
             break;
@@ -751,7 +753,8 @@ fn a_program_from_a_stick_runs_with_the_file_it_calls() {
         (programs.join("Shafts/old.ngc"), "M2\n"),
         (
             usb.join("rings.ngc"),
-            "G21 G18 G7 G90 G54\no<ring> call [10]\no<ring> call [20]\nM2\n",
+            // the moves take 0.7 s, so without the dwell a slow machine may only see the end
+            "G21 G18 G7 G90 G54\no<ring> call [10]\no<ring> call [20]\nG4 P3\nM2\n",
         ),
         (
             usb.join("RING.NGC"),
