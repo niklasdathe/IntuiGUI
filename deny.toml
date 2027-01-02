@@ -40,3 +40,6 @@ allow-git = [
 
 [advisories]
 yanked = "deny"
+# An exception that is no longer needed fails the check, so that it is taken out.
+unused-ignored-advisory = "deny"
+ignore = []

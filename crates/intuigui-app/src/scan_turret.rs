@@ -121,8 +121,9 @@ pub fn turn(
     let stations = lathe.tool_changer.stations();
     let libraries = ToolLibrary::builtin();
     let library = |e: &ToolEntry| {
-        let same =
-            |t: &&Tool| t.number == e.number && crate::set_tools::same_name(&e.comment, &t.name);
+        let same = |t: &&Tool| {
+            t.number == e.number && intuigui_core::holder::same_name(&e.comment, &t.name)
+        };
         libraries.iter().find_map(|l| {
             l.tools
                 .iter()
@@ -142,8 +143,9 @@ pub fn turn(
     let mut look = Vec::new();
     for e in table {
         let known = library(e);
-        let stop = (lathe.bar_stop.as_ref())
-            .filter(|b| b.tool == e.number && crate::set_tools::same_name(&e.comment, &b.name));
+        let stop = (lathe.bar_stop.as_ref()).filter(|b| {
+            b.tool == e.number && intuigui_core::holder::same_name(&e.comment, &b.name)
+        });
         let place = e.pocket.filter(|p| *p > 0);
         let usual = known.and_then(|k| k.1).or(stop.map(|b| b.station));
         let Some(station) = place.or(usual) else {

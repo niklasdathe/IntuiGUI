@@ -24,8 +24,11 @@
 //! A program IntuiCAM made is held against the machine's limits only ([`check_travel`]).
 //!
 //! A plain program says nothing about the bar. When the operator gives it ([`Setup::bar`]),
-//! the tool tip is followed past the bar and the jaws ([`crate::crash`]), and running into
-//! them is critical too. Holders and slides are not checked.
+//! the tool is followed past the bar and the jaws ([`crate::crash`]), and running into them is
+//! critical too: with its holder where IntuiCAM knows the tool, else its tip only. Slides and
+//! the tailstock are not checked.
+
+use std::sync::Arc;
 
 use intuicam_geom::lathe::Zr;
 use intuicam_job::{Finding, Severity, Source};
@@ -39,6 +42,7 @@ use intuigui_protocol::{
 use intuigui_words::tr;
 
 use crate::crash::{self, Bar, Crash};
+use crate::holder::Shape;
 
 /// How far past a limit a move must go to count, mm: positions in the status and words in
 /// programs are rounded to about this.
@@ -76,6 +80,10 @@ pub struct Setup {
     pub spindle_turns: bool,
     /// Every tool in the tool table with its offset, mm; `None` before the table was read.
     pub tools: Option<Vec<(u32, Zr)>>,
+    /// The shapes of those tools that IntuiCAM knows.
+    pub shapes: Arc<Vec<Shape>>,
+    /// Radius of the lathe's chuck, mm, if it is known.
+    pub chuck_radius: Option<f64>,
     /// The bar in the chuck, if the operator gave it.
     pub bar: Option<Bar>,
 }
@@ -141,7 +149,19 @@ impl Setup {
                 .map(|e| (e.number, Zr::new(e.z_offset, e.x_offset)))
                 .collect()
         });
+        self.shapes = table.map(Shape::of_table).unwrap_or_default();
     }
+}
+
+/// How far a program was followed past the bar and the jaws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Followed {
+    /// Not at all.
+    No,
+    /// The tips of all tools, but not every holder.
+    Tips,
+    /// Every tool with its holder.
+    Holders,
 }
 
 /// A program, to be held against the machine.
@@ -154,8 +174,8 @@ pub struct Plain {
 pub struct Checked {
     /// Why the program could not be read, with the line.
     pub unread: Option<String>,
-    /// Whether the tool tip was followed past the bar and the jaws.
-    pub tip_followed: bool,
+    /// Whether the tools were followed past the bar and the jaws.
+    pub followed: Followed,
     /// The findings, the worst first, then in the order of their lines.
     pub findings: Vec<Finding>,
 }
@@ -287,13 +307,16 @@ pub fn check(read: &Result<ByHand, String>, setup: &Setup) -> Checked {
         }
         Err(e) => Some(e.clone()),
     };
-    match (read, &setup.bar) {
+    let followed = match (read, &setup.bar) {
         (Ok(p), Some(bar)) => crashes(p, bar, setup, &mut found),
-        _ => found.say("collisions", Severity::Info, not_checked().into()),
-    }
+        _ => {
+            found.say("collisions", Severity::Info, not_checked().into());
+            Followed::No
+        }
+    };
     Checked {
         unread,
-        tip_followed: read.is_ok() && setup.bar.is_some(),
+        followed,
         findings: found.worst_first(),
     }
 }
@@ -348,8 +371,8 @@ fn travel(p: &ByHand, setup: &Setup, found: &mut Found) {
     }
 }
 
-/// Whether the tool tip runs into the jaws or the bar.
-fn crashes(p: &ByHand, bar: &Bar, setup: &Setup, found: &mut Found) {
+/// Whether a tool runs into the jaws or the bar.
+fn crashes(p: &ByHand, bar: &Bar, setup: &Setup, found: &mut Found) -> Followed {
     let followed = crash::follow(p, bar, setup);
     for c in &followed.crashes {
         let (kind, text) = match c {
@@ -368,6 +391,22 @@ fn crashes(p: &ByHand, bar: &Bar, setup: &Setup, found: &mut Found) {
                     at.z.round() + 0.0
                 ),
             ),
+            Crash::HolderJaws { line, tool, behind } => (
+                "holder in the jaws",
+                tr!(
+                    "Line {line}: the holder of T{tool} reaches {:.1} mm behind the front of \
+                     the jaws.",
+                    behind
+                ),
+            ),
+            Crash::HolderBar { line, tool, at } => (
+                "holder in the bar",
+                tr!(
+                    "Line {line}: the holder of T{tool} touches the bar, near X {:.0} Z {:.0}.",
+                    2.0 * at.r,
+                    at.z.round() + 0.0
+                ),
+            ),
         };
         found.say(kind, Severity::Critical, text);
     }
@@ -378,11 +417,24 @@ fn crashes(p: &ByHand, bar: &Bar, setup: &Setup, found: &mut Found) {
         );
         found.say("other zero", Severity::Quality, text);
     }
-    let text = tr!(
-        "Only the tool tip was checked against the bar and the jaws. The holder, the slide \
-         and the tailstock were not."
-    );
-    found.say("collisions", Severity::Info, text.into());
+    let (text, done) = if followed.tip_only.is_empty() {
+        let text = tr!(
+            "The tools were checked with their holders against the bar and the jaws. The \
+             slide, the tailstock and the other tools in the turret were not."
+        );
+        (text.to_string(), Followed::Holders)
+    } else {
+        let names: Vec<String> = followed.tip_only.iter().map(|t| format!("T{t}")).collect();
+        let text = tr!(
+            "Only the tip was checked against the bar and the jaws for {}: IntuiCAM's tool \
+             sets do not have it under the name in the tool table. The slide and the \
+             tailstock were not checked.",
+            names.join(", ")
+        );
+        (text, Followed::Tips)
+    };
+    found.say("collisions", Severity::Info, text);
+    done
 }
 
 /// Least and greatest machine position of a move in Z and X, where known.
