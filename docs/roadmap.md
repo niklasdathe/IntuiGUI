@@ -49,6 +49,37 @@ data). A step without one is not done.
 - **Pure Rust in every shipped build, proprietary (all rights reserved) for now**, like
   IntuiCAM and the sim, until the owner decides otherwise (owner, 2026-12-12).
 
+## Direction since January 2027: four results, not operations
+
+The [product vision](https://github.com/niklasdathe/IntuiDATHE/blob/main/docs/vision.md) of all Intui repositories puts the part at the centre, not the program
+([architecture](https://github.com/niklasdathe/IntuiDATHE/blob/main/docs/architecture.md)). For the screen this means: people say what they want, and the lathe leads
+them there. The phases further down stay valid; **new work follows this table.**
+
+![Concept of the first page: make, modify, copy, measure](https://raw.githubusercontent.com/niklasdathe/IntuiDATHE/main/docs/images/vision/home.png)
+
+*Concept drawing, not the program.*
+
+| Vision phase | Here | Builds on |
+|---|---|---|
+| **1 Prove it** | one card before the start ([#246](https://github.com/niklasdathe/IntuiGUI/issues/246)) | phase 5 |
+| | nobody types a zero ([#247](https://github.com/niklasdathe/IntuiGUI/issues/247)) | backlog 8, 4.2 |
+| | run a correction for one place in place of the whole program ([IntuiCAM #738](https://github.com/niklasdathe/IntuiCAM/issues/738)) | step 8.5 |
+| | try it with people who have never seen it ([#206](https://github.com/niklasdathe/IntuiGUI/issues/206)) | phase U |
+| **2 Change parts** | first page with *Make*, *Modify*, *Copy*, *Measure* ([#245](https://github.com/niklasdathe/IntuiGUI/issues/245)) | phases 5 and 6, backlog 8 |
+| | keep the record of the part in place of `part.changes.json` ([IntuiCAM #735](https://github.com/niklasdathe/IntuiCAM/issues/735)) | backlog 8 |
+| **4 Looks after itself** | save where the part stands, lead back after a stop ([#248](https://github.com/niklasdathe/IntuiGUI/issues/248)) | [#233](https://github.com/niklasdathe/IntuiGUI/issues/233), [#236](https://github.com/niklasdathe/IntuiGUI/issues/236) |
+
+Rules this adds to "Intuitive by design":
+
+- **No cutting value, coordinate or tool offset has to be typed** for a part the lathe supports.
+  Every one of them can still be changed by someone who wants to.
+- **From file to start in two presses** when the lathe is ready.
+- **Every face of a part that exists is to be kept** until the operator picks it.
+- **After a stop, go on with the part**, not at a line of a program.
+
+**Later than this:** the phone page beyond watching (phase 8, [#146](https://github.com/niklasdathe/IntuiGUI/issues/146)), controllers other
+than LinuxCNC, and lifelike playback.
+
 ## What exists today (record of the 2025 repository, not a design input)
 
 Last commit 2025-05-18. QtVCP screen for LinuxCNC 2.9 on a Raspberry Pi 5 with a

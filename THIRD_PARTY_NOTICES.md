@@ -447,10 +447,10 @@ parts of `solidcraft-viewport-gpu` are adapted from google/model-viewer, Apache-
 | xml-rs v0.8.29 | MIT | https://github.com/kornelski/xml-rs | build time |
 | yoke v0.8.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x | built in |
 | yoke-derive v0.8.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x | built in |
-| zbus v5.19.0 | MIT | https://github.com/z-galaxy/zbus/ | built in |
+| zbus v5.19.3 | MIT | https://github.com/z-galaxy/zbus/ | built in |
 | zbus-lockstep v0.5.2 | MIT | https://github.com/luukvanderduim/zbus-lockstep | built in |
 | zbus-lockstep-macros v0.5.2 | MIT | https://github.com/luukvanderduim/zbus-lockstep | built in |
-| zbus_macros v5.19.0 | MIT | https://github.com/z-galaxy/zbus/ | built in |
+| zbus_macros v5.19.3 | MIT | https://github.com/z-galaxy/zbus/ | built in |
 | zbus_names v4.3.5 | MIT | https://github.com/z-galaxy/zbus/ | built in |
 | zbus_xml v5.2.1 | MIT | https://github.com/z-galaxy/zbus/ | built in |
 | zcheapstr v1.4.0 | MIT | https://github.com/z-galaxy/zcheapstr/ | built in |
@@ -459,9 +459,9 @@ parts of `solidcraft-viewport-gpu` are adapted from google/model-viewer, Apache-
 | zerofrom v0.1.8 | Unicode-3.0 | https://github.com/unicode-org/icu4x | built in |
 | zerofrom-derive v0.1.8 | Unicode-3.0 | https://github.com/unicode-org/icu4x | built in |
 | zmij v1.0.23 | MIT | https://github.com/dtolnay/zmij | built in |
-| zvariant v5.15.1 | MIT | https://github.com/z-galaxy/zbus/ | built in |
+| zvariant v5.15.3 | MIT | https://github.com/z-galaxy/zbus/ | built in |
 | zvariant_derive v5.15.1 | MIT | https://github.com/z-galaxy/zbus/ | built in |
-| zvariant_utils v4.2.0 | MIT | https://github.com/z-galaxy/zbus/ | built in |
+| zvariant_utils v4.2.2 | MIT | https://github.com/z-galaxy/zbus/ | built in |
 
 ## Fonts shipped inside IntuiGUI
 
