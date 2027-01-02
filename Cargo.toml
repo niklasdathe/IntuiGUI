@@ -42,25 +42,25 @@ rqrr = "0.11"
 gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
 egui = { version = "0.38", default-features = false }
 # The Intui theme shared with IntuiCAM (IntuiCAM docs/theme.md), pinned like IntuiCAM pins solidcore.
-intuicam-theme = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
-intuicam-view = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
-intuicam-tips = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
-intuicam-project = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
+intuicam-theme = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
+intuicam-view = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
+intuicam-tips = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
+intuicam-project = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
 # The job hand-off from IntuiCAM (IntuiCAM docs/job-handoff.md): the manifest and its gate.
-intuicam-job = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
+intuicam-job = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
 # Reads the STEP and STL parts of the program page (roadmap phase 5), through solidcore.
-intuicam-io = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
-intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
-intuicam-cam = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
-intuicam-geom = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
-intuicam-analysis = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
+intuicam-io = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
+intuicam-nc = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
+intuicam-cam = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
+intuicam-geom = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
+intuicam-analysis = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
 # The measurement report (#75).
-intuicam-report = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
-intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
+intuicam-report = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
+intuicam-tooling = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
 # IntuiCAM's sentences in German (issue 589 there).
-intuicam-words = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
+intuicam-words = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
 # Writes the G-code of the cycles page (roadmap step 6.1).
-intuicam-post = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "3b42d4918ab9273ebde424837f02afb2a6559aba" }
+intuicam-post = { git = "https://github.com/niklasdathe/IntuiCAM", rev = "6bb37e2dd9738ac70e53d12daadc29060e030be8" }
 # The plane regions IntuiCAM plans in; the version IntuiCAM uses.
 geo = { version = "0.34", default-features = false }
 eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland", "accesskit"] }

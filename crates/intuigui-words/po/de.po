@@ -3094,20 +3094,41 @@ msgstr "{word} ist null {} mm vor den Backen"
 msgid "To set it, touch the jaws' front with the tool in place, then press."
 msgstr "Zum Setzen mit dem Werkzeug im Halter die Vorderseite der Backen berühren, dann drücken."
 
-msgid "The stop was pushed away by {} mm. Stop the program and start it again."
-msgstr "Der Anschlag wurde um {} mm weggedrückt. Programm abbrechen und neu starten."
+msgid "The stop was pushed away by {by:.2} mm, so the bar is not in its place. Move Z {back} mm towards the tailstock, then run the program again."
+msgstr "Der Anschlag wurde um {by:.2} mm weggedrückt, die Stange steht also falsch. Z um {back} mm zum Reitstock fahren, dann das Programm neu starten."
+
+msgid "Program stopped"
+msgstr "Programm angehalten"
+
+msgid "Program waits"
+msgstr "Programm wartet"
+
+msgid "Unlock the lid and open it to change the tool."
+msgstr "Haube entriegeln und öffnen, um das Werkzeug zu wechseln."
+
+msgid "Tool changed, lid shut? Then press Run program."
+msgstr "Werkzeug gewechselt, Haube zu? Dann Programm starten drücken."
+
+msgid "Station {station}: take out {old}, put in {new}. Shut the lid."
+msgstr "Station {station}: {old} herausnehmen, {new} einsetzen. Haube schließen."
+
+msgid "Station {station}: take out {t}. Shut the lid."
+msgstr "Station {station}: {t} herausnehmen. Haube schließen."
+
+msgid "Open the lid first, the program waits for your hand."
+msgstr "Erst die Haube öffnen, das Programm wartet auf Ihre Hand."
 
 msgid "Unlock the lid and open it to pull the bar out."
 msgstr "Haube entriegeln und öffnen, um die Stange herauszuziehen."
 
-msgid "Bar at the stop, chuck clamped, key out? Then press Continue."
-msgstr "Stange am Anschlag, Futter gespannt, Schlüssel abgezogen? Dann Fortsetzen drücken."
+msgid "Bar at the stop, chuck clamped, key out? Then press Run program."
+msgstr "Stange am Anschlag, Futter gespannt, Schlüssel abgezogen? Dann Programm starten drücken."
 
 msgid "Pull the bar out to the stop, {} mm out of the jaws. Clamp it, take the key out, shut the lid."
 msgstr "Stange bis zum Anschlag ziehen, {} mm aus den Backen. Spannen, Schlüssel abziehen, Haube schließen."
 
-msgid "Pull the bar out to the stop, {} mm out of the jaws. Clamp it, take the key out, then press Continue."
-msgstr "Stange bis zum Anschlag ziehen, {} mm aus den Backen. Spannen, Schlüssel abziehen, dann Fortsetzen drücken."
+msgid "Pull the bar out to the stop, {} mm out of the jaws. Clamp it, take the key out, then press Run program."
+msgstr "Stange bis zum Anschlag ziehen, {} mm aus den Backen. Spannen, Schlüssel abziehen, dann Programm starten drücken."
 
 # app/src/part and program: parting off as a program of its own
 msgid "Leave the part in the chuck, just as it was turned."
@@ -3178,9 +3199,6 @@ msgstr "Das Teil ist gedreht. Lassen Sie es genau so im Futter, bis es abgestoch
 
 msgid "The bar stop T{number} has the length 0. Was it set on the Tools page?"
 msgstr "Der Stangenanschlag T{number} hat die Länge 0. Wurde er auf der Seite Werkzeuge gesetzt?"
-
-msgid "the bar stop was pushed away. Stop the program and start it again"
-msgstr "der Stangenanschlag wurde weggedrückt. Das Programm stoppen und neu starten"
 
 msgid "Station {station} must hold {tool}."
 msgstr "In Station {station} muss {tool} sein."

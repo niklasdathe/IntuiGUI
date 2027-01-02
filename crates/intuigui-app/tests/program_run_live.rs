@@ -810,7 +810,7 @@ fn a_program_from_a_stick_runs_with_the_file_it_calls() {
 // Reference: IntuiCAM's program for the Intui lathe (`tests/programs/steps/SOURCE.md`) and what
 // the sim's own test reads from LinuxCNC (`test_live_bar_pulled_out_against_the_stop`): the
 // stop stands on the axis, 69 mm in front of the jaws at Z -100, also while the lid is open.
-// The simulated slide cannot be pushed away; `lid.rs` tries that on the stand-in lathe.
+// There the slide is pushed away by jogging it; IntuiCAM's program allows 0.05 mm.
 #[test]
 fn the_bar_is_pulled_out_against_the_stop() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
@@ -852,19 +852,45 @@ fn the_bar_is_pulled_out_against_the_stop() {
         h.step();
         h.step();
     };
-    stands("stopped");
+    stands("ended");
     h.get_by_label("Unlock the lid and open it to pull the bar out.");
     press(&mut h, "Unlock lid");
     halcmd(&lcnc, &["setp", "lid-sim.open", "1"]);
     lid(&mut h, Lid::Open);
     stands("open");
     h.get_by_label_contains("Pull the bar out to the stop, 69 mm out of the jaws.");
-    assert!(!enabled(&h, "Continue"));
+    assert!(!enabled(&h, "Run program"));
     halcmd(&lcnc, &["setp", "lid-sim.open", "0"]);
     lid(&mut h, Lid::Locked);
     stands("shut");
-    h.get_by_label_contains("Then press Continue.");
-    press(&mut h, "Continue");
+    h.get_by_label_contains("Then press Run program.");
+    // pushed by 0.5 mm the program refuses, back in its place it goes on
+    let push = |h: &mut H, by: f64| {
+        let z = axis(&status(h), Axis::Z);
+        for cmd in [
+            Command::SetMode(OperatingMode::ManualDataInput),
+            Command::ManualDataInput(format!("G53 G0 Z{:.6}", z + by)),
+        ] {
+            let c = h.state_mut().machine.controller_mut();
+            c.command(&cmd).unwrap_or_else(|e| panic!("{e}"));
+            sleep(Duration::from_millis(500));
+        }
+        h.step();
+        h.step();
+    };
+    push(&mut h, 0.5);
+    press(&mut h, "Run program");
+    let t0 = Instant::now();
+    let told = "The stop was pushed away by 0.50 mm";
+    while h.query_by_label_contains(told).is_none() {
+        assert!(t0.elapsed() < Duration::from_secs(20), "it is not refused");
+        sleep(Duration::from_millis(100));
+        h.step();
+    }
+    assert_eq!(status(&mut h).program_state, ProgramState::Idle);
+    push(&mut h, -0.5);
+    stands("back");
+    press(&mut h, "Run program");
     // along Z first, with the bar still in front of the stop, then the first turning tool
     let (t0, mut off) = (Instant::now(), None);
     while status(&mut h).tool != Some(1) {
@@ -879,7 +905,12 @@ fn the_bar_is_pulled_out_against_the_stop() {
         off.is_some_and(|z| (z - (-32.0 + 6.0)).abs() < 1e-3),
         "{off:?}"
     );
-    no_errors(&h);
+    let log = h.state().machine.log().entries().iter();
+    let errors: Vec<_> = log.filter(|e| e.kind != Kind::Message).collect();
+    assert!(
+        matches!(errors[..], [e] if e.text.contains("THE STOP WAS PUSHED 0.50 MM")),
+        "{errors:?}"
+    );
     h.step();
     press(&mut h, "Stop program");
 }

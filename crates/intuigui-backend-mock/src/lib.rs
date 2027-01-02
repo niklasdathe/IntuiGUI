@@ -14,6 +14,7 @@
 //! diameter/radius mode, as LinuxCNC documents them), `G20`/`G21`, `G94 F`, axis words for
 //! the configured axes, `T`, `M6`, `G43`/`G49` and `G54` to `G59.3` (tools and work
 //! offsets), `M2`/`M30`; other words are accepted and ignored, a `G10` block as a whole.
+//! Conditions (`O… if`) that ask for the tool and the place are followed ([`flow`]).
 
 #![forbid(unsafe_code)]
 
@@ -24,6 +25,7 @@ use std::time::Duration;
 // is the same type on native targets and `performance.now()` in the browser.
 use web_time::Instant;
 
+mod flow;
 mod wheel;
 
 use intuigui_controller::Controller;
@@ -196,7 +198,7 @@ struct Move {
 }
 
 /// A non-motion word of a block (ISO 6983-1 S and M functions).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum Effect {
     Speed(f64),
     Spindle(SpindleDirection),
@@ -211,11 +213,13 @@ enum Effect {
     Inch(bool),
     /// Program stop (M0): held until resumed.
     Hold,
+    /// The program stops itself with this message (`(ABORT, …)`).
+    Fail(String),
 }
 
 impl Effect {
     /// Changes which offsets or units hold, nothing the operator sees moving or turning.
-    fn is_setup(self) -> bool {
+    fn is_setup(&self) -> bool {
         matches!(
             self,
             Effect::Tool(_) | Effect::ToolOffset(_) | Effect::WorkOffset(_) | Effect::Inch(_)
@@ -544,6 +548,11 @@ impl MockLathe {
                     self.program_state = ProgramState::Paused;
                 }
             }
+            Effect::Fail(text) => {
+                self.events.push(Event::Error(text));
+                self.queue.clear();
+                self.program_line = 0;
+            }
         }
     }
 
@@ -709,7 +718,20 @@ impl MockLathe {
         // Tool, offset and unit words of blocks without motion: they take effect with the
         // next move, so that single block does not stop for them.
         let mut waiting: Vec<Effect> = Vec::new();
-        for (n, raw) in text.lines().enumerate() {
+        // a program asks where the machine stands before it moves
+        let place = |a: Axis| {
+            let i = self.cfg.axes.iter().position(|c| c.axis == a);
+            i.map_or(0.0, |i| pos[i] - work[i] - tool_offset[i])
+        };
+        let taken = flow::taken(
+            text,
+            &flow::Stands {
+                tool,
+                x: place(Axis::X),
+                z: place(Axis::Z),
+            },
+        )?;
+        for (n, raw) in taken.text.lines().enumerate() {
             let line = strip_comments(raw).to_ascii_uppercase();
             // the first and last line of a file may be a percent sign (ISO 6983-1)
             if line.trim() == "%" {
@@ -851,7 +873,7 @@ impl MockLathe {
                     effects,
                 });
                 pos = target;
-            } else if effects.iter().all(|e| e.is_setup()) {
+            } else if effects.iter().all(Effect::is_setup) {
                 waiting = effects;
             } else {
                 moves.push(Move {
@@ -873,6 +895,7 @@ impl MockLathe {
                 break;
             }
         }
+        waiting.extend(taken.abort.map(Effect::Fail));
         if !waiting.is_empty() {
             moves.push(Move {
                 target: pos,
@@ -1102,6 +1125,8 @@ impl Controller for MockLathe {
                 self.diameter_mode = keep;
                 self.queue = moves.map_err(CommandError::Refused)?;
                 self.program_state = ProgramState::Running;
+                // as LinuxCNC's `motion_line` until the first move (observed, issue #43)
+                self.program_line = 0;
             }
             Command::Pause => {
                 if self.program_state != ProgramState::Running {

@@ -143,7 +143,7 @@ impl Phone {
         let program = page
             .status()
             .and_then(|s| page.program_page().running(s))
-            .map(|lines| lines.join("\n"));
+            .map(|(lines, _)| lines.join("\n"));
         let (machine_3d, shapes) = page.twin_to_phones().unzip();
         let mut now = snapshot(page);
         now.machine_3d = machine_3d;

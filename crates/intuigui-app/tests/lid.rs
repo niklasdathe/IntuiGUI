@@ -26,20 +26,16 @@ const HELD: &str = "It is held like this and the zero is set";
 
 /// The lathe, with a hand on its lid beside the screen.
 #[derive(Clone)]
-struct Lathe(Arc<Mutex<MockLathe>>, Capabilities, Arc<Mutex<f64>>);
+struct Lathe(Arc<Mutex<MockLathe>>, Capabilities);
 
 impl Lathe {
     fn new() -> Lathe {
         let m = MockLathe::with_manual_clock(MockConfig::intui_lathe());
         let caps = m.capabilities().clone();
-        Lathe(Arc::new(Mutex::new(m)), caps, Arc::default())
+        Lathe(Arc::new(Mutex::new(m)), caps)
     }
     fn get(&self) -> MutexGuard<'_, MockLathe> {
         self.0.lock().unwrap_or_else(|e| panic!("{e}"))
-    }
-    /// Pushes the Z slide this far (mm), as a hand on the bar can while the drives are off.
-    fn push(&self, by: f64) {
-        *self.2.lock().unwrap_or_else(|e| panic!("{e}")) = by;
     }
     fn now(&self) -> MachineStatus {
         self.get().status().unwrap_or_else(|e| panic!("{e}"))
@@ -58,11 +54,7 @@ impl Controller for Lathe {
         &self.1
     }
     fn status(&mut self) -> Result<MachineStatus, CommandError> {
-        let mut s = self.get().status()?;
-        let by = *self.2.lock().unwrap_or_else(|e| panic!("{e}"));
-        let z = s.machine_position.iter_mut().find(|(a, _)| *a == Axis::Z);
-        z.into_iter().for_each(|(_, z)| *z += by);
-        Ok(s)
+        self.get().status()
     }
     fn command(&mut self, command: &Command) -> Result<(), CommandError> {
         self.get().command(command)
@@ -226,69 +218,142 @@ fn every_state_of_the_lid_says_what_to_do() {
     }
 }
 
-// Reference: the comments before the stop are IntuiCAM's (`tests/programs/steps/SOURCE.md`,
-// `collar_shaft_bar_stop.ngc.expected`), and the lid is `linuxcnc-lathe-sim`'s, whose bar stop
-// run (`tests/test_lid.py` there) goes through the same steps. The words are our own.
+// Reference: the program is IntuiCAM's (`tests/programs/steps/SOURCE.md`,
+// `collar_shaft_bar_stop.ngc.expected`), and the lid is `linuxcnc-lathe-sim`'s. On the real
+// lathe an open lid also switches the drives off (its README, "Bar stop"). The words are our own.
 #[test]
-fn the_bar_is_pulled_out_against_the_stop_step_by_step() {
+fn the_bar_is_pulled_out_between_two_starts_of_the_program() {
     let (lathe, mut h) = at_the_bar_stop("led");
+    // it has ended, but the part is not finished
+    h.get_by_label("Program waits");
+    assert_eq!(lathe.now().program_state, ProgramState::Idle);
+    assert!(h.query_by_label_contains("Finished in").is_none());
+    assert!(!enabled(&h, RUN), "the bar is not pulled out yet");
+    shot(&mut h, "bar-stop-ended");
     press(&mut h, "Unlock lid");
     h.step();
     h.get_by_label_contains("Pull the bar out to the stop, 69 mm out of the jaws.");
-    assert!(!enabled(&h, "Continue"));
+    assert!(!enabled(&h, RUN));
     shot(&mut h, "bar-stop-pull");
+    lathe.send(&[Command::PowerOff]);
     lathe.get().shut_lid();
     h.step();
     h.step();
-    h.get_by_label_contains("Then press Continue.");
-    press(&mut h, "Continue");
-    assert_eq!(lathe.now().program_state, ProgramState::Running);
+    assert!(
+        h.query_by_label_contains("Then press Run program.")
+            .is_none()
+    );
+    lathe.send(&[Command::PowerOn]);
+    h.step();
+    h.step();
+    h.get_by_label_contains("Then press Run program.");
+    shot(&mut h, "bar-stop-start");
+    press(&mut h, RUN);
+    // it backs the stop off, asks nothing again and turns
+    let mut tools = vec![lathe.now().tool];
+    for _ in 0..4000 {
+        lathe.get().advance(Duration::from_millis(200));
+        h.step();
+        let s = lathe.now();
+        if tools.last() != Some(&s.tool) {
+            tools.push(s.tool);
+        }
+        assert_ne!(s.program_state, ProgramState::Paused);
+        if s.program_state == ProgramState::Idle {
+            break;
+        }
+    }
+    assert_eq!(tools[..2], [Some(9), Some(1)], "{tools:?}");
+    h.step();
+    h.get_by_label_contains("Finished in");
 }
 
-// Reference: closed form: the bar stands as much too short as the stop was pushed away, which
-// the rest of the program does not know (issue #199).
+// Reference: closed form: the bar stands as much too far in or out as the stop was pushed away.
+// IntuiCAM's program compares that itself and refuses above 0.05 mm (issue #199, IntuiCAM #704).
 #[test]
 fn a_program_does_not_go_on_from_a_bar_stop_that_was_pushed_away() {
     let (lathe, mut h) = at_the_bar_stop("pushed");
     press(&mut h, "Unlock lid");
-    lathe.push(-1.2);
-    h.step();
-    h.step();
+    lathe.send(&[Command::PowerOff]);
     lathe.get().shut_lid();
-    lathe.push(0.0);
+    lathe.send(&[Command::PowerOn]);
+    jog(&lathe, -1.2);
     h.step();
     h.step();
-    h.get_by_label_contains("The stop was pushed away by 1.20 mm.");
-    assert!(!enabled(&h, "Continue") && !enabled(&h, "One line"));
-    shot(&mut h, "../199/pushed");
-    press(&mut h, "Machine");
-    assert!(h.query_by_label("Continue").is_none());
-    assert_eq!(lathe.now().program_state, ProgramState::Paused);
-    press(&mut h, "Stop program");
+    press(&mut h, RUN);
+    lathe.get().advance(Duration::from_secs(1));
+    h.step();
+    h.step();
+    assert_eq!(lathe.now().tool, Some(9));
     assert_eq!(lathe.now().program_state, ProgramState::Idle);
+    h.get_by_label_contains("The stop was pushed away by 1.20 mm");
+    shot(&mut h, "../199/pushed");
+    // out of the way it begins again
+    jog(&lathe, 10.0);
+    h.step();
+    h.step();
+    press(&mut h, RUN);
+    lathe.get().advance(Duration::from_secs(5));
+    h.step();
+    h.step();
+    assert_eq!(lathe.now().program_state, ProgramState::Paused);
+    h.get_by_label_contains("Station 5 must hold T9 Bar stop.");
 }
 
-/// The lathe and its screen where the program waits for the bar to be pulled out.
+// Reference: IntuiCAM's program (above) looks for the stop within 5 mm of where it was brought;
+// from farther away it begins from its first line.
+#[test]
+fn a_slide_driven_away_ends_the_wait_for_the_bar() {
+    let (lathe, mut h) = at_the_bar_stop("left");
+    jog(&lathe, 10.0);
+    h.step();
+    h.step();
+    assert!(h.query_by_label_contains("to pull the bar out").is_none());
+    assert!(enabled(&h, RUN));
+}
+
+const RUN: &str = "Run program";
+
+/// Moves the Z slide by hand.
+fn jog(lathe: &Lathe, distance: f64) {
+    lathe.send(&[
+        Command::SetMode(OperatingMode::Manual),
+        Command::JogIncrement {
+            axis: Axis::Z,
+            velocity: 20.0,
+            distance,
+        },
+    ]);
+}
+
+/// The lathe and its screen where the program has ended for the bar to be pulled out.
 fn at_the_bar_stop(name: &str) -> (Lathe, Harness<'static, IntuiGui>) {
     let dir = std::env::temp_dir().join(format!("intuigui-bar-stop-{name}"));
-    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
-    let text = "G21 G8 G94 G54\nG0 X30 Z20\nG0 Z1\n\
-        (PULL THE BAR OUT UNTIL IT JUST TOUCHES THE STOP, THEN CLAMP THE CHUCK)\n\
-        (IT THEN STANDS 69 MM OUT OF THE JAWS)\n\
-        (TAKE THE CHUCK KEY OUT, SHUT THE LID, THEN CYCLE START)\nM00\nG0 Z20\nM2\n";
-    std::fs::write(dir.join("bar.ngc"), text).unwrap_or_else(|e| panic!("{e}"));
+    let posted = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/programs/steps/collar_shaft_bar_stop.ngc.expected");
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::copy(posted, dir.join("bar.ngc")))
+        .unwrap_or_else(|e| panic!("{e}"));
     let lathe = Lathe::new();
     lathe.send(&READY);
+    // the part stands 68 mm out of the jaws at Z -100
+    lathe.send(&[Command::ManualDataInput("G10 L2 P1 X0 Z-32".into())]);
     let mut h = screen(&lathe);
     h.state_mut().machine.set_program_dir(dir);
     press(&mut h, "Program");
     press(&mut h, "bar.ngc");
     press(&mut h, HELD);
-    press(&mut h, "Run program");
-    lathe.get().advance(Duration::from_secs(5));
-    assert_eq!(lathe.now().program_state, ProgramState::Paused);
+    press(&mut h, RUN);
+    lathe.get().advance(Duration::from_secs(1));
     h.step();
     h.step();
+    h.get_by_label_contains("Station 5 must hold T9 Bar stop.");
+    press(&mut h, "Continue");
+    for _ in 0..60 {
+        lathe.get().advance(Duration::from_millis(500));
+        h.step();
+    }
+    assert_eq!(lathe.now().tool, Some(9));
     h.get_by_label("Unlock the lid and open it to pull the bar out.");
     (lathe, h)
 }
