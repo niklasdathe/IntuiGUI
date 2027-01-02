@@ -66,7 +66,7 @@ them there. The phases further down stay valid; **new work follows this table.**
 | | run a correction for one place in place of the whole program ([IntuiCAM #738](https://github.com/niklasdathe/IntuiCAM/issues/738)) | step 8.5 |
 | | try it with people who have never seen it ([#206](https://github.com/niklasdathe/IntuiGUI/issues/206)) | phase U |
 | **2 Change parts** | first page with *Make*, *Modify*, *Copy*, *Measure* ([#245](https://github.com/niklasdathe/IntuiGUI/issues/245)) | phases 5 and 6, backlog 8 |
-| | keep the record of the part in place of `part.changes.json` ([IntuiCAM #735](https://github.com/niklasdathe/IntuiCAM/issues/735)) | backlog 8 |
+| | show the surface being cut, and keep the record of the part in place of `part.changes.json` ([#251](https://github.com/niklasdathe/IntuiGUI/issues/251), [order of work](https://github.com/niklasdathe/IntuiDATHE/issues/48)) | backlog 8, `motion_line`, [IntuiCAM #755](https://github.com/niklasdathe/IntuiCAM/issues/755) |
 | **4 Looks after itself** | save where the part stands, lead back after a stop ([#248](https://github.com/niklasdathe/IntuiGUI/issues/248)) | [#233](https://github.com/niklasdathe/IntuiGUI/issues/233), [#236](https://github.com/niklasdathe/IntuiGUI/issues/236) |
 
 Rules this adds to "Intuitive by design":
